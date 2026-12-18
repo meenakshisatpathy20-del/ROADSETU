@@ -4,15 +4,15 @@
 
 **Trusted signals for India's foggy highways.** Trains in fog run on block signals. Pilots have air traffic control. Drivers in fog have nothing. RoadSetu gives every kilometre of highway a trusted signal. It speaks that signal in Hindi on the driver's phone, without the driver looking at the screen. And once a person approves, it alerts every phone near the crash, even phones without the app.
 
-**Live demo:** _link after AWS deploy_ · **Video (3 min):** _YouTube link_ · **Write-up:** _link_
+**Live demo:** _link after AWS deploy_ · **Video (2 min):** _link_ · **Pitch deck:** _link_
 
-> Research prototype built for Winter Hacks 2026 (WeMakeDevs × AWS). Advisory only: road signs and police instructions always come first.
+> Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**. It protects drivers of trucks, buses, cars, two-wheelers and tractors on high-speed rural roads and expressways, and the people in vehicles stopped on them. Advisory only: road signs and police instructions always come first.
 
 ![RoadSetu home: the foggy-morning replay on the Yamuna Expressway, with a live driver's phone](docs/img/home.png)
 
 ---
 
-## 1. The morning this is built for
+## 1. Theme and problem: the morning this is built for
 
 **16 December 2025, about 4:30 am. Yamuna Expressway, milestone 127, near Mathura, on the carriageway towards Noida.**
 
@@ -34,9 +34,9 @@ This is not rare. According to MoRTH, *Road Accidents in India 2025*, published 
 
 **Fog turns a legal speed into over-speeding.** At 50 m visibility, even 60 km/h is faster than a driver can stop within what they can see.
 
-The brief for Winter Hacks asks us to *"help someone get home through the fog"*. This is that.
+**Why this theme.** In 2024 rural areas had 70.8% of India's road deaths, and over-speeding was linked to about 70% of crashes. A rural road or highway is deadliest where the safe speed changes and the driver cannot see it change: a fog bank, a queue stopped beyond a bend, an unlit tractor-trolley, a village where the highway becomes a street. RoadSetu tells the driver the safe speed for the kilometre ahead before they can see why.
 
-## 2. What RoadSetu does
+## 2. Solution overview: what RoadSetu does
 
 RoadSetu has four screens, all live on the same signals:
 
@@ -118,13 +118,13 @@ Every AWS piece is optional. The same code runs on a laptop with no AWS account,
 | **Amazon Bedrock** (Nova Lite) | Writes drafts for a person, never a signal: (1) the wording of a fog-risk proposal, where the rule, using Agra and Delhi airport weather, decides whether to propose; (2) a shift handover from the audit log; (3) mapping a driver's unmatched words to one of five fixed voice commands, or to none. |
 | **Amazon EC2 + CloudFront** | One small server in Mumbai behind CloudFront. CloudFront gives HTTPS (phones allow GPS and the microphone only on HTTPS) and carries the live WebSocket updates. |
 
-## 4. Set up and run
+## 4. Setup and run
 
 ### On your laptop (no AWS account needed, about 2 minutes)
 
 ```bash
-git clone https://github.com/meenakshisatpathy20-del/ROADSETU-WINTER-HACKS.git
-cd ROADSETU-WINTER-HACKS
+git clone https://github.com/meenakshisatpathy20-del/ROADSETU-IIT-MADRAS.git
+cd ROADSETU-IIT-MADRAS
 npm install
 npm run local
 ```
@@ -155,7 +155,7 @@ Full steps, including costs and how to remove everything: [`infra/DEPLOY.md`](in
 4. On **Home**, choose **🚜 Rural road at night**: a tractor-trolley with no tail-lights, on a two-way road with no cameras. Drive it as a truck: 500 m before the Jansath bazaar the cab says *"Aage bazaar. Speed tees tak rakhein"*. That is 30 km/h for trucks and, after dark, for everyone.
 5. Open **Setu Feed** to see the signboard, the JSON feed and a basic phone receiving the alert.
 
-## 5. Data
+## 5. Data and components (with costs)
 
 Every number in this project is one of four kinds, and is labelled as such.
 
@@ -183,7 +183,7 @@ Every number in this project is one of four kinds, and is labelled as such.
 
 **The replay is a reconstruction, not a recording.** It asks: *what if RoadSetu had been running that morning?* The crash time, place, carriageway and sequence follow the press reports. The cameras, patrol and phones in the replay are simulated.
 
-## 6. Results: tests, numbers and where it fails
+## 6. Results: tests, conditions, numbers and where it fails
 
 **Tests:** 65 automated tests, all passing:
 - **47** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, village and school zones, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
@@ -244,17 +244,17 @@ The first version recomputed every signal and pushed to every phone on each posi
 | Locked screen | Audio-only mode keeps the page alive with a black screen; public alerts reach locked phones. | A web page cannot run with the screen locked on most phones; a native app is needed. |
 | SMS in India | SNS publishes the approved SMS. | Business SMS to Indian numbers needs DLT registration. In a pilot, the partner (NHAI, a state transport body) sends it under their registration. |
 
-## 7. Demo, video and write-up
+## 7. Demo and pitch links
 
 - Live demo: _link after AWS deploy_
-- Video (≤ 3 min): _YouTube link_
-- Write-up: _link_
+- Demo video (≤ 2 min): _link_
+- Pitch deck (≤ 10 slides): _link_
 
-## 8. Team
+## 8. Team: who built what
 
 **Meenakshi Satpathy**, solo: research, rules, server, web app, AWS and documents.
 
-Built during Winter Hacks, 17–20 December 2026. All code in this repository was written in the event window; see the commit history.
+Built in December 2026; see the commit history.
 
 ## Credits and licence
 
