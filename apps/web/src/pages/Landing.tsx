@@ -24,8 +24,6 @@ export function Landing() {
     QRCode.toDataURL(cabUrl, { margin: 1, width: 168, color: { dark: "#0B3D91" } }).then(setQr);
   }, [cabUrl]);
 
-  /** Each visitor gets a private sandbox, so one judge's clicks never change another's screen. */
-  const sandbox = () => ensureSandbox(world, setWorld);
   const rural = state?.corridor.layout === "two_way";
   const SCENE_FROM = rural ? 4 : 122;
   const SCENE_TO = rural ? 16 : 134;
@@ -64,16 +62,6 @@ export function Landing() {
     }
   }
 
-  async function dropTruck() {
-    setErr("");
-    try {
-      const { world: id, code } = await sandbox();
-      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 123.2, dir: "down", senderId: "patrol-judge", staffCode: code });
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  }
-
   const done = state?.scenario ?? [];
   const latest = done[done.length - 1];
   const simCount = state?.vehicles.filter((v) => v.simulated).length ?? 0;
@@ -104,25 +92,19 @@ export function Landing() {
               <Snowflake size={18} /> Fog Watch · Winter 2026
             </p>
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
-            <p className="en">Trusted signals when you can't see the road.</p>
+            <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab.</p>
             <div className="story">
               <b>16 Dec 2025, about 4:30 am · Yamuna Expressway, milestone 127, near Mathura, towards Noida.</b> In dense fog, buses and cars drove one after
               another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
             </div>
             <p className="sub">
-              Fog killed <b>17,015 people</b> on Indian roads in 2025 (MoRTH). Trains in fog have block signals; drivers have nothing.
-              RoadSetu gives every 1 km a <b>trusted</b> signal, speaks it in Hindi, and, once a person approves, alerts <b>every phone near the crash</b>,
-              even phones without the app.
+              Fog killed <b>17,015 people</b> on Indian roads in 2025 (MoRTH). A train in fog never needs to see the train ahead: a block signal tells it.
+              RoadSetu gives every <b>1 km of highway</b> that signal and a safe speed, and speaks it in Hindi, so the driver never has to find a signboard pole in fog.
             </p>
             <div className="cta">
               <button className="btn" onClick={run} disabled={busy}>
                 ▶ {rural ? "Run the expressway morning" : "Run the foggy morning"}
               </button>
-              {!rural && (
-                <button className="btn ghost" onClick={dropTruck}>
-                  Report a second stop at km 123.2
-                </button>
-              )}
               <button className="btn ghost" onClick={runRural} disabled={busy}>
                 🚜 Rural road at night
               </button>
@@ -160,6 +142,57 @@ export function Landing() {
       </section>
 
       <section className="section">
+        <p className="eyebrow">Two ideas, one system: signals like trains and planes have, and the signboard inside your cab</p>
+        <div className="screens three" style={{ marginBottom: 22 }}>
+          {[
+            ["🚆", "Block signals, as on railways", "Trains in fog are kept apart by block signals, not eyesight. Every carriageway here is cut into 1 km blocks, each green, yellow, red or purple, with a safe speed. A stopped vehicle turns its block and the two behind it red."],
+            ["✈️", "Reports and warnings, as in aviation", "Pilots report what they see to the tower, and every airliner warns of traffic the pilot cannot see. Drivers here answer one spoken question, “Kitni door tak dikh raha hai?”, and a virtual tail-light warns of a slow vehicle ahead before it is visible."],
+            ["🪧", "The signboard comes to you", "Fog signboards stand at a few points, and in fog you have to find the pole first. RoadSetu speaks the signboard for your kilometre inside the cab: a tone, then one Hindi sentence. The same signal drives the roadside boards."],
+          ].map(([icon, h, p]) => (
+            <div key={h} className="card screen-card idea-card">
+              <div style={{ fontSize: 34 }} aria-hidden="true">{icon}</div>
+              <h3>{h}</h3>
+              <p>{p}</p>
+            </div>
+          ))}
+        </div>
+        <div className="compare card">
+          <b>What exists today, and what it misses</b>
+          <ul>
+            <li><b>Fog signboards (NHAI):</b> one fixed message at a few points; nothing between them. <span>RoadSetu: a live signal for every km, spoken in the cab.</span></li>
+            <li><b>Map-app fog alerts:</b> anyone can report, no one confirms, no speed. <span>RoadSetu: trust levels, a second driver, a speed and an expiry for each km.</span></li>
+            <li><b>In-car signage (Europe):</b> needs radios in new cars and on the road. <span>RoadSetu: any phone today; basic phones get the SMS.</span></li>
+          </ul>
+        </div>
+        <p className="eyebrow" style={{ marginTop: 26 }}>Why drivers can trust the signal</p>
+        <div className="screens three">
+          {[
+            ["🌫️", "Green needs someone who can see", "On 16 Dec traffic was moving fast right up to the wreck. With fog watch on, moving phones never turn a block green: only a reported visibility of 200 m or more, or a toll or patrol clear."],
+            ["👁", "Every driver is a fog sensor", "On a grey block the cab asks once, out loud: “Kitni door tak dikh raha hai?” One answer makes it yellow; a second driver confirms. Phones must have driven the road to count."],
+            ["⏱", "An alert that expires on time", "Each public alert has a page with a deadline that revisions never move. Only a person extends it. When the road clears, the same forwarded link says: do not forward."],
+          ].map(([icon, h, p]) => (
+            <div key={h} className="card screen-card">
+              <div style={{ fontSize: 30 }} aria-hidden="true">{icon}</div>
+              <h3>{h}</h3>
+              <p>{p}</p>
+            </div>
+          ))}
+        </div>
+        <nav className="screen-links" aria-label="Screens for road staff and the control room">
+          {[
+            ["/control", "Setu Control", "control room"],
+            ["/cab", "Setu Cab", "driver"],
+            ["/reporter", "Setu Reporter", "toll staff, patrol"],
+            ["/feed", "Setu Feed", "signboards, map apps, alerts"],
+          ].map(([to, h, who]) => (
+            <Link key={to} to={`${to}?world=${world}`} className="screen-link">
+              <b>{h}</b> <span>{who}</span> →
+            </Link>
+          ))}
+        </nav>
+      </section>
+
+      <section className="section" style={{ paddingTop: 0 }}>
         <div className="card" style={{ padding: 20 }}>
           <div className="chips" style={{ justifyContent: "space-between", marginBottom: 10 }}>
             <b style={{ color: "var(--navy)" }}>Block signals, km {state?.corridor.kmStart ?? 95}–{state?.corridor.kmEnd ?? 155}, both carriageways</b>
@@ -177,35 +210,6 @@ export function Landing() {
             })}
           </div>
         </div>
-      </section>
-
-      <section className="section" style={{ paddingTop: 0 }}>
-        <p className="eyebrow">Not a map app: three things that need trust, not just location</p>
-        <div className="screens three">
-          {[
-            ["🌫️", "Green needs someone who can see", "On 16 Dec traffic was moving fast right up to the wreck. With fog watch on, moving phones never turn a block green: only a reported visibility of 200 m or more, or a toll or patrol clear."],
-            ["👁", "Every driver is a fog sensor", "On a grey block the cab asks once, out loud: “Kitni door tak dikh raha hai?” One answer makes it yellow; a second driver confirms. Phones must have driven the road to count."],
-            ["⏱", "An alert that expires on time", "Each public alert has a page with a deadline that revisions never move. Only a person extends it. When the road clears, the same forwarded link says: do not forward."],
-          ].map(([icon, h, p]) => (
-            <div key={h} className="card screen-card">
-              <div style={{ fontSize: 30 }} aria-hidden="true">{icon}</div>
-              <h3>{h}</h3>
-              <p>{p}</p>
-            </div>
-          ))}
-        </div>
-        <nav className="screen-links" aria-label="The four screens">
-          {[
-            ["/control", "Setu Control", "control room"],
-            ["/cab", "Setu Cab", "driver"],
-            ["/reporter", "Setu Reporter", "toll staff, patrol"],
-            ["/feed", "Setu Feed", "signboards, map apps, alerts"],
-          ].map(([to, h, who]) => (
-            <Link key={to} to={`${to}?world=${world}`} className="screen-link">
-              <b>{h}</b> <span>{who}</span> →
-            </Link>
-          ))}
-        </nav>
       </section>
 
       <section className="section" style={{ paddingTop: 0 }}>
