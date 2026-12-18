@@ -71,7 +71,7 @@ function dirMatches(c: Corridor, r: Reading, dir: Dir): boolean {
  * confirms by voice. A single medium-trust report is a *possible* hazard (slow, not danger).
  * A high-trust "clear" newer than all the evidence cancels it.
  */
-export function findHazards(c: Corridor, fresh: Reading[], dir: Dir): Hazard[] {
+export function findHazards(c: Corridor, fresh: Reading[], dir: Dir, fogWatch = false): Hazard[] {
   const stops = fresh
     .filter((r) => r.kind === "stopped" && r.dir === dir)
     .sort((a, b) => a.at - b.at);
@@ -97,8 +97,10 @@ export function findHazards(c: Corridor, fresh: Reading[], dir: Dir): Hazard[] {
       (f) => f.source === "auto_flare" && g.some((v) => v.source === "driver_voice" && v.senderId === f.senderId && v.at >= f.at),
     );
     // In a traffic jam many vehicles stop together: an auto-flare there is a slowdown, not a crash.
+    // Not in fog: a queue whose tail makes two vehicles stop hard from 40+ km/h is itself the hazard
+    // that causes rear-end pile-ups (found with the impact simulation, scripts/impact.ts).
     const onlyFlares = g.every((r) => r.source === "auto_flare");
-    const inJam = onlyFlares && slowdownBlocks.some((s) => sameSpot(s.km, g[0].km));
+    const inJam = !fogWatch && onlyFlares && slowdownBlocks.some((s) => sameSpot(s.km, g[0].km));
 
     const confirmed = !inJam && (high || mediumSenders.size >= 2 || flareConfirmedByOwnDriver);
     const kmAvg = g.reduce((s, r) => s + r.km, 0) / g.length;
@@ -187,7 +189,7 @@ export function computeSignals(
     if (!cur || SEVERITY[m.state] > SEVERITY[cur.state]) marks.set(id, m);
   };
   for (const dir of ["up", "down"] as Dir[]) {
-    for (const h of findHazards(c, fresh, dir)) {
+    for (const h of findHazards(c, fresh, dir, opts.fogWatchActive)) {
       const hi = blockIndexAt(c, h.km);
       if (h.confirmed) {
         const base = { hazardKm: h.km, evidence: h.evidence, at: h.at };

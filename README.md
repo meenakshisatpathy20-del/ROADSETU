@@ -62,7 +62,7 @@ RoadSetu has four screens, all live on the same signals:
 
 **It is also for every day, not only for fog.** The same red protects against a truck broken down in the lane at night, all year round.
 
-Before a trip, the cab shows the road ahead. After it, a trip report shows the warnings received and the share of time spent within the advised maximum. The fog-season limits are built in: on the Yamuna Expressway, from 15 Dec to 15 Feb, light vehicles drop from 100 to 75 km/h and heavy vehicles from 80 to 60. A green block in January therefore says 75, not 100.
+Before a trip, the cab shows the road ahead. After it, a trip report shows the warnings received and the share of time spent within the advised maximum. The fog-season limits are built in: on the Yamuna Expressway, from 25 Nov to 15 Feb (the 2026–27 order), light vehicles drop from 100 to 75 km/h and heavy vehicles from 80 to 60. A green block in January therefore says 75, not 100.
 
 ## 3. How it works
 
@@ -170,9 +170,9 @@ Every number in this project is one of four kinds, and is labelled as such.
 
 ## 6. Results: tests, numbers and where it fails
 
-**Tests:** 57 automated tests, all passing:
-- **42** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, CAP and SMS format, GPS-to-km.
-- **15** on the server: the 16 Dec replay, the convoy and public-alert approvals, the after-stop advice, the rural night, and the fog-risk rule on real Indian METARs.
+**Tests:** 62 automated tests, all passing:
+- **44** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
+- **18** on the server: the 16 Dec replay, the convoy and public-alert approvals, the after-stop advice, the rural night, the fog-risk rule on real Indian METARs, and the impact simulation (no crashes without an incident; severe impacts fall when half the vehicles carry the app).
 
 A browser run also drives every screen end to end: Home, Cab (in Hindi and English, demo and GPS), Control approvals, Reporter (with and without a staff code), Feed, and the trip report.
 
@@ -181,6 +181,25 @@ A browser run also drives every screen end to end: Home, Cab (in Hindi and Engli
 - In the red zone it is told 40 → 30 → 20 km/h.
 - In the queue it is told to get out.
 - Every phone near km 127–130 is sent the public alert seconds after the officer approves it.
+
+**Impact simulation: the same foggy traffic, with and without RoadSetu** (`npm run impact -w @roadsetu/server`)
+
+A vehicle stops suddenly at km 125 on one carriageway, as the first car did on 16 Dec 2025. Traffic keeps arriving at 900 vehicles an hour (65% cars, 25% trucks, 10% buses). Drivers see only as far as the fog allows. They react 1.5 s late and brake as hard as their vehicle can, using a delayed car-following model (the Human Driver Model, Treiber et al., 2006). The phones of app users post to the **real RoadSetu server code**, every 2 s, and 80% of those drivers follow what their cab says. Nothing tells the phones that a crash happened: the signal turns red only through the product's own rules, from hard stops and drivers' voice reports. Each row is the mean of 20 runs over 15 minutes, with identical traffic in every row.
+
+| Visibility | Share of vehicles with the app | Rear-end impacts | **Severe impacts (≥ 30 km/h)** | Trucks and buses hit | First warning after the stop |
+|---|---|---|---|---|---|
+| 40 m | none | 72 | **48** | 46 | – |
+| 40 m | 10% | 79 | **38** (−22%) | 51 | 7 min |
+| 40 m | 25% | 53 | **18** (−63%) | 33 | 5.6 min |
+| 40 m | 50% | 36 | **11** (−77%) | 24 | 3.8 min |
+| 80 m | none | 62 | **42** | 38 | – |
+| 80 m | 25% | 46 | **14** (−66%) | 28 | 6.7 min |
+
+What it found, and what changed because of it:
+- **A gap in the trust rule.** Hard stops inside slow traffic were treated as an ordinary jam, so a forming pile-up was never confirmed. In fog, two hard stops at a queue tail now confirm danger; in clear weather the jam rule still filters false alarms.
+- **A gap in the auto-alert.** It needed a 0.6 g jolt, but a loaded truck or bus cannot brake past about 0.45 g, so a truck's emergency stop never raised it. Thresholds are now 0.5 g for light vehicles and 0.35 g for heavy ones.
+- **Advice we tested and dropped.** Also telling app drivers to "keep a gap and flash hazard lights" made things worse: severe impacts rose from 18 to 24 at 25% of vehicles with the app. Drivers who brake to open a gap get hit from behind. The cab does not say it.
+- **The honest limits.** At 10% of vehicles with the app, minor bumps rise (79 against 72), because slowed app cars bunch the traffic behind them, even as severe impacts fall. With phones alone, the first warning waits until an app user reaches the queue, which took 4–7 minutes here. A toll or patrol report, or a helpline call entered in Reporter, turns the block red at once. This is a model, not a field trial: speeds, reaction times and braking are assumptions in `scripts/impact.ts`, and every one can be changed and re-run.
 
 **Load test** (one Node process; a script plays phones that each send a position every 2 s and listen on their own socket; a patrol then reports a stopped vehicle):
 

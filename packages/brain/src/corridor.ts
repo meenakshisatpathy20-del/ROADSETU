@@ -53,8 +53,8 @@ export function inStopZone(c: Corridor, km: number, radiusM = 300): boolean {
 /**
  * Demo corridor: km 95–155 of the Yamuna Expressway (165.5 km, Greater Noida to Agra), from the
  * Mathura toll plaza (km stone 95) to past the Agra toll plaza (km stone 150), as listed by YEIDA.
- * Normal limits 100 km/h light and 80 km/h heavy; fog-season limits 75 / 60 from 15 Dec to 15 Feb
- * (Gautam Buddh Nagar traffic police order, 2025–26).
+ * Normal limits 100 km/h light and 80 km/h heavy. Fog-season limits 75 / 60: the YEIDA order of
+ * 24 Nov 2026 cut the limit to 75 km/h from 25 Nov 2026 to 15 Feb 2027 (it was 15 Dec – 15 Feb in 2025–26).
  */
 export const YAMUNA_MATHURA: Corridor = {
   id: "yamuna-mathura",
@@ -63,7 +63,7 @@ export const YAMUNA_MATHURA: Corridor = {
   kmEnd: 155,
   blockKm: 1,
   postedKmh: { car: 100, two_wheeler: 60, truck: 80, bus: 80, tractor: 25 },
-  season: { label: "Fog-season limit (15 Dec – 15 Feb)", from: "12-15", to: "02-15", postedKmh: { car: 75, two_wheeler: 60, truck: 60, bus: 60, tractor: 25 } },
+  season: { label: "Fog-season limit (25 Nov – 15 Feb)", from: "11-25", to: "02-15", postedKmh: { car: 75, two_wheeler: 60, truck: 60, bus: 60, tractor: 25 } },
   layout: "divided",
   stopZonesKm: [95, 150],
   stopZoneNames: ["Mathura toll plaza", "Agra toll plaza"],

@@ -66,10 +66,16 @@ export interface SuddenStop {
 }
 
 /**
+ * Peak deceleration (g) that counts as a hard stop. A loaded truck or bus cannot brake much past
+ * 0.45 g, so a single car threshold would never fire for their emergency stops.
+ */
+export const HARD_STOP_G: Record<VehicleKind, number> = { car: 0.5, two_wheeler: 0.5, truck: 0.35, bus: 0.35, tractor: 0.35 };
+
+/**
  * Auto-flare trigger: speed from 40+ km/h to (almost) zero within 3 s, with a hard jolt, and not
  * at a place where vehicles stop normally (toll plazas). All three must hold.
  */
-export function detectSuddenStop(c: Corridor, km: number, samples: MotionSample[]): SuddenStop | null {
+export function detectSuddenStop(c: Corridor, km: number, samples: MotionSample[], kind: VehicleKind = "car"): SuddenStop | null {
   if (samples.length < 2) return null;
   if (inStopZone(c, km)) return null;
   const s = [...samples].sort((a, b) => a.t - b.t);
@@ -78,7 +84,7 @@ export function detectSuddenStop(c: Corridor, km: number, samples: MotionSample[
   const window = s.filter((x) => x.t >= last.t - 3000);
   const fromKmh = Math.max(...window.map((x) => x.speedKmh));
   const peakG = Math.max(0, ...window.map((x) => x.accelG ?? 0));
-  if (fromKmh < 40 || peakG < 0.6) return null;
+  if (fromKmh < 40 || peakG < HARD_STOP_G[kind]) return null;
   return { fromKmh, peakG };
 }
 

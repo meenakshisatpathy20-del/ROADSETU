@@ -218,6 +218,11 @@ describe("auto-flare (U2)", () => {
   it("does not fire for normal braking (no jolt)", () => {
     expect(detectSuddenStop(C, 141.2, stop.map((s) => ({ ...s, accelG: 0.3 })))).toBeNull();
   });
+  it("fires for a truck's emergency stop at 0.4 g (heavy vehicles cannot brake at car levels)", () => {
+    const truckStop = stop.map((s) => ({ ...s, accelG: s.accelG ? 0.4 : undefined }));
+    expect(detectSuddenStop(C, 141.2, truckStop, "truck")).not.toBeNull();
+    expect(detectSuddenStop(C, 141.2, truckStop, "car")).toBeNull();
+  });
   it("does not fire at a toll plaza", () => {
     expect(detectSuddenStop(C, 150.1, stop)).toBeNull();
   });
@@ -227,10 +232,15 @@ describe("auto-flare (U2)", () => {
     const voice = r({ kind: "stopped", km: 141.2, source: "driver_voice", trust: "medium", senderId: "truck-7", at: T0 + 5000 });
     expect(sig(computeSignals(C, [flare, voice], T0 + 6000), `up-${idx(141.2)}`).state).toBe("danger");
   });
-  it("in a traffic jam, flares are treated as a slowdown, not a crash", () => {
+  it("in a traffic jam in clear weather, flares are treated as a slowdown, not a crash", () => {
     const flares = ["a", "b"].map((id) => r({ kind: "stopped", km: 141.2, source: "auto_flare", trust: "medium", senderId: id }));
     const jam = r({ kind: "slowdown", km: 141.3, source: "probe", trust: "medium" });
-    expect(sig(computeSignals(C, [...flares, jam], T0), `up-${idx(141.2)}`).state).toBe("slow");
+    expect(sig(computeSignals(C, [...flares, jam], T0, undefined, { fogWatchActive: false }), `up-${idx(141.2)}`).state).toBe("slow");
+  });
+  it("in fog, two hard stops at a queue tail confirm danger (the start of a pile-up)", () => {
+    const flares = ["a", "b"].map((id) => r({ kind: "stopped", km: 141.2, source: "auto_flare", trust: "medium", senderId: id }));
+    const jam = r({ kind: "slowdown", km: 141.3, source: "probe", trust: "medium" });
+    expect(sig(computeSignals(C, [...flares, jam], T0, undefined, { fogWatchActive: true }), `up-${idx(141.2)}`).state).toBe("danger");
   });
 });
 
@@ -280,11 +290,12 @@ describe("cab messages", () => {
 
 describe("seasonal limits (Yamuna Expressway fog-season order)", () => {
   const at = (iso: string) => Date.parse(iso);
-  it("applies 75 light / 60 heavy from 15 Dec to 15 Feb, India time, across the new year", () => {
+  it("applies 75 light / 60 heavy from 25 Nov to 15 Feb, India time, across the new year", () => {
     expect(postedNow(C, at("2026-12-18T00:10:00Z"))).toMatchObject({ car: 75, truck: 60, bus: 60 });
     expect(postedNow(C, at("2027-02-15T12:00:00Z"))).toMatchObject({ car: 75 });
     expect(postedNow(C, at("2027-02-15T19:00:00Z"))).toMatchObject({ car: 100 }); // 16 Feb 00:30 IST
-    expect(postedNow(C, at("2026-12-14T18:31:00Z"))).toMatchObject({ car: 75 }); // 15 Dec 00:01 IST
+    expect(postedNow(C, at("2026-11-24T18:31:00Z"))).toMatchObject({ car: 75 }); // 25 Nov 00:01 IST
+    expect(postedNow(C, at("2026-11-24T18:00:00Z"))).toMatchObject({ car: 100 }); // 24 Nov 23:30 IST
     expect(postedNow(C, at("2026-06-01T00:00:00Z"))).toMatchObject({ car: 100, truck: 80 });
   });
   it("a clear block in the fog season advises the seasonal limit, not the normal one", () => {

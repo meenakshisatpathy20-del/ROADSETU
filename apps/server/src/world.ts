@@ -203,7 +203,7 @@ export class World {
     if (p.samples?.length) {
       const hist = [...(this.motion.get(p.vehicleId) ?? []), ...p.samples].filter((s) => s.t >= at - 10_000);
       this.motion.set(p.vehicleId, hist);
-      const stop = detectSuddenStop(this.corridor, p.km, hist);
+      const stop = detectSuddenStop(this.corridor, p.km, hist, p.kind);
       const alreadyFlared = this.readings.some((r) => r.source === "auto_flare" && r.senderId === p.vehicleId && at - r.at < 5 * 60_000);
       if (stop && !alreadyFlared) {
         this.log("report", `Auto-flare: ${p.vehicleId} stopped suddenly (${Math.round(stop.fromKmh)} → 0 km/h, ${stop.peakG.toFixed(1)} g)`);

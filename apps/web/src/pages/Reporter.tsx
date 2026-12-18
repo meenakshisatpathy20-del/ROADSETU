@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { post, saveStaffCode, staffCode, worldFromUrl, type Dir, dirName } from "../api";
 import { Header } from "../components/Header";
-import { useTick, useWorld } from "../hooks";
+import { ensureSandbox, useTick, useWorld } from "../hooks";
 
 type Source = "toll" | "patrol" | "phone_line";
 const SOURCES: { id: Source; hi: string; en: string; trust: string }[] = [
@@ -76,7 +76,21 @@ export function Reporter() {
               inputMode="numeric"
               style={{ flex: "1 1 160px", minWidth: 0, fontSize: 18, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }}
             />
-            {!code && <small className="muted" style={{ fontWeight: 400, flexBasis: "100%" }}>Shown in Setu Control for your sandbox</small>}
+            {!code && (
+              <span style={{ fontWeight: 400, flexBasis: "100%", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={async () => {
+                    const r = await ensureSandbox(world, () => {});
+                    location.href = `${location.pathname}?world=${r.world}`;
+                  }}
+                >
+                  🔑 Try it: open my own sandbox with a staff code
+                </button>
+                <small className="muted">Real staff get the code from their control room.</small>
+              </span>
+            )}
           </label>
         )}
         <div className="card" style={{ padding: 14, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
