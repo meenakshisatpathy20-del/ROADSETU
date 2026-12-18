@@ -2,7 +2,9 @@
 
 **जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu sees for you.*
 
-Trains in fog run on block signals. Drivers in fog have nothing. **RoadSetu gives every kilometre of highway a trusted signal, speaks it in Hindi on the driver's phone, and, once a person approves, alerts every phone near a crash, even phones without the app.**
+**Trains and planes don't rely on what the driver can see. Roads do. RoadSetu gives highways the signals trains and planes have, and brings the road's signboard inside the cab, spoken in Hindi, so a driver in fog never has to look for a pole.**
+
+**Who it's for this winter:** truck, bus and car drivers on India's highways at dawn in December and January, when fog is thickest. **Why they'd use it:** it tells them the safe speed for the next kilometre, and warns them of a stopped vehicle they cannot see yet.
 
 **Live demo:** _link after AWS deploy_ · **Video (3 min):** _YouTube link_ · **Write-up:** _link_ · **Everything else:** [docs/DETAILS.md](docs/DETAILS.md)
 
@@ -10,11 +12,34 @@ Trains in fog run on block signals. Drivers in fog have nothing. **RoadSetu give
 
 ![The foggy-morning replay: grey, then the distant warning in Hindi, then red, with a live driver's phone beside the road](docs/img/replay.gif)
 
+## Two ideas, one system
+
+**Idea 1: signals like trains and planes have, for roads. Idea 2: the signboard inside the cab.**
+
+| The idea | How trains and planes do it | How RoadSetu does it on a road |
+|---|---|---|
+| 🚆 **Block signals, as on railways** | A train in fog doesn't need to see the train ahead. The track is cut into blocks; a red signal protects the block behind a stopped train. | Every carriageway is cut into **1 km blocks**, each with a live signal: 🟢 clear · 🟡 slow · 🔴 danger · 🟣 hold. A stopped vehicle turns its block and the two behind it red, and the safe speed steps down 40 → 30 → 20 km/h. |
+| ✈️ **Reports and traffic warnings, as in aviation** | Pilots radio what they see to the tower (pilot reports), and every airliner warns of traffic the pilot cannot see (TCAS). | Drivers answer one spoken question, *"Kitni door tak dikh raha hai?"*. Each answer is a fog reading for that km. A **virtual tail-light** warns of a slow vehicle ahead before it is visible. |
+| 🪧 **The signboard comes to you** | — | Today's fog signboards stand at a few points, and in fog you have to find the pole first. RoadSetu **speaks the signboard for your km** in the cab: a tone, then one Hindi sentence, no reading needed. The same signal drives the real roadside boards. |
+
+These three meet in one loop: **reports → trusted signal → spoken in the cab → alert approved by a person → it expires.** Nothing here is a separate feature; each part feeds the next.
+
+![Home: the two ideas, and what exists today](docs/img/ideas.png)
+
 ## Why
 
 On **16 December 2025, at about 4:30 am**, at milestone 127 of the Yamuna Expressway near Mathura, cars and then buses drove one after another into a crash they could not see. Eight buses burned and 13 people died (as reported by PTI and others). Nobody behind the first crash was told. Nobody in the stopped queue was told to get out.
 
 Fog and mist killed **17,015 people** on India's roads in 2025, up 12.6% in a year (MoRTH, *Road Accidents in India 2025*).
+
+## Not another map app: what exists and what it misses
+
+| What exists today | What it misses | RoadSetu |
+|---|---|---|
+| **NHAI fog signboards** (VMS) and loudspeakers advising 30 km/h, at project ends, blackspots and junctions | One fixed message at a few points; nothing between boards; the driver has to spot the board in fog | A live signal for **every kilometre**, spoken inside the cab; the same signal feeds the boards |
+| **Google Maps fog alerts** (since Oct 2024) | Anyone can report; no one confirms; no speed; no warning about a stopped vehicle on your carriageway | Reports are graded by trust and need a second driver; each block has a speed and an expiry |
+| **Mappls** speed, curve and blackspot alerts | Fixed points only; nothing about fog or a crash happening now | Live, verified, and about what is ahead of you now |
+| **Europe's C-ITS in-vehicle signage** | Needs radios in new cars and on the roadside, which Indian roads don't have | The same idea on any phone, today; basic phones get the SMS |
 
 ## What the driver sees
 
@@ -23,14 +48,20 @@ Fog and mist killed **17,015 people** on India's roads in 2025, up 12.6% in a ye
 | ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) | ![Cab on a rural road: Butrara market 400 m ahead, trucks keep to 30](docs/img/cab-village.png) |
 
 - **One big symbol and one spoken sentence.** A tone comes first, so the driver knows how serious it is without looking.
-- **The danger before you can see it.** A stopped vehicle turns its own 1 km block and the two behind it red. Every phone up to 5 km back hears *"Danger 3.3 km ahead"*. The speed then steps down 40 → 30 → 20 km/h towards the hazard.
+- **The danger before you can see it.** Every phone up to 5 km back hears *"Danger 3.3 km ahead"*, then the speed steps down towards the hazard.
 - **After the stop: get out.** Stopped for 10 s in fog, the cab says one thing: hazard lights on, everyone out by the left door, behind the crash barrier. On a bus, it says to get the passengers out.
 
-## Not a map app: three things that need trust, not just location
+## The loop, step by step
 
-1. **Green needs someone who can see.** On 16 Dec traffic was moving fast right up to the wreck. With fog watch on, moving phones can never turn a block green. Only a reported visibility of 200 m or more does it, or a toll or patrol clear.
-2. **Every driver is a fog sensor.** On a grey block the cab asks once, out loud: *"Kitni door tak dikh raha hai?"* ("How far can you see?"). The driver answers by voice or with one of four big buttons. One answer makes the block yellow and unconfirmed; a second driver confirms it. A phone counts only after it has really driven that stretch, and two phones in one car count once.
-3. **An alert that expires on time.** A forwarded fog message lives for days. Every RoadSetu public alert has its own page with a deadline, and revisions never move it. Only a person can extend it. When the road clears, the same forwarded link says *"This alert has ended. Please do not forward it."*
+| Step | What happens | Which idea | See it in |
+|---|---|---|---|
+| **1. Sense** | Toll staff, patrol and cameras report in two taps. Drivers answer the visibility question by voice. A phone that stops hard raises an auto-alert. | ✈️ pilot reports | Setu Reporter, Setu Cab |
+| **2. Trust** | Staff count alone; drivers need a second driver; a phone counts only after it has really driven that stretch. Moving traffic never turns a block green in fog. | ✈️ / 🚆 | Setu Control (click a block for its evidence) |
+| **3. Signal** | Each 1 km block gets a state and a speed from stopping-distance physics. Under 50 m there is no number, only *hold* and a convoy. | 🚆 block signals | Home, Setu Control |
+| **4. Speak** | A tone, then one Hindi sentence. The virtual tail-light warns of slower traffic ahead. Stopped in the queue: *get out, behind the barrier.* | 🪧 signboard in the cab, ✈️ TCAS | Setu Cab |
+| **5. Alert** | A person approves; the alert reaches every phone near the crash as CAP 1.2 and SMS (the format of India's SACHET), basic phones included. | 🪧 | Setu Control, Setu Feed |
+| **6. Expire** | Each alert has a deadline that revisions never move. Only a person extends it; a withdrawal sends a CAP *Cancel*. | 🚆 a signal is never left stale | The alert page |
+| **7. Learn** | Setu Control maps where drivers broke their limit, and drivers say after each trip whether it helped. | — | Setu Control |
 
 ## How it works
 

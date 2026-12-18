@@ -296,3 +296,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .screen-link span { color: var(--muted); font-size: 13px; }
 .screen-link:hover { border-color: var(--navy); }
 @media (max-width: 800px) { .screens.three { grid-template-columns: 1fr; } }
+.idea-card { border-top: 4px solid var(--navy); }
+.idea-card h3 { font-size: 18px; }
+.compare { padding: 16px 20px; }
+.compare ul { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.6; }
+.compare li span { color: var(--go); display: block; }
