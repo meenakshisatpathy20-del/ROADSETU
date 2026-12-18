@@ -15,3 +15,20 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// Offline: the cab still opens in a dead zone (production builds only).
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", async () => {
+    try {
+      await navigator.serviceWorker.register("/sw.js");
+      const reg = await navigator.serviceWorker.ready;
+      const files = performance
+        .getEntriesByType("resource")
+        .map((e) => e.name)
+        .filter((u) => u.startsWith(location.origin) && !u.includes("/api/") && !u.includes("/ws"));
+      reg.active?.postMessage({ cache: ["/", "/cab", location.pathname, ...files] });
+    } catch {
+      /* offline support is a bonus, never a blocker */
+    }
+  });
+}

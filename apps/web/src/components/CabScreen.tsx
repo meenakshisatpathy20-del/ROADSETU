@@ -2,7 +2,7 @@ import type { CabMessage, CabState } from "../api";
 import { SignalIcon } from "./SignalIcon";
 
 /** The driver's signal area: distant warning, control-room notice, and the one big signal. */
-export function CabScreen({ msg, cab, lang, lost, nudging = false }: { msg: CabMessage | null; cab: CabState | null; lang: "hi" | "en"; lost: boolean; nudging?: boolean }) {
+export function CabScreen({ msg, cab, lang, lost, nudging = false, offlineNote = null }: { msg: CabMessage | null; cab: CabState | null; lang: "hi" | "en"; lost: boolean; nudging?: boolean; offlineNote?: string | null }) {
   const state = msg?.state ?? "nodata";
   const ahead = lost ? null : cab?.ahead ?? null;
   const notice = lost ? null : cab?.notice ?? null;
@@ -25,6 +25,11 @@ export function CabScreen({ msg, cab, lang, lost, nudging = false }: { msg: CabM
       {ahead && (
         <div className={`ahead-banner ${ahead.state}`} role="alert">
           <span aria-hidden="true">⚠</span> <span className="deva">{ahead.text}</span>
+        </div>
+      )}
+      {offlineNote && (
+        <div className="ahead-banner nodata" role="status" style={{ animation: "none", background: "#5b6575" }}>
+          <span aria-hidden="true">📵</span> <span className="deva">{offlineNote}</span>
         </div>
       )}
       {notice && (
