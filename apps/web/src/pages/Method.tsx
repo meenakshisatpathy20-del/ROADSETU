@@ -1,0 +1,80 @@
+import { Header } from "../components/Header";
+import { Snow } from "../components/Snow";
+import { SnowHills } from "../components/WinterArt";
+
+const RULES: [string, string][] = [
+  ["Blocks, like a railway", "Each carriageway is cut into 1 km blocks. Each block has one state: clear, slow, danger, hold or no data. A stopped vehicle turns its block and the 2 blocks behind it red, and the block before that yellow."],
+  ["Speed from physics and policy", "Max speed = the lowest of: the speed you can stop within 70% of the visibility (reaction 2.5 s; road friction 0.35 for cars, 0.30 for two-wheelers, 0.25 for trucks, buses and tractors), the fog policy band (100–200 m: 60 light / 50 heavy; 50–100 m: 40 / 30), and the posted limit. Under 50 m there is no number: hold and convoy."],
+  ["Trust, not crowds", "Toll staff, patrol and cameras are high trust. Driver voice reports, helpline calls, automatic hard-stop detection and traffic slowdowns are medium: they need two different senders. Weather models are low trust and never change a signal on their own."],
+  ["Never a stale green", "Evidence expires after 20 minutes. In fog watch, a block with no fresh evidence is grey (no data), never green. Danger clears only when toll staff or patrol report the spot clear."],
+  ["Slow to relax", "A worse state applies at once. A better state must hold for 10 minutes first, so the signal does not flicker."],
+  ["Virtual tail-light", "If a vehicle ahead in your lane is slower and too close to stop for in this fog, your phone warns you, even when no one has reported anything (inspired by aircraft collision avoidance, TCAS)."],
+  ["Auto-flare", "A phone that goes from 40+ km/h to a stop within 3 s with a hard jolt, away from a toll plaza, raises a possible hazard. A second phone or the driver saying “haan, accident” confirms it."],
+  ["Voice like air traffic control", "Fixed phrases only: “theek hai” (acknowledge), “aage kya hai?” (what's ahead), “gaadi ruki hai” (vehicle stopped), “madad” (help). Every spoken sentence is a fixed template, never generated text."],
+];
+
+const FAILS: [string, string, string][] = [
+  ["Night", "Works: the cab turns dark after sunset and every instruction is spoken.", "Fewer reporters at night; more blocks show grey (no data). Grey is honest, but it is not help."],
+  ["Rain and dust", "The same visibility rules apply to any low visibility.", "Friction values are for dry-to-damp roads. Heavy rain needs lower friction; not yet modelled."],
+  ["Rural two-lane roads", "Tested on a two-way rural corridor with tractors (max 25 km/h).", "Few cameras or patrols; depends on phones. Weak mobile data delays updates."],
+  ["No network", "The cab shows “signal lost” within 20 s instead of keeping an old green.", "No offline warnings yet. SMS or FM fallback is future work."],
+  ["Wrong reports", "Medium-trust reports need two senders; trust is decided by the server.", "A determined group with several phones could fake a slowdown. Patrol confirmation limits the damage."],
+  ["Driver distraction", "One big symbol, no map, voice first, no typing.", "Not yet tested with real drivers. Needs a study before any rollout."],
+];
+
+export function Method() {
+  return (
+    <>
+      <Header />
+      <section className="hero" style={{ minHeight: 220 }}>
+        <Snow density={60} />
+        <SnowHills height={90} />
+        <div className="section" style={{ position: "relative", zIndex: 2 }}>
+          <p className="eyebrow">How it works</p>
+          <h1 style={{ color: "var(--navy)", margin: 0, fontSize: 36 }}>Rules a road authority can audit</h1>
+          <p className="note" style={{ maxWidth: 720, fontSize: 15 }}>
+            The signal is decided by fixed, tested rules, not by a model's guess. Every change is written to an audit log with its evidence.
+          </p>
+        </div>
+      </section>
+      <div className="section">
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+          {RULES.map(([h, p]) => (
+            <div key={h} className="action">
+              <h4 style={{ color: "var(--navy)" }}>{h}</h4>
+              <p>{p}</p>
+            </div>
+          ))}
+        </div>
+        <h2 style={{ color: "var(--navy)", marginTop: 36 }}>Where it fails</h2>
+        <div className="card" style={{ overflow: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead>
+              <tr style={{ background: "var(--ice)", textAlign: "left" }}>
+                <th style={{ padding: 10 }}>Condition</th>
+                <th style={{ padding: 10 }}>What RoadSetu does</th>
+                <th style={{ padding: 10 }}>Where it falls short</th>
+              </tr>
+            </thead>
+            <tbody>
+              {FAILS.map(([a, b, c]) => (
+                <tr key={a} style={{ borderTop: "1px solid var(--line)" }}>
+                  <td style={{ padding: 10, fontWeight: 700 }}>{a}</td>
+                  <td style={{ padding: 10 }}>{b}</td>
+                  <td style={{ padding: 10, color: "var(--muted)" }}>{c}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h2 style={{ color: "var(--navy)", marginTop: 36 }}>Evidence</h2>
+        <ul className="note" style={{ fontSize: 14 }}>
+          <li>MoRTH, Road Accidents in India 2024: 1,77,175 deaths; 15,115 in fog; rear-end collisions 23.4% of crashes and 37,404 deaths; over-speeding in 70.7% of deaths; national highways carry 31% of crashes on 2.14% of road length.</li>
+          <li>Lucknow airport (VILK) METAR, 16 Dec 2025: visibility fell from 1,200 m to under 50 m between 00:00 and 03:30. Delhi airport read 1.2–1.5 km at the same dawn, so airport readings miss road fog: RoadSetu uses people and cameras on the road.</li>
+          <li>Indian Railways uses about 19,742 Fog PASS devices (PIB). MoRTH's draft vehicle-to-vehicle rule makes V2V units mandatory in new vehicles from October 2028; RoadSetu gives the same warnings with the phones on the road today.</li>
+        </ul>
+        <p className="note">Research prototype. Advisory only. The demo fleet is simulated and labelled 🎭. Built by Meenakshi Satpathy.</p>
+      </div>
+    </>
+  );
+}

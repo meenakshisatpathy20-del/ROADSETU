@@ -1,0 +1,182 @@
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+import { post, worldFromUrl } from "../api";
+import { setWorldInUrl, useWorld } from "../hooks";
+import { Header, Link } from "../components/Header";
+import { Snow } from "../components/Snow";
+import { ScreenArt, SnowHills, Snowflake } from "../components/WinterArt";
+import { WinterScene } from "../components/WinterScene";
+import { Legend, Strip } from "../components/Strip";
+
+const SCENE_FROM = 136;
+const SCENE_TO = 148;
+
+export function Landing() {
+  const [world, setWorld] = useState(worldFromUrl());
+  const { state } = useWorld(world);
+  const [qr, setQr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [steps, setSteps] = useState<{ atS: number; label: string }[]>([]);
+
+  const cabUrl = `${location.origin}/cab?world=${world}`;
+  useEffect(() => {
+    QRCode.toDataURL(cabUrl, { margin: 1, width: 168, color: { dark: "#0B3D91" } }).then(setQr);
+  }, [cabUrl]);
+
+  /** Each visitor gets a private sandbox, so one judge's clicks never change another's screen. */
+  async function sandbox(): Promise<string> {
+    if (world !== "public") return world;
+    const { world: id } = await post<{ world: string }>("/api/worlds", {});
+    setWorldInUrl(id);
+    setWorld(id);
+    return id;
+  }
+
+  async function run() {
+    setBusy(true);
+    setErr("");
+    try {
+      const id = await sandbox();
+      const r = await post<{ steps: { atS: number; label: string }[] }>("/api/scenario", { world: id, speed: 1 });
+      setSteps(r.steps);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function dropTruck() {
+    setErr("");
+    try {
+      const id = await sandbox();
+      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 143.4, dir: "up", senderId: "patrol-judge" });
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }
+
+  const done = state?.scenario ?? [];
+  const latest = done[done.length - 1];
+  const simCount = state?.vehicles.filter((v) => v.simulated).length ?? 0;
+
+  return (
+    <>
+      <Header
+        right={
+          <>
+            <span className="pill">● Live · {world === "public" ? "public world" : `your sandbox ${world}`}</span>
+            {simCount > 0 && <span className="pill sim">🎭 {simCount} simulated vehicles</span>}
+          </>
+        }
+      />
+      <section className="hero">
+        <Snow density={60} />
+        <SnowHills />
+        <div className="hero-grid">
+          <div>
+            <p className="eyebrow" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <Snowflake size={18} /> Fog Watch · Winter 2026
+            </p>
+            <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
+            <p className="en">Trusted signals when you can't see the road.</p>
+            <p className="sub">
+              Fog killed <b>15,115 people</b> on Indian roads in 2024 (MoRTH, Road Accidents in India 2024). Trains have block signals and
+              Fog PASS devices; pilots have air traffic control. Drivers in fog have nothing. RoadSetu gives every 1 km block of a highway a
+              trusted signal from toll staff, patrol and cameras, and gives every driver one big screen and a Hindi voice:{" "}
+              <b>slow to 40</b>, <b>danger ahead</b>, or <b>no fresh data</b>. It never shows green without fresh evidence.
+            </p>
+            <div className="cta">
+              <button className="btn" onClick={run} disabled={busy}>
+                ▶ Run the foggy morning
+              </button>
+              <button className="btn ghost" onClick={dropTruck}>
+                Report a stopped truck at km 143.4
+              </button>
+            </div>
+            {err && <p style={{ color: "var(--stop)", fontSize: 13 }}>{err}</p>}
+            <div className="qr">
+              {qr && <img src={qr} width={84} height={84} alt="QR code to open the cab screen on your phone" />}
+              <span>
+                <b style={{ color: "var(--ink)" }}>Scan to be a driver in this sandbox.</b>
+                <br />
+                Your phone becomes the cab screen, on the same live signals.
+                <br />
+                <Link to={`/cab?world=${world}`}>or open the cab here →</Link>
+              </span>
+            </div>
+          </div>
+          <div className="scene-wrap">
+            <WinterScene state={state} kmFrom={SCENE_FROM} kmTo={SCENE_TO} />
+            <div className="scene-legend">
+              <b style={{ fontSize: 12 }}>Live · km {SCENE_FROM}–{SCENE_TO} towards Agra</b>
+              <span><span className="dot" style={{ background: "var(--go)" }} />Clear</span>
+              <span><span className="dot" style={{ background: "var(--slow)" }} />Slow</span>
+              <span><span className="dot" style={{ background: "var(--stop)" }} />Danger ahead</span>
+              <span><span className="dot" style={{ background: "var(--hold)" }} />Hold</span>
+              <span><span className="dot" style={{ background: "#98a2b3" }} />No fresh data</span>
+              <span><span className="dot" style={{ background: "#ff9933" }} />Your phone</span>
+            </div>
+            <div className="scene-caption">
+              {latest ? <span className="step">{latest}</span> : <span className="step">Each gantry lamp is a live block signal. Press ▶ to replay a foggy morning.</span>}
+              <span className="pill sim">Simulated replay · Lucknow airport fog curve, 16 Dec 2025</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="card" style={{ padding: 20 }}>
+          <div className="chips" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+            <b style={{ color: "var(--navy)" }}>Block signals, km 120–180, both carriageways</b>
+            <Legend />
+          </div>
+          {state ? <Strip state={state} kmFrom={120} kmTo={180} /> : <p className="note">Connecting…</p>}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8, marginTop: 14 }}>
+            {(steps.length ? steps : []).map((s) => {
+              const ok = done.includes(s.label);
+              return (
+                <div key={s.label} className="note" style={{ opacity: ok ? 1 : 0.45 }}>
+                  {ok ? "✅" : "⏳"} {s.label}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className="section" style={{ paddingTop: 0 }}>
+        <p className="eyebrow">One system, four screens</p>
+        <div className="screens">
+          {[
+            ["control", "/control", "Setu Control", "The highway control room: every block, every vehicle, every decision in an audit log. Fog watch on or off."],
+            ["cab", "/cab", "Setu Cab", "The driver's screen: one big signal, spoken in Hindi or English at every change. No map, no typing while moving."],
+            ["reporter", "/reporter", "Setu Reporter", "For toll staff and patrol: four big buttons. A report changes the signal within seconds."],
+            ["feed", "/feed", "Setu Feed", "An open JSON feed of every block signal, so map apps, NHAI's Rajmargyatra or roadside signboards could show the same signal."],
+          ].map(([k, to, h, p]) => (
+            <Link key={k} to={`${to}?world=${world}`} className="card screen-card">
+              <ScreenArt kind={k as "control"} />
+              <h3>{h}</h3>
+              <p>{p}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="section" style={{ paddingTop: 0 }}>
+        <p className="eyebrow">What is real here</p>
+        <div className="truth">
+          <div><b style={{ color: "var(--go)" }}>Real</b>Signal rules, trust checks, stopping-distance physics, live WebSocket updates, the cab, the reporter, the audit log. All tested.</div>
+          <div><b style={{ color: "var(--hold)" }}>Simulated 🎭</b>The fleet of vehicles and the foggy morning. The fog curve is the real Lucknow airport record of 16 Dec 2025, placed on this stretch.</div>
+          <div><b style={{ color: "var(--blue)" }}>Evidence</b>MoRTH 2024: 15,115 fog deaths; rear-end crashes 37,404 deaths; over-speeding in 70.7% of deaths.</div>
+          <div><b style={{ color: "var(--muted)" }}>Not yet</b>A pilot on a real road with NHAI or a state police control room. Chainage on this map is approximate.</div>
+        </div>
+        <p className="note" style={{ marginTop: 18 }}>
+          Research prototype. Advisory only: RoadSetu never replaces road signs, police instructions or the driver's judgement. Built by Meenakshi Satpathy.{" "}
+          <Link to="/method">How it works and where it fails →</Link>
+        </p>
+      </section>
+    </>
+  );
+}

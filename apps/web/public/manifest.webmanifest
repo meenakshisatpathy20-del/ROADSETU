@@ -1,0 +1,10 @@
+{
+  "name": "RoadSetu",
+  "short_name": "RoadSetu",
+  "description": "Trusted signals when you can't see the road.",
+  "start_url": "/cab",
+  "display": "standalone",
+  "background_color": "#F5F8FC",
+  "theme_color": "#0B3D91",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

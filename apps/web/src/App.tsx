@@ -1,0 +1,29 @@
+import { useEffect, useState } from "react";
+import { Landing } from "./pages/Landing";
+import { Cab } from "./pages/Cab";
+import { Reporter } from "./pages/Reporter";
+import { Control } from "./pages/Control";
+import { Feed } from "./pages/Feed";
+import { Method } from "./pages/Method";
+
+/** Tiny path router: every screen is one link, so a judge never installs anything. */
+export function navigate(to: string) {
+  history.pushState(null, "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+export function App() {
+  const [path, setPath] = useState(location.pathname);
+  useEffect(() => {
+    const on = () => setPath(location.pathname);
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, []);
+  useEffect(() => window.scrollTo(0, 0), [path]);
+  if (path.startsWith("/cab")) return <Cab />;
+  if (path.startsWith("/reporter")) return <Reporter />;
+  if (path.startsWith("/control")) return <Control />;
+  if (path.startsWith("/feed")) return <Feed />;
+  if (path.startsWith("/method")) return <Method />;
+  return <Landing />;
+}

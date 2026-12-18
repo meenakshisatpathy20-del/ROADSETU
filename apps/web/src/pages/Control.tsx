@@ -1,0 +1,154 @@
+import { useState } from "react";
+import { KIND_LABEL, post, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind } from "../api";
+import { setWorldInUrl, useTick, useWorld } from "../hooks";
+import { Header } from "../components/Header";
+import { Legend, Strip } from "../components/Strip";
+import { WinterScene } from "../components/WinterScene";
+
+const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_line: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
+
+function ago(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
+}
+
+export function Control() {
+  const [world, setWorld] = useState(worldFromUrl());
+  const { state, lastBeat, error } = useWorld(world);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [view, setView] = useState<"strip" | "3d">("strip");
+  useTick(1000);
+
+  async function sandbox() {
+    if (world !== "public") return world;
+    const { world: id } = await post<{ world: string }>("/api/worlds", {});
+    setWorldInUrl(id);
+    setWorld(id);
+    return id;
+  }
+
+  if (error) return (<><Header /><div className="section">Could not load this world: {error}. <a href="/control">Open the public world</a>.</div></>);
+  if (!state) return (<><Header /><div className="section note">Connecting to the control room…</div></>);
+
+  const sig: BlockSignal | undefined = state.snapshot.signals.find((s) => s.blockId === picked);
+  const counts = state.snapshot.signals.reduce<Record<string, number>>((a, s) => ((a[s.state] = (a[s.state] ?? 0) + 1), a), {});
+  const offline = Date.now() - lastBeat > 20_000;
+  const sim = state.vehicles.filter((v) => v.simulated).length;
+  const phones = state.vehicles.filter((v) => v.id.startsWith("phone-")).length;
+
+  return (
+    <>
+      <Header
+        right={
+          <>
+            <span className="pill" style={offline ? { color: "var(--stop)" } : undefined}>{offline ? "⚠ offline" : "● live"} · {world}</span>
+            {sim > 0 && <span className="pill sim">🎭 {sim} simulated</span>}
+          </>
+        }
+      />
+      <div className="section">
+        <div className="chips" style={{ justifyContent: "space-between", marginBottom: 14 }}>
+          <div>
+            <p className="eyebrow" style={{ margin: 0 }}>Setu Control</p>
+            <h2 style={{ margin: "4px 0 0", color: "var(--navy)" }}>{state.corridor.name}</h2>
+          </div>
+          <div className="chips">
+            <button className={`btn small ${state.fogWatchActive ? "" : "ghost"}`} onClick={async () => post("/api/fogwatch", { world: await sandbox(), on: !state.fogWatchActive })}>
+              ❄ Fog watch {state.fogWatchActive ? "ON" : "OFF"}
+            </button>
+            <button className="btn small ghost" onClick={async () => post("/api/scenario", { world: await sandbox(), speed: 1 })}>▶ Foggy morning</button>
+            <button className="btn small ghost" onClick={async () => post("/api/reset", { world: await sandbox() })}>Reset</button>
+          </div>
+        </div>
+
+        <div className="ctl-grid">
+          <div className="card" style={{ padding: 18 }}>
+            <div className="chips" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+              <div className="chips">
+                <button className={`btn small ${view === "strip" ? "" : "ghost"}`} onClick={() => setView("strip")}>Block strip</button>
+                <button className={`btn small ${view === "3d" ? "" : "ghost"}`} onClick={() => setView("3d")}>3D corridor</button>
+              </div>
+              <Legend />
+            </div>
+            {view === "strip" ? (
+              <Strip state={state} kmFrom={state.corridor.kmStart} kmTo={state.corridor.kmEnd} onPick={(s) => setPicked(s.blockId)} highlight={picked ?? undefined} />
+            ) : (
+              <div className="scene-wrap" style={{ height: 420 }}>
+                <WinterScene state={state} kmFrom={134} kmTo={152} />
+              </div>
+            )}
+            <div className="chips" style={{ marginTop: 12, fontSize: 13 }}>
+              {(["danger", "hold", "slow", "nodata", "clear"] as const).map((k) => (
+                <span key={k} className="pill" style={{ background: "#fff" }}>
+                  <span className={`blk ${k}`} style={{ display: "inline-block", width: 12, height: 12, verticalAlign: -1 }} /> {STATE_LABEL[k].en}: {counts[k] ?? 0}
+                </span>
+              ))}
+            </div>
+
+            <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div className="action">
+                <div className="k">Selected block</div>
+                {sig ? (
+                  <>
+                    <h4>
+                      km {sig.kmStart}–{sig.kmEnd} {sig.dir === "up" ? "→ Agra" : "← Noida"} · {STATE_LABEL[sig.state].en}
+                    </h4>
+                    <p>{sig.reason}</p>
+                    <p>
+                      Visibility: {sig.visM ?? "—"} m · since {ago(state.serverTime - sig.since)} · evidence {sig.dataAt ? ago(state.serverTime - sig.dataAt) : "none"}
+                    </p>
+                    {sig.maxKmh && (
+                      <p>
+                        Max:{" "}
+                        {(Object.keys(sig.maxKmh) as VehicleKind[]).map((k) => `${KIND_LABEL[k].icon} ${sig.maxKmh![k] ?? "—"}`).join("  ")}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p>Click a block to see why it shows what it shows: the rule, the evidence and the max speed for each vehicle type.</p>
+                )}
+              </div>
+              <div className="action">
+                <div className="k">Drivers told about red</div>
+                <h4>
+                  {state.acks.acknowledged} of {state.acks.inDanger} acknowledged
+                </h4>
+                <p>
+                  Drivers in red blocks who said “theek hai” in the last 10 minutes (readback, as in air traffic control). Phones connected: {phones}.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+            <div className="card" style={{ padding: 16 }}>
+              <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>LATEST EVIDENCE</div>
+              <div className="log" style={{ marginTop: 8 }}>
+                {[...state.readings].reverse().slice(0, 10).map((r) => (
+                  <div key={r.id}>
+                    {ago(state.serverTime - r.at)} · {r.source} ({TRUST[r.source]}) · {r.kind}
+                    {r.visM ? ` ${r.visM} m` : ""} · km {r.km.toFixed(1)} {r.dir === "up" ? "→" : "←"}
+                  </div>
+                ))}
+                {!state.readings.length && <div>No readings yet.</div>}
+              </div>
+            </div>
+            <div className="card" style={{ padding: 16 }}>
+              <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>AUDIT LOG</div>
+              <div className="log" style={{ marginTop: 8 }}>
+                {[...state.audit].reverse().slice(0, 30).map((a, i) => (
+                  <div key={i}>
+                    {new Date(a.at).toLocaleTimeString()} · {a.text}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="note" style={{ marginTop: 14 }}>
+          Trust is decided by the server from the source, never by the sender. A medium-trust report needs a second sender. Danger clears only on a toll or patrol “road clear”. Expired evidence turns a block grey, never green.
+        </p>
+      </div>
+    </>
+  );
+}
