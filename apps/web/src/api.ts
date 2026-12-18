@@ -13,9 +13,9 @@ export interface WorldState {
   readings: Reading[];
   serverTime: number;
   scenario: string[];
-  proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
+  proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "bedrock"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
   compliance: { inScope: number; within: number };
-  broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number }[];
+  broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; delivered?: { via: string; ref: string } | null }[];
 }
 
 export interface CabState {

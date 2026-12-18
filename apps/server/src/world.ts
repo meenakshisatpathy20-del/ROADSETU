@@ -75,7 +75,7 @@ export interface CabState {
 /** A control-room decision proposed by the rules and taken by a person (human in the loop). */
 export interface Proposal {
   id: string;
-  kind: "convoy" | "broadcast";
+  kind: "convoy" | "broadcast" | "fogwatch";
   dir: Dir;
   /** For broadcasts: the alert zone this proposal is about. */
   zone?: AlertZone;
@@ -83,6 +83,9 @@ export interface Proposal {
   atKm: number;
   place: string;
   text: string;
+  /** Fog-risk briefings: the observations behind the proposal, and who wrote the text. */
+  evidence?: string[];
+  writtenBy?: "rules" | "bedrock";
   status: "open" | "approved" | "rejected";
   createdAt: number;
   decidedAt?: number;
@@ -94,6 +97,8 @@ export interface Broadcast {
   zoneKey: string;
   text: string;
   sms: string;
+  /** Set once the alert has been handed to a real channel (an Amazon SNS message id). */
+  delivered?: { via: string; ref: string } | null;
   xml: string;
   sentAt: number;
   expires: number;
@@ -267,6 +272,18 @@ export class World {
     }
   }
 
+  /** Fog-risk briefing from airport weather (rules decide; text may be drafted by Bedrock). One open at a time. */
+  proposeFogWatch(text: string, evidence: string[], writtenBy: "rules" | "bedrock"): Proposal | null {
+    if (this.fogWatchActive) return null;
+    const now = this.clock();
+    if (this.proposals.some((p) => p.kind === "fogwatch" && (p.status === "open" || now - (p.decidedAt ?? p.createdAt) < 3 * 3600_000))) return null;
+    const p: Proposal = { id: newId("p"), kind: "fogwatch", dir: "up", atKm: this.corridor.kmStart, place: "whole corridor", text, evidence, writtenBy, status: "open", createdAt: now };
+    this.proposals.push(p);
+    this.log("policy", `Proposed: turn fog watch on. ${evidence.join("; ")}. Waiting for a person to approve.`);
+    for (const fn of this.listeners) fn();
+    return p;
+  }
+
   decide(id: string, approve: boolean): Proposal | null {
     const p = this.proposals.find((x) => x.id === id && x.status === "open");
     if (!p) return null;
@@ -289,6 +306,7 @@ export class World {
       this.broadcasts.push(b);
       this.log("policy", `Public alert ${b.id} issued (exercise): CAP 1.2 ready for SACHET cell broadcast; SMS “${b.sms}”`);
     }
+    if (approve && p.kind === "fogwatch") this.setFogWatch(true);
     if (approve && p.kind === "convoy")
       this.notices.push({
         dir: p.dir,

@@ -2,6 +2,14 @@ import { Header } from "../components/Header";
 import { Snow } from "../components/Snow";
 import { SnowHills } from "../components/WinterArt";
 
+const AWS_ROWS: [string, string][] = [
+  ["Amazon Polly", "Speaks every fixed instruction in a neural Hindi and Indian-English voice (Kajal). Many low-cost Android phones have no usable Hindi voice; if Polly is unreachable the phone's own voice takes over."],
+  ["Amazon Location Service", "Routes v2 gives the real centreline of the Yamuna Expressway. A phone's GPS fix is placed on it to get its km and carriageway, so a real drive works, not only the demo."],
+  ["Amazon SNS", "When an officer approves a public alert it is published once: SMS subscribers get the 160-character text, email subscribers the text and a CAP link, and HTTPS or SQS subscribers (an alert gateway such as SACHET's, a state control room) the CAP 1.2 XML. SMS to Indian numbers needs DLT registration."],
+  ["Amazon Bedrock", "Writes drafts for a person, never a signal: the wording of a fog-risk proposal (the rule, from Agra and Delhi airport weather, decides whether to propose), a shift handover from the audit log, and mapping a driver's unmatched words to one of five fixed voice commands."],
+  ["Amazon EC2 + CloudFront", "One small server in Mumbai behind CloudFront, which gives HTTPS (phones only allow GPS and the microphone on HTTPS) and carries the live WebSocket updates."],
+];
+
 const RULES: [string, string][] = [
   ["Blocks, like a railway", "Each carriageway is cut into 1 km blocks. Each block has one state: clear, slow, danger, hold or no data. A stopped vehicle turns its block and the 2 blocks behind it red, and the block before that yellow."],
   ["Speed from physics and policy", "Max speed = the lowest of: the speed you can stop within 70% of the visibility (reaction 2.5 s; road friction 0.35 for cars, 0.30 for two-wheelers, 0.25 for trucks, buses and tractors), the fog policy band (100–200 m: 60 light / 50 heavy; 50–100 m: 40 / 30), and the posted limit. Under 50 m there is no number: hold and convoy."],
@@ -53,6 +61,19 @@ export function Method() {
             </div>
           ))}
         </div>
+        <h2 style={{ color: "var(--navy)", marginTop: 36 }}>On AWS (Mumbai, ap-south-1)</h2>
+        <p className="note">Every AWS piece is optional: the same code runs on a laptop with no account, with the phone's own voice and rule-written text. One CloudFormation template (infra/roadsetu.yaml) deploys it all.</p>
+        <table className="fails">
+          <thead>
+            <tr><th>Service</th><th>What it does here</th></tr>
+          </thead>
+          <tbody>
+            {AWS_ROWS.map(([svc, what]) => (
+              <tr key={svc}><td><b>{svc}</b></td><td>{what}</td></tr>
+            ))}
+          </tbody>
+        </table>
+
         <h2 style={{ color: "var(--navy)", marginTop: 36 }}>Where it fails</h2>
         <div className="card" style={{ overflow: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>

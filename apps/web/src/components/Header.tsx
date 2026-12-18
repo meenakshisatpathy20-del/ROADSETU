@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { navigate } from "../App";
 
 function Link({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
@@ -65,8 +65,24 @@ export function Header({ right }: { right?: ReactNode }) {
           ))}
         </nav>
         <span className="grow" />
+        <AwsBadge />
         {right}
       </header>
     </>
+  );
+}
+
+/** Shows which AWS services are live on this server (nothing when it runs locally). */
+function AwsBadge() {
+  const [a, setA] = useState<{ on: boolean; region: string; polly: boolean; sns: boolean; bedrock: boolean; location: boolean } | null>(null);
+  useEffect(() => {
+    fetch("/api/aws").then((r) => r.json()).then(setA).catch(() => {});
+  }, []);
+  if (!a?.on) return null;
+  const live = [a.polly && "Polly", a.location && "Location", a.sns && "SNS", a.bedrock && "Bedrock"].filter(Boolean).join(" · ");
+  return (
+    <span className="pill aws-badge" title={`Live AWS services: ${live}`}>
+      ☁️ AWS {a.region === "ap-south-1" ? "Mumbai" : a.region}
+    </span>
   );
 }

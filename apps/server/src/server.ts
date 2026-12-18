@@ -1,16 +1,47 @@
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CORRIDORS, distanceAheadM, postedNow, roundDist, type Dir, type Lang, type VehicleKind } from "@roadsetu/brain";
+import { chainage, CORRIDORS, directionOf, distanceAheadM, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, type RoadLine, type VehicleKind } from "@roadsetu/brain";
+import { fogBriefing, shiftSummary, understand } from "./agents.js";
+import { awsConfig, awsStatus, publishAlert, speak } from "./aws.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
 import { World } from "./world.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const WEB_DIST = resolve(fileURLToPath(new URL("../../web/dist", import.meta.url)));
 const MAX_WORLDS = 60;
+
+/**
+ * The real road line for GPS mode (built from Amazon Location Service by scripts/build-road.ts).
+ * Without it, phones use demo mode only.
+ */
+const ROAD_FILE = process.env.ROAD_FILE ?? resolve(fileURLToPath(new URL("../data/yamuna-road.json", import.meta.url)));
+let road: { line: RoadLine; ch: Chainage } | null = null;
+if (existsSync(ROAD_FILE)) {
+  try {
+    const line = JSON.parse(readFileSync(ROAD_FILE, "utf8")) as RoadLine;
+    road = { line, ch: chainage(line) };
+    console.log(`Road line ${line.id}: ${(road.ch.lengthM / 1000).toFixed(1)} km from ${line.source}`);
+  } catch (e) {
+    console.warn(`Road line not loaded: ${(e as Error).message}`);
+  }
+}
+/** Last GPS km per phone, to tell the carriageway when the heading is unknown. */
+const lastGpsKm = new Map<string, number>();
+
+/** Simple per-address rate limit for paid calls (voice, AI). */
+const hits = new Map<string, { n: number; t: number }>();
+function limited(req: IncomingMessage, key: string, perMin: number): boolean {
+  const k = `${key}:${citizenId(req)}`;
+  const now = Date.now();
+  const h = hits.get(k);
+  if (!h || now - h.t > 60_000) { hits.set(k, { n: 1, t: now }); return false; }
+  h.n++;
+  return h.n > perMin;
+}
 const IDLE_MS = 30 * 60_000;
 
 interface Entry {
@@ -50,6 +81,10 @@ if (process.env.PUBLIC_REPLAY !== "off") {
   replayPublic();
   setInterval(replayPublic, 120_000);
 }
+/** Optional: check airport weather every N minutes and propose fog watch to the control room. */
+const FOG_CHECK_MIN = Number(process.env.FOG_CHECK_MIN ?? 0);
+if (FOG_CHECK_MIN > 0 && process.env.PUBLIC_REPLAY === "off")
+  setInterval(() => fogBriefing(pub.world).catch((e) => console.warn(`fog check: ${(e as Error).message}`)), FOG_CHECK_MIN * 60_000);
 setInterval(() => {
   for (const [id, e] of worlds) {
     if (id !== "public" && Date.now() - e.world.lastTouched > IDLE_MS) {
@@ -129,6 +164,19 @@ function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/health") return json(res, 200, { ok: true, worlds: worlds.size });
+  if (req.method === "GET" && path === "/api/aws") return json(res, 200, awsStatus(!!road));
+
+  // Amazon Polly voice for the cab's fixed sentences. 204 = use the phone's own voice.
+  if (req.method === "GET" && path === "/api/tts") {
+    const text = String(url.searchParams.get("text") ?? "").trim();
+    const lang: Lang = url.searchParams.get("lang") === "en" ? "en" : "hi";
+    if (!awsConfig.polly || !text || text.length > 300 || limited(req, "tts", 40)) { res.writeHead(204); return res.end(); }
+    const mp3 = await speak(text, lang);
+    if (!mp3) { res.writeHead(204); return res.end(); }
+    res.writeHead(200, { "content-type": "audio/mpeg", "cache-control": "public, max-age=86400", "content-length": mp3.length });
+    return res.end(mp3);
+  }
+
   if (req.method === "GET" && path === "/api/corridors") return json(res, 200, Object.values(CORRIDORS));
 
   if (req.method === "GET" && path === "/api/state") {
@@ -228,6 +276,34 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 201, { vehicleId, demo, timeScale: demo ? DEMO_TIME_SCALE : 1, state: e.world.cabState(vehicleId) });
   }
 
+  // GPS mode: the phone sends its fix; the server finds the km and carriageway on the real road line.
+  if (path === "/api/cab/gps") {
+    const id = String(body.vehicleId ?? "");
+    if (!id.startsWith("phone-")) return json(res, 400, { error: "Unknown vehicle" });
+    if (!road) return json(res, 503, { error: "GPS mode needs the road line (built on AWS deploy). Use the demo drive." });
+    if (!num(body.lat, -90, 90) || !num(body.lon, -180, 180)) return json(res, 400, { error: "Bad fix" });
+    const speedKmh = num(body.speedKmh, 0, 250) ? body.speedKmh : 0;
+    const loc = locate(road.line, road.ch, body.lat, body.lon);
+    if (!loc || loc.offsetM > OFF_ROAD_M) return json(res, 200, { onRoad: false, offsetM: loc ? Math.round(loc.offsetM) : null });
+    const prev = e.world.positions.get(id);
+    const dir = directionOf(loc, num(body.heading, 0, 360) ? body.heading : null, speedKmh, lastGpsKm.get(id) ?? null) ?? prev?.dir ?? "up";
+    lastGpsKm.set(id, loc.km);
+    const kind: VehicleKind = prev?.kind ?? (KINDS.includes(body.kind) ? body.kind : "car");
+    const km = Math.round(loc.km * 1000) / 1000;
+    const v = e.sim.get(id);
+    if (v) Object.assign(v, { km, dir, speedKmh });
+    e.world.updateVehicle({ vehicleId: id, kind, km, dir, speedKmh, samples: Array.isArray(body.samples) ? body.samples.slice(-20) : undefined });
+    e.world.recompute();
+    const inPilot = km >= c.kmStart && km <= c.kmEnd;
+    return json(res, 200, { onRoad: true, inPilot, km, dir, offsetM: Math.round(loc.offsetM), state: e.world.cabState(id) });
+  }
+
+  // Unmatched voice words → one of the fixed intents (Amazon Bedrock), or nothing.
+  if (path === "/api/voice/understand") {
+    if (limited(req, "understand", 20)) return json(res, 429, { intent: null });
+    return json(res, 200, { intent: await understand(String(body.text ?? "")) });
+  }
+
   if (path === "/api/vehicles") {
     const id = String(body.vehicleId ?? "");
     if (!id.startsWith("phone-")) return json(res, 400, { error: "Unknown vehicle" });
@@ -273,7 +349,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   // Control-room actions need the staff code too.
-  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario"].includes(path) && body.staffCode !== e.staffCode)
+  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck"].includes(path) && body.staffCode !== e.staffCode)
     return json(res, 403, { error: "Staff code needed for control-room actions" });
 
   if (path === "/api/scenario") {
@@ -285,9 +361,31 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 202, { steps: e.runner.steps.map((s) => ({ atS: s.atS, label: s.label })) });
   }
 
+  if (path === "/api/summary") {
+    if (limited(req, "summary", 10)) return json(res, 429, { error: "Too many requests" });
+    return json(res, 200, await shiftSummary(e.world));
+  }
+
+  if (path === "/api/fogcheck") {
+    try {
+      return json(res, 200, await fogBriefing(e.world));
+    } catch (err) {
+      return json(res, 502, { error: `Airport weather not available: ${(err as Error).message}` });
+    }
+  }
+
   if (path === "/api/proposals") {
     const p = e.world.decide(String(body.id ?? ""), body.approve === true);
     if (!p) return json(res, 404, { error: "No open proposal with that id" });
+    // An approved public alert goes out through Amazon SNS (email, SMS, HTTPS/SQS gateways).
+    if (p.kind === "broadcast" && p.status === "approved") {
+      const b = e.world.broadcasts[e.world.broadcasts.length - 1];
+      const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost");
+      const proto = String(req.headers["x-forwarded-proto"] ?? (host.startsWith("localhost") ? "http" : "https"));
+      const ref = await publishAlert({ id: b.id, sms: b.sms, capXml: b.xml, capUrl: `${proto}://${host}/api/cap?world=${e.world.id}&id=${encodeURIComponent(b.id)}`, subject: `RoadSetu alert: ${b.text}` });
+      b.delivered = ref ? { via: "Amazon SNS", ref } : null;
+      if (ref) e.world.log("policy", `Public alert ${b.id} published to Amazon SNS (message ${ref})`);
+    }
     return json(res, 200, p);
   }
 

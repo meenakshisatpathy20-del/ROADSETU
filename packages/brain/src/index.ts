@@ -5,3 +5,4 @@ export * from "./engine.js";
 export * from "./vehicles.js";
 export * from "./phrases.js";
 export * from "./cap.js";
+export * from "./road.js";

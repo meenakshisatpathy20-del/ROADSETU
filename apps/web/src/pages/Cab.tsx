@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
+import { haversineM } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
@@ -14,6 +15,9 @@ const T = {
     start: "सफ़र शुरू करें",
     mount: "फ़ोन को होल्डर में लगाएँ। चलते समय स्क्रीन न छुएँ, बोलकर पूछें।",
     demo: "डेमो ड्राइव (सिम्युलेटेड): गाड़ी घटना से कुछ km पहले से चलेगी, असली समय से 4 गुना तेज़।",
+    demoBtn: "डेमो ड्राइव",
+    gpsBtn: "असली ड्राइव (GPS)",
+    gps: "असली ड्राइव: आपके फ़ोन का GPS आपकी km और दिशा बताता है (Amazon Location की सड़क रेखा पर)। लोकेशन की अनुमति दें।",
     lost: "सिग्नल नहीं मिल रहा",
     lostLine: "जो दिखे उसी हिसाब से चलें · धुंध में धीरे चलें",
     ack: "ठीक है",
@@ -38,6 +42,9 @@ const T = {
     start: "Start trip",
     mount: "Put the phone in a holder. Don't touch the screen while moving: ask by voice.",
     demo: "Demo drive (simulated): your vehicle starts a few km before the incident and moves at 4× real time.",
+    demoBtn: "Demo drive",
+    gpsBtn: "Real drive (GPS)",
+    gps: "Real drive: your phone's GPS gives your km and carriageway, on the real road line (Amazon Location Service). Allow location access.",
     lost: "Lost the RoadSetu signal",
     lostLine: "Drive by what you can see · slow down in fog",
     ack: "Theek hai (OK)",
@@ -69,7 +76,40 @@ export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "co
   return null;
 }
 
+/** What the server's AWS layer offers (Polly voice, GPS road line, Bedrock), from /api/aws. */
+let aws: { polly: boolean; location: boolean; bedrock: boolean } = { polly: false, location: false, bedrock: false };
+fetch("/api/aws")
+  .then((r) => r.json())
+  .then((a) => (aws = a))
+  .catch(() => {});
+
+/**
+ * Speak a fixed sentence. With AWS: Amazon Polly's neural Hindi voice (many cheap Android phones
+ * have no good Hindi voice of their own). Without it, or if it fails: the phone's own voice.
+ */
+const player = typeof Audio !== "undefined" ? new Audio() : null;
 function speak(text: string, lang: Lang, interrupt = true) {
+  if (!text) return;
+  if (aws.polly && player) {
+    if (!interrupt && !player.paused && !player.ended) {
+      player.addEventListener("ended", () => speak(text, lang, true), { once: true });
+      return;
+    }
+    let fellBack = false;
+    const fallback = () => {
+      if (fellBack) return;
+      fellBack = true;
+      speakLocal(text, lang, interrupt);
+    };
+    player.onerror = fallback;
+    player.src = `/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`;
+    player.play().catch(fallback);
+    return;
+  }
+  speakLocal(text, lang, interrupt);
+}
+
+function speakLocal(text: string, lang: Lang, interrupt = true) {
   if (!text || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang === "hi" ? "hi-IN" : "en-IN";
@@ -129,6 +169,10 @@ export function Cab() {
   const spokenKey = useRef("");
   const [showCo, setShowCo] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
+  const [mode, setMode] = useState<"demo" | "gps">("demo");
+  const [gpsNote, setGpsNote] = useState("");
+  const gpsWatch = useRef<number | null>(null);
+  const motion = useRef<{ t: number; speedKmh: number; accelG?: number }[]>([]);
   const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number }>(null);
   const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0 });
   const { state: road } = useWorld(world);
@@ -140,8 +184,9 @@ export function Cab() {
     earcon("info"); // unlocks audio on mobile browsers (needs a tap)
     speak(lang === "hi" ? "RoadSetu shuru. Surakshit safar." : "RoadSetu started. Safe journey.", lang);
     try {
-      const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode: "demo" });
+      const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode });
       setVehicleId(r.vehicleId);
+      if (mode === "gps") startGps(r.vehicleId);
       setEnded(null);
       trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0 };
       setCab(r.state);
@@ -155,6 +200,79 @@ export function Cab() {
       setErr((e as Error).message);
     }
   }
+
+  /**
+   * Real drive: the phone's GPS (and its accelerometer, for the auto-flare) go to the server,
+   * which finds the km and carriageway on the real road line (Amazon Location Service).
+   */
+  function startGps(id: string) {
+    if (!("geolocation" in navigator)) {
+      setGpsNote(lang === "hi" ? "इस फ़ोन में GPS नहीं मिला।" : "No GPS on this device.");
+      return;
+    }
+    let speedNow = 0;
+    const onMotion = (ev: DeviceMotionEvent) => {
+      const a = ev.acceleration;
+      if (!a || a.x == null) return;
+      const g = Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0) / 9.81;
+      const last = motion.current[motion.current.length - 1];
+      if (!last || g > (last.accelG ?? 0) || Date.now() - last.t > 250) motion.current.push({ t: Date.now(), speedKmh: speedNow, accelG: Math.round(g * 100) / 100 });
+      if (motion.current.length > 40) motion.current.splice(0, motion.current.length - 40);
+    };
+    try {
+      (DeviceMotionEvent as any).requestPermission?.().catch(() => {});
+    } catch {
+      /* not iOS */
+    }
+    window.addEventListener("devicemotion", onMotion);
+    let lastSent = 0;
+    let lastFix: { t: number; lat: number; lon: number } | null = null;
+    gpsWatch.current = navigator.geolocation.watchPosition(
+      async (p) => {
+        // Some phones give no speed: work it out from the last fix (ignoring jitter under 5 m).
+        if (p.coords.speed != null) speedNow = Math.max(0, p.coords.speed * 3.6);
+        else if (lastFix) {
+          const dt = (p.timestamp - lastFix.t) / 1000;
+          const d = haversineM([lastFix.lon, lastFix.lat], [p.coords.longitude, p.coords.latitude]);
+          if (dt >= 1) speedNow = d < 5 ? 0 : Math.min(200, (d / dt) * 3.6);
+        }
+        lastFix = { t: p.timestamp, lat: p.coords.latitude, lon: p.coords.longitude };
+        motion.current.push({ t: Date.now(), speedKmh: Math.round(speedNow) });
+        if (Date.now() - lastSent < 1500) return;
+        lastSent = Date.now();
+        try {
+          const r = await post<{ onRoad: boolean; inPilot?: boolean; state?: CabState; offsetM?: number | null }>("/api/cab/gps", {
+            world,
+            vehicleId: id,
+            kind,
+            lat: p.coords.latitude,
+            lon: p.coords.longitude,
+            speedKmh: Math.round(speedNow),
+            heading: p.coords.heading ?? undefined,
+            samples: motion.current.slice(-20),
+          });
+          if (!r.onRoad) setGpsNote(lang === "hi" ? "आप यमुना एक्सप्रेसवे पर नहीं हैं। एक्सप्रेसवे पर आते ही संकेत शुरू होंगे।" : "You are not on the Yamuna Expressway. Signals start once you are on it.");
+          else if (!r.inPilot) setGpsNote(lang === "hi" ? "पायलट हिस्सा km 95–155 है। अभी आपके लिए डेटा नहीं।" : "The pilot stretch is km 95–155. No data for your km yet.");
+          else setGpsNote("");
+          if (r.state) {
+            setCab(r.state);
+            setLastBeat(Date.now());
+          }
+        } catch (e) {
+          setGpsNote((e as Error).message);
+        }
+      },
+      (e) => setGpsNote(lang === "hi" ? `GPS चालू करें (${e.message})` : `Turn on location (${e.message})`),
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
+    );
+  }
+
+  useEffect(
+    () => () => {
+      if (gpsWatch.current != null) navigator.geolocation.clearWatch(gpsWatch.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!vehicleId) return;
@@ -225,6 +343,10 @@ export function Cab() {
     setEnded({ warnings: t0.warnings, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
     setVehicleId(null);
     window.speechSynthesis?.cancel();
+    player?.pause();
+    if (gpsWatch.current != null) navigator.geolocation.clearWatch(gpsWatch.current);
+    gpsWatch.current = null;
+    setGpsNote("");
   }
 
   async function intent(name: string) {
@@ -253,6 +375,10 @@ export function Cab() {
       const texts: string[] = Array.from(e.results[0]).map((a: any) => a.transcript);
       const hit = texts.map(matchIntent).find(Boolean);
       if (hit) intent(hit);
+      else if (aws.bedrock)
+        post<{ intent: string | null }>("/api/voice/understand", { world, text: texts[0] })
+          .then((r) => (r.intent ? intent(r.intent) : setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`)))
+          .catch(() => setReply(texts[0]));
       else setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`);
     };
     rec.onend = () => setListening(false);
@@ -315,7 +441,17 @@ export function Cab() {
         )}
         {road && <RouteCheck road={road} lang={lang} t={t} />}
         <p className="note">{t.mount}</p>
-        <p className="note" style={{ background: "#f3edff", color: "var(--hold)", padding: 10, borderRadius: 10 }}>🎭 {t.demo}</p>
+        {aws.location && road?.corridor.id === "yamuna-mathura" && (
+          <div className="chips" role="radiogroup" aria-label="Drive mode">
+            <button className={`btn small ${mode === "demo" ? "" : "ghost"}`} aria-pressed={mode === "demo"} onClick={() => setMode("demo")}>🎭 {t.demoBtn}</button>
+            <button className={`btn small ${mode === "gps" ? "" : "ghost"}`} aria-pressed={mode === "gps"} onClick={() => setMode("gps")}>📍 {t.gpsBtn}</button>
+          </div>
+        )}
+        {mode === "demo" ? (
+          <p className="note" style={{ background: "#f3edff", color: "var(--hold)", padding: 10, borderRadius: 10 }}>🎭 {t.demo}</p>
+        ) : (
+          <p className="note" style={{ background: "var(--ice)", color: "var(--navy)", padding: 10, borderRadius: 10 }}>📍 {t.gps}</p>
+        )}
         <button className="btn" style={{ fontSize: 20, padding: 18 }} onClick={start}>
           {ended ? t.again : t.start} →
         </button>
@@ -354,6 +490,11 @@ export function Cab() {
           </button>
         </span>
       </div>
+      {gpsNote && (
+        <div className="ahead-banner nodata" role="status" style={{ animation: "none", background: "#5b6575" }}>
+          📍 <span className="deva">{gpsNote}</span>
+        </div>
+      )}
       <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} />
       {reply && (
         <div className="note deva" role="status" style={{ margin: "0 12px 8px", padding: 10, borderRadius: 10, background: night ? "#12203a" : "var(--ice)", color: night ? "#dbe6f7" : "var(--navy)", fontSize: 15 }}>

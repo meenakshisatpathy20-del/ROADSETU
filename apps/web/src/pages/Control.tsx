@@ -138,9 +138,11 @@ export function Control() {
                 {[...state.proposals].reverse().slice(0, 4).map((p) => (
                   <div key={p.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                     <p style={{ margin: "0 0 8px", fontSize: 14 }}>
-                      {p.kind === "broadcast" ? "📣 " : "🚓 "}
+                      {p.kind === "broadcast" ? "📣 " : p.kind === "fogwatch" ? "🌫️ " : "🚓 "}
                       {p.text}
                     </p>
+                    {p.evidence && <p className="note" style={{ margin: "0 0 8px" }}>Evidence: {p.evidence.join("; ")}</p>}
+                    {p.writtenBy === "bedrock" && <p className="note" style={{ margin: "0 0 8px" }}>✍️ Wording drafted by Amazon Bedrock; the rule above made the proposal.</p>}
                     {p.status === "open" ? (
                       <div className="chips">
                         <button className="btn small" onClick={() => act("/api/proposals", { id: p.id, approve: true })}>Approve and tell drivers</button>
@@ -160,6 +162,7 @@ export function Control() {
                     {state.broadcasts.map((b) => (
                       <p key={b.id} className="note" style={{ margin: "6px 0" }}>
                         SMS: “{b.sms}” ·{" "}
+                        {b.delivered ? <b style={{ color: "var(--go)" }}>sent via {b.delivered.via} · </b> : null}
                         <a href={`/api/cap?world=${world}&id=${encodeURIComponent(b.id)}`} target="_blank" rel="noreferrer">
                           CAP 1.2 XML
                         </a>
@@ -169,6 +172,7 @@ export function Control() {
                 )}
               </div>
             )}
+            <Assistant act={act} />
             <div className="card" style={{ padding: 16 }}>
               <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>LATEST EVIDENCE</div>
               <div className="log" style={{ marginTop: 8 }}>
@@ -198,5 +202,49 @@ export function Control() {
         </p>
       </div>
     </>
+  );
+}
+
+/**
+ * Helpers for the officer: a fog-risk check from airport weather (rules decide; Amazon Bedrock may
+ * word it) and a shift handover draft. Both are read by a person; neither sets a signal.
+ */
+function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown>) => Promise<unknown> }) {
+  const [busy, setBusy] = useState("");
+  const [out, setOut] = useState<{ title: string; text: string; by?: string } | null>(null);
+  async function run(kind: "fog" | "summary") {
+    setBusy(kind);
+    try {
+      if (kind === "fog") {
+        const r = (await act("/api/fogcheck")) as { risk: boolean; evidence: string[]; proposed: boolean; raw: string[] };
+        setOut({
+          title: r.risk ? (r.proposed ? "Fog risk: a proposal is waiting above" : "Fog risk (fog watch already on, or proposed recently)") : "No fog risk in the latest airport weather",
+          text: [...r.evidence, ...r.raw.map((m) => `METAR ${m}`)].join("\n"),
+        });
+      } else {
+        const r = (await act("/api/summary")) as { text: string; by: string };
+        setOut({ title: "Shift handover (draft)", text: r.text, by: r.by === "bedrock" ? "Drafted by Amazon Bedrock from the audit log: check it against the log." : "Written by the rules (AI not connected)." });
+      }
+    } catch (e) {
+      setOut({ title: "Not available", text: (e as Error).message });
+    } finally {
+      setBusy("");
+    }
+  }
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>ASSISTANT · DRAFTS FOR THE OFFICER</div>
+      <div className="chips" style={{ marginTop: 8 }}>
+        <button className="btn small ghost" disabled={!!busy} onClick={() => run("fog")}>{busy === "fog" ? "Checking…" : "🌫️ Check fog risk (Agra, Delhi airports)"}</button>
+        <button className="btn small ghost" disabled={!!busy} onClick={() => run("summary")}>{busy === "summary" ? "Writing…" : "📝 Draft shift handover"}</button>
+      </div>
+      {out && (
+        <div style={{ marginTop: 10 }}>
+          <b style={{ fontSize: 14 }}>{out.title}</b>
+          <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 13, margin: "6px 0" }}>{out.text}</pre>
+          {out.by && <p className="note" style={{ margin: 0 }}>{out.by}</p>}
+        </div>
+      )}
+    </div>
   );
 }
