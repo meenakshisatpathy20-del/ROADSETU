@@ -67,16 +67,16 @@ export function Reporter() {
         </div>
         <p className="note" style={{ marginTop: -4 }}>{SOURCES.find((s) => s.id === source)!.trust}</p>
         {isStaff && (
-          <label className="card" style={{ padding: 12, display: "flex", gap: 10, alignItems: "center", marginBottom: 14, fontWeight: 700 }}>
+          <label className="card" style={{ padding: 12, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 14, fontWeight: 700 }}>
             Staff code
             <input
               value={code}
               onChange={(e) => setCode(e.target.value.trim())}
               placeholder="from your control room"
               inputMode="numeric"
-              style={{ flex: 1, fontSize: 18, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }}
+              style={{ flex: "1 1 160px", minWidth: 0, fontSize: 18, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }}
             />
-            {!code && <small className="muted" style={{ fontWeight: 400 }}>Shown in Setu Control for your sandbox</small>}
+            {!code && <small className="muted" style={{ fontWeight: 400, flexBasis: "100%" }}>Shown in Setu Control for your sandbox</small>}
           </label>
         )}
         <div className="card" style={{ padding: 14, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>

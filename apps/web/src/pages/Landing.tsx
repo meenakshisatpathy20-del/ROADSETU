@@ -135,7 +135,7 @@ export function Landing() {
           <div className="scene-wrap">
             <WinterScene key={state?.corridor.id} state={state} kmFrom={SCENE_FROM} kmTo={SCENE_TO} dir={state?.corridor.demoDir ?? "up"} />
             <LivePhone world={world} />
-            <div className="scene-legend" style={{ right: "auto", left: 12 }}>
+            <div className="scene-legend" style={{ right: "auto", left: 12 }} aria-hidden="true">
               <b style={{ fontSize: 12 }}>Live · km {SCENE_FROM}–{SCENE_TO} towards {dirName(state?.corridor, state?.corridor.demoDir ?? "up")}</b>
               <span><span className="dot" style={{ background: "var(--go)" }} />Clear</span>
               <span><span className="dot" style={{ background: "var(--slow)" }} />Slow</span>
@@ -144,7 +144,7 @@ export function Landing() {
               <span><span className="dot" style={{ background: "#98a2b3" }} />No fresh data</span>
               <span><span className="dot" style={{ background: "#ff9933" }} />Your phone</span>
             </div>
-            <div className="scene-caption" style={{ right: 224 }}>
+            <div className="scene-caption with-phone">
               {latest ? <span className="step">{latest}</span> : <span className="step">Each gantry lamp is a live block signal. Press ▶ to replay a foggy morning.</span>}
               <span className="pill sim">{rural ? "Simulated replay · illustrative rural road" : "Simulated replay · Lucknow airport fog curve, 16 Dec 2025"}</span>
             </div>
@@ -196,7 +196,7 @@ export function Landing() {
           <div><b style={{ color: "var(--go)" }}>Real</b>Signal rules, trust checks, stopping-distance physics, live WebSocket updates, the cab, the reporter, the audit log. All tested.</div>
           <div><b style={{ color: "var(--hold)" }}>Simulated 🎭</b>The fleet of vehicles and the foggy morning. The fog curve is the real Lucknow airport record of 16 Dec 2025, placed on this stretch.</div>
           <div><b style={{ color: "var(--blue)" }}>Evidence</b>MoRTH 2025: 17,015 fog deaths (+12.6%); rear-end crashes 44,114 deaths (+17.9%); over-speeding in 70.4% of deaths.</div>
-          <div><b style={{ color: "var(--muted)" }}>Not yet</b>A pilot on a real road with NHAI or a state police control room. Chainage on this map is approximate.</div>
+          <div><b style={{ color: "var(--muted)" }}>Not yet</b>A pilot on a real road with NHAI or a state police control room, and a study with real drivers in moving vehicles.</div>
         </div>
         <p className="note" style={{ marginTop: 18 }}>
           Research prototype. Advisory only: RoadSetu never replaces road signs, police instructions or the driver's judgement. Built by Meenakshi Satpathy.{" "}

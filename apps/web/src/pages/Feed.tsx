@@ -71,7 +71,7 @@ export function Feed() {
   return (
     <>
       <Header right={<span className="pill">Setu Feed · open data</span>} />
-      <div className="section" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+      <div className="section feed-grid">
         <div>
           <p className="eyebrow" style={{ display: "flex", gap: 8 }}>
             <Snowflake size={16} /> The same signal, everywhere

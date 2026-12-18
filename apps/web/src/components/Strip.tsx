@@ -13,7 +13,7 @@ export function Strip({ state, kmFrom, kmTo, dirs = ["up", "down"], onPick, high
   const n = kmTo - kmFrom;
   const cols = `90px repeat(${n}, 1fr)`;
   return (
-    <div role="table" aria-label="Block signals">
+    <div role="table" aria-label="Block signals" className="strip-scroll">
       {dirs.map((dir) => {
         const sigs = state.snapshot.signals.filter((s) => s.dir === dir && s.kmStart >= kmFrom && s.kmStart < kmTo).sort((a, b) => a.kmStart - b.kmStart);
         return (

@@ -188,3 +188,23 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .cab-sig.stop-advice .call-112 { align-self: center; background: #fff; color: #b3121f; font-weight: 800; font-size: 26px; padding: 10px 28px; border-radius: 999px; text-decoration: none; }
 .aws-badge { background: #232f3e; color: #ff9900; font-weight: 700; }
 @media (max-width: 700px) { .aws-badge { display: none; } }
+
+/* Phone layout polish */
+.scene-caption.with-phone { right: 224px; }
+.strip-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.strip-scroll .strip-row { min-width: 760px; }
+@media (max-width: 960px) {
+  .scene-caption.with-phone { right: 12px; }
+  .scene-caption .step { max-width: 100%; }
+}
+@media (max-width: 700px) {
+  .scene-wrap { height: 360px; }
+  .scene-legend { display: none; }
+  .screens, .truth { grid-template-columns: 1fr; }
+  .qr img { display: none; }
+  .site-header .pill.sim { display: none; }
+}
+.ctl-grid > *, .hero-grid > *, .feed-grid > * { min-width: 0; }
+.feed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 960px) { .feed-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .scene-caption .pill { white-space: normal; max-width: 100%; } }
