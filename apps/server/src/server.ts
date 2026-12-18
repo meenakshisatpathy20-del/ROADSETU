@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
@@ -103,10 +103,12 @@ const REPORT_SOURCES = ["toll", "patrol", "camera", "phone_line"] as const;
 const STAFF_SOURCES = ["toll", "patrol", "camera"];
 
 /** One sender per network address for citizen reports, so one person cannot pose as two by changing an id. */
+/** Random per process and never stored: a sender's IP cannot be recovered from its id, even by hashing every address. */
+const ID_SALT = randomBytes(16);
 function citizenId(req: IncomingMessage): string {
   const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
   const ip = fwd || req.socket.remoteAddress || "unknown";
-  return `citizen:${createHash("sha256").update(ip).digest("hex").slice(0, 12)}`;
+  return `citizen:${createHash("sha256").update(ID_SALT).update(ip).digest("hex").slice(0, 12)}`;
 }
 const REPORT_KINDS = ["visibility", "stopped", "clear"] as const;
 
