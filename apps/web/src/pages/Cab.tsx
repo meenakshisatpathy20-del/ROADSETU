@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
 import type { Corridor } from "@roadsetu/brain";
-import { haversineM, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneMessage, zoneNear, type SpeedSample } from "@roadsetu/brain";
+import { deadReckon, haversineM, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneInWindow, zoneMessage, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
@@ -37,6 +37,12 @@ const T = {
     co: "सहयात्री के लिए बटन",
     end: "सफ़र खत्म",
     report: "सफ़र रिपोर्ट",
+    useful: "क्या इस सफ़र में RoadSetu काम आया?",
+    yes: "👍 हाँ",
+    no: "👎 नहीं",
+    whatWrong: "क्या गड़बड़ हुई?",
+    issues: { too_many: "बहुत ज़्यादा चेतावनी", wrong_place: "गलत जगह बताया", could_not_hear: "सुनाई नहीं दिया", too_late: "देर से बताया" },
+    thanks: "धन्यवाद! आपका जवाब पायलट की असली रिपोर्ट में गिना जाएगा।",
     warnings: "चेतावनियाँ मिलीं",
     within: "समय सलाह की गति के अंदर",
     nudges: "बार गति याद दिलाई",
@@ -69,6 +75,12 @@ const T = {
     co: "Buttons for a co-passenger",
     end: "End trip",
     report: "Trip report",
+    useful: "Was RoadSetu useful on this trip?",
+    yes: "👍 Yes",
+    no: "👎 No",
+    whatWrong: "What went wrong?",
+    issues: { too_many: "Too many alerts", wrong_place: "Wrong place", could_not_hear: "Couldn't hear it", too_late: "Came too late" },
+    thanks: "Thank you! Your answer counts in the pilot's real-use report.",
     warnings: "warnings received",
     within: "of the time within the advised max",
     nudges: "speed reminders",
@@ -188,7 +200,14 @@ export function Cab() {
   /** Live GPS speed (still known in a dead zone) and when the last cab state arrived. */
   const gpsSpeed = useRef<number | null>(null);
   const cabAt = useRef(0);
-  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number; vis: number }>(null);
+  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number; vis: number; mode: "demo" | "gps"; kind: VehicleKind }>(null);
+  /** After the trip: null = not asked yet, "no" = waiting for what went wrong, "sent" = done. */
+  const [fb, setFb] = useState<null | "no" | "sent">(null);
+  async function sendFeedback(useful: boolean, issue: string | null = null) {
+    if (!ended) return;
+    setFb("sent");
+    try { await post("/api/feedback", { world, mode: ended.mode, kind: ended.kind, useful, issue, warnings: ended.warnings, withinPct: ended.withinPct, minutes: ended.minutes }); } catch { /* best effort */ }
+  }
   const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0, nudges: 0, vis: 0 });
   const { state: road } = useWorld(world);
   useTick(1000);
@@ -408,7 +427,8 @@ export function Cab() {
 
   function endTrip() {
     const t0 = trip.current;
-    setEnded({ warnings: t0.warnings, nudges: t0.nudges, vis: t0.vis, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
+    setFb(null);
+    setEnded({ mode, kind, warnings: t0.warnings, nudges: t0.nudges, vis: t0.vis, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
     setVehicleId(null);
     window.speechSynthesis?.cancel();
     player?.pause();
@@ -516,11 +536,33 @@ export function Cab() {
               {ended.vis > 0 && <span><b style={{ fontSize: 26 }}>{ended.vis}</b> {t.visGiven}</span>}
               <span><b style={{ fontSize: 26 }}>{ended.minutes}</b> min</span>
             </div>
+            <div className="trip-fb" aria-live="polite">
+              {fb === null && (
+                <>
+                  <p>{t.useful}</p>
+                  <div className="chips">
+                    <button className="btn small" onClick={() => sendFeedback(true)}>{t.yes}</button>
+                    <button className="btn small ghost" onClick={() => setFb("no")}>{t.no}</button>
+                  </div>
+                </>
+              )}
+              {fb === "no" && (
+                <>
+                  <p>{t.whatWrong}</p>
+                  <div className="chips">
+                    {(Object.keys(t.issues) as (keyof typeof t.issues)[]).map((k) => (
+                      <button key={k} className="btn small ghost" onClick={() => sendFeedback(false, k)}>{t.issues[k]}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {fb === "sent" && <p>✓ {t.thanks}</p>}
+            </div>
           </div>
         )}
         {road && <RouteCheck road={road} lang={lang} t={t} />}
         <p className="note">{t.mount}</p>
-        {aws.gps && road?.corridor.id === "yamuna-mathura" && (
+        {aws.gps && (
           <div className="chips" role="radiogroup" aria-label="Drive mode">
             <button className={`btn small ${mode === "demo" ? "" : "ghost"}`} aria-pressed={mode === "demo"} onClick={() => setMode("demo")}>🎭 {t.demoBtn}</button>
             <button className={`btn small ${mode === "gps" ? "" : "ghost"}`} aria-pressed={mode === "gps"} onClick={() => setMode("gps")}>📍 {t.gpsBtn}</button>
@@ -666,21 +708,25 @@ function savedCorridor(world: string): Corridor | null {
 function offlineView(cab: CabState, corridor: Corridor | null, gpsKmh: number | null, at: number, lang: Lang): { msg: CabMessage | null; note: string } {
   const hi = lang === "hi";
   const minutes = Math.max(1, Math.round((Date.now() - at) / 60000));
-  const elapsedS = Math.min(600, (Date.now() - at) / 1000);
-  const kmh = gpsKmh ?? cab.speedKmh;
-  const travelledM = (kmh / 3.6) * elapsedS;
-  const km = cab.km + ((cab.dir === "up" ? 1 : -1) * travelledM) / 1000;
-  const was = cab.message;
+  const elapsedS = (Date.now() - at) / 1000;
+  const r = deadReckon({ km: cab.km, dir: cab.dir, lastKmh: cab.speedKmh, gpsKmh, elapsedS });
+  const travelledM = r ? Math.abs(r.km - cab.km) * 1000 : 0;
   const notes: string[] = [hi ? `सिग्नल नहीं · ${minutes} मिनट` : `No signal · ${minutes} min`];
+  if (r) {
+    const pos = `km ${r.km.toFixed(1)} ± ${r.errM >= 1000 ? `${(r.errM / 1000).toFixed(1)} km` : `${Math.round(r.errM / 50) * 50} m`}`;
+    notes.push(r.unsure ? (hi ? `जगह पक्की नहीं (${pos}) · बोर्ड देखकर चलें` : `Position uncertain (${pos}) · go by the road signs`) : hi ? `अनुमान: ${pos}` : `Estimated ${pos}`);
+  }
   if (cab.ahead && cab.ahead.distanceM - travelledM > 0)
     notes.push(hi ? `पिछली ख़बर: लगभग ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km आगे खतरा` : `Last known: danger about ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km ahead`);
   const note = notes.join(" · ");
+  const was = cab.message;
   // A red or hold from before the dropout stays until we know better.
   if (was.state === "danger" || was.state === "hold") return { msg: { ...was, line: `${was.line} · ${hi ? "पिछली ख़बर" : "last known"}`, spoken: "" }, note };
-  const z = corridor ? zoneNear(corridor, km, cab.dir, cab.kind, Date.now()) : null;
-  if (z) {
-    const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
-    return { msg: { ...m, line: `${m.line} · ${hi ? "सहेजा नक्शा" : "saved map"}` }, note };
-  }
-  return { msg: null, note };
+  if (!r || !corridor) return { msg: null, note };
+  // Any zone inside the error window counts, so the warning comes early, never late.
+  const z = zoneInWindow(corridor, r, cab.dir, cab.kind, Date.now());
+  if (!z) return { msg: null, note };
+  const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
+  const line = r.unsure ? `${z.zone.name} · ${hi ? "आसपास हो सकता है" : "may be near"}` : m.line;
+  return { msg: { ...m, line: `${line} · ${hi ? "सहेजा नक्शा" : "saved map"}` }, note };
 }

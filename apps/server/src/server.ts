@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import { chainage, CORRIDORS, directionOf, distanceAheadM, locate, OFF_ROAD_M, p
 import { fogBriefing, shiftSummary, understand } from "./agents.js";
 import { awsConfig, awsStatus, publishAlert, speak } from "./aws.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
-import { World } from "./world.js";
+import { FEEDBACK_ISSUES, World, type WorldState } from "./world.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const WEB_DIST = resolve(fileURLToPath(new URL("../../web/dist", import.meta.url)));
@@ -84,6 +84,40 @@ function replayInfo(e: { runner: ScenarioRunner; world: World }) {
 }
 const PUBLIC_REPLAY_MS = 120_000;
 
+/**
+ * Restarts must not erase the road: every world that changed is written to disk every 10 s and on
+ * shutdown, and restored on start if it is less than 30 minutes old (older evidence has expired).
+ */
+const STATE_DIR = process.env.STATE_DIR ?? resolve(fileURLToPath(new URL("../data/state", import.meta.url)));
+const STATE_MAX_AGE_MS = 30 * 60_000;
+const savedVersion = new Map<string, number>();
+function saveWorlds(all = false) {
+  mkdirSync(STATE_DIR, { recursive: true });
+  for (const [id, e] of worlds) {
+    if (!all && savedVersion.get(id) === e.world.version) continue;
+    const file = resolve(STATE_DIR, `${id}.json`);
+    writeFileSync(`${file}.tmp`, JSON.stringify({ staffCode: e.staffCode, state: e.world.saveState() }));
+    renameSync(`${file}.tmp`, file);
+    savedVersion.set(id, e.world.version);
+  }
+}
+function restoreWorlds() {
+  if (!existsSync(STATE_DIR)) return;
+  for (const f of readdirSync(STATE_DIR).filter((x) => /^[\w-]+\.json$/.test(x))) {
+    const id = f.slice(0, -5);
+    try {
+      const { staffCode, state } = JSON.parse(readFileSync(resolve(STATE_DIR, f), "utf8")) as { staffCode: string; state: WorldState };
+      if (Date.now() - state.savedAt > STATE_MAX_AGE_MS || (id === "public" && process.env.PUBLIC_REPLAY !== "off")) { unlinkSync(resolve(STATE_DIR, f)); continue; }
+      const e = worlds.get(id) ?? createWorld(id, state.corridorId);
+      if (id !== "public") e.staffCode = staffCode;
+      e.world.loadState(state);
+      console.log(`Restored world ${id}: ${state.readings.length} reports, ${state.broadcasts.length} alerts`);
+    } catch (err) {
+      console.warn(`Could not restore ${f}: ${(err as Error).message}`);
+    }
+  }
+}
+
 const pub = createWorld("public");
 /** The public world replays the foggy morning every 2 minutes, so a visitor never lands on an empty road. */
 function replayPublic() {
@@ -106,6 +140,8 @@ setInterval(() => {
       e.sim.stop();
       e.runner.cancel();
       worlds.delete(id);
+      savedVersion.delete(id);
+      try { unlinkSync(resolve(STATE_DIR, `${id}.json`)); } catch { /* never saved */ }
     }
   }
 }, 60_000);
@@ -357,6 +393,22 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, e.world.cabState(id));
   }
 
+  // After a trip: was it useful? Real-use evidence for a pilot, kept apart from the simulated fleet.
+  if (path === "/api/feedback") {
+    if (limited(req, "feedback", 6)) return json(res, 429, { error: "Thank you, we have your answer." });
+    const issue = FEEDBACK_ISSUES.includes(body.issue) ? body.issue : null;
+    e.world.addFeedback({
+      mode: body.mode === "gps" ? "gps" : "demo",
+      kind: KINDS.includes(body.kind) ? body.kind : "car",
+      useful: body.useful === true,
+      issue,
+      warnings: num(body.warnings, 0, 1000) ? Math.round(body.warnings) : 0,
+      withinPct: num(body.withinPct, 0, 100) ? Math.round(body.withinPct) : null,
+      minutes: num(body.minutes, 0, 600) ? Math.round(body.minutes) : 0,
+    });
+    return json(res, 200, { ok: true });
+  }
+
   if (path === "/api/voice") {
     const id = String(body.vehicleId ?? "");
     const lang: Lang = body.lang === "en" ? "en" : "hi";
@@ -370,10 +422,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
         e.world.log("voice", `"Aage kya hai?" from ${id}`);
         return json(res, 200, { reply: aheadSummary(e, id, lang) });
       case "report_stop":
-        e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: id, km: Math.round((me.km + (me.dir === "up" ? 0.1 : -0.1)) * 10) / 10, dir: me.dir });
+        e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: e.world.senderFor(id, me.km, citizenId(req)).senderId, km: Math.round((me.km + (me.dir === "up" ? 0.1 : -0.1)) * 10) / 10, dir: me.dir });
         return json(res, 200, { reply: lang === "hi" ? "Dhanyavaad. Peeche ki gaadiyon ko bata diya jaayega. Aap ruke hain to hazard light jalayen aur railing ke peeche jaayein." : "Thank you. Vehicles behind will be warned. If you stop, hazard lights on and get behind the barrier." });
       case "confirm_crash":
-        e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: id, km: me.km, dir: me.dir });
+        e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: e.world.senderFor(id, me.km, citizenId(req)).senderId, km: me.km, dir: me.dir });
         // First the warning behind, then what keeps this driver alive: out of the vehicle, behind the barrier.
         return json(res, 200, {
           reply:
@@ -383,7 +435,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
         });
       case "visibility": {
         const visM = Number(body.visM);
-        const r = e.world.reportVisibility(id, visM);
+        const r = e.world.reportVisibility(id, visM, citizenId(req));
         if (!r) return json(res, 429, { reply: lang === "hi" ? "Aapki jaankari mil chuki hai. Dhanyavaad." : "We already have your report. Thank you." });
         return json(res, 200, {
           reply:
@@ -557,6 +609,14 @@ wss.on("connection", (ws: WebSocket, req) => {
   });
   push();
 });
+
+restoreWorlds();
+setInterval(() => { try { saveWorlds(); } catch (err) { console.warn(`State not saved: ${(err as Error).message}`); } }, 10_000).unref();
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  process.on(sig, () => {
+    try { saveWorlds(true); console.log("State saved; shutting down"); } finally { process.exit(0); }
+  });
+}
 
 server.listen(PORT, () => {
   console.log(`RoadSetu local server on http://localhost:${PORT}  (public world + judge sandboxes, simulated fleet 🎭)`);

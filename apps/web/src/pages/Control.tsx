@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind, dirName } from "../api";
+import { KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind, type RealUseMode, type WorldState, dirName } from "../api";
 import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header } from "../components/Header";
 import { Legend, Strip } from "../components/Strip";
@@ -131,6 +131,7 @@ export function Control() {
               </div>
             </div>
             <Hotspots state={state} onPick={setPicked} />
+            {state.realUse && <RealUse r={state.realUse} />}
           </div>
 
           <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
@@ -269,6 +270,39 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
           {out.by && <p className="note" style={{ margin: 0 }}>{out.by}</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+const ISSUE_LABEL = { too_many: "too many alerts", wrong_place: "wrong place", could_not_hear: "couldn't hear", too_late: "too late" } as const;
+
+/** What real people said after their trips: the pilot's evidence, never mixed with the simulated fleet. */
+function RealUse({ r }: { r: NonNullable<WorldState["realUse"]> }) {
+  const row = (label: string, m: RealUseMode) => {
+    const issues = (Object.keys(ISSUE_LABEL) as (keyof typeof ISSUE_LABEL)[]).filter((k) => m.issues[k] > 0).map((k) => `${ISSUE_LABEL[k]} ${m.issues[k]}`);
+    return (
+      <tr>
+        <th scope="row">{label}</th>
+        <td>{m.trips}</td>
+        <td>{m.trips ? `${Math.round((100 * m.useful) / m.trips)}%` : "–"}</td>
+        <td>{m.medianWithinPct != null ? `${m.medianWithinPct}%` : "–"}</td>
+        <td>{issues.join(" · ") || "–"}</td>
+      </tr>
+    );
+  };
+  return (
+    <div className="card real-use" style={{ padding: 16, marginTop: 16 }}>
+      <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--navy)", letterSpacing: 0.8 }}>REAL USE · PEOPLE, NOT THE SIMULATED FLEET</div>
+      <p className="note" style={{ margin: "4px 0 8px" }}>
+        {r.phonesNow} real phone{r.phonesNow === 1 ? "" : "s"} on the road now. After each trip the cab asks one question; the answers are the pilot's evidence.
+      </p>
+      <table>
+        <thead><tr><th /><th>Trips</th><th>Useful</th><th>Median time within advice</th><th>What went wrong</th></tr></thead>
+        <tbody>
+          {row("Real GPS drives", r.gps)}
+          {row("Demo drives", r.demo)}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -156,6 +156,43 @@ const newId = (p: string) => `${p}-${Date.now().toString(36)}-${(++idSeq).toStri
  * One isolated world: a corridor, its readings, vehicles and signals. Each judge-mode visitor gets
  * their own world, so nobody's demo disturbs anybody else's.
  */
+/** One driver's answer at the end of a trip: real-use evidence, never mixed with the simulated fleet. */
+export interface TripFeedback {
+  at: number;
+  mode: "gps" | "demo";
+  kind: VehicleKind;
+  useful: boolean;
+  issue: FeedbackIssue | null;
+  warnings: number;
+  withinPct: number | null;
+  minutes: number;
+}
+export const FEEDBACK_ISSUES = ["too_many", "wrong_place", "could_not_hear", "too_late"] as const;
+export type FeedbackIssue = (typeof FEEDBACK_ISSUES)[number];
+
+interface TrackPoint { t: number; km: number; dir: Dir }
+/** A phone's report counts as its own only after it has driven this much of the road. */
+export const PRESENCE_MIN_MS = 60_000;
+export const PRESENCE_MIN_KM = 0.3;
+/** Two phones that stay this close for this long are in the same vehicle: one sender, not two. */
+const SAME_CAR_KM = 0.05;
+const SAME_CAR_MS = 60_000;
+
+export interface WorldState {
+  v: 1;
+  corridorId: string;
+  savedAt: number;
+  fogWatchActive: boolean;
+  readings: Reading[];
+  proposals: Proposal[];
+  broadcasts: Broadcast[];
+  notices: Notice[];
+  acks: Ack[];
+  audit: AuditEntry[];
+  snapshot: SignalSnapshot;
+  feedback?: TripFeedback[];
+}
+
 export class World {
   readonly corridor: Corridor;
   readings: Reading[] = [];
@@ -169,11 +206,14 @@ export class World {
   proposals: Proposal[] = [];
   broadcasts: Broadcast[] = [];
   notices: Notice[] = [];
+  feedback: TripFeedback[] = [];
   fogWatchActive = true;
   langByVehicle = new Map<string, Lang>();
   /** When and where each driver was last asked how far they can see, and when they last answered. */
   private visAsk = new Map<string, { km: number; at: number }>();
   private visAnswer = new Map<string, number>();
+  /** Each vehicle's recent track (a point every few seconds, last 5 min): proof it is really on the road. */
+  private tracks = new Map<string, TrackPoint[]>();
   /** Over-limit time per block over the last hour, for the authority's hotspot view. */
   speedLog = new SpeedLog();
   lastTouched = Date.now();
@@ -231,6 +271,12 @@ export class World {
     const at = p.at ?? this.clock();
     const pos: VehiclePosition = { vehicleId: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: p.speedKmh, at, simulated: p.simulated };
     this.positions.set(p.vehicleId, pos);
+    const tr = this.tracks.get(p.vehicleId) ?? [];
+    if (!tr.length || at - tr[tr.length - 1].t >= 4000) {
+      tr.push({ t: at, km: p.km, dir: p.dir });
+      while (tr.length && at - tr[0].t > 5 * 60_000) tr.shift();
+      this.tracks.set(p.vehicleId, tr);
+    }
     this.speedLog.add(this.corridor, p.vehicleId, p.km, p.dir, p.speedKmh, limitHere(this.corridor, this.signalAt(p.km, p.dir), p.km, p.kind, at), at);
     // A stop starts under 3 km/h; creeping in a stop-and-go queue (under 15 km/h) does not end it.
     if (p.speedKmh < 3) { if (!this.stoppedSince.has(p.vehicleId)) this.stoppedSince.set(p.vehicleId, at); }
@@ -243,7 +289,7 @@ export class World {
       const alreadyFlared = this.readings.some((r) => r.source === "auto_flare" && r.senderId === p.vehicleId && at - r.at < 5 * 60_000);
       if (stop && !alreadyFlared) {
         this.log("report", `Auto-flare: ${p.vehicleId} stopped suddenly (${Math.round(stop.fromKmh)} → 0 km/h, ${stop.peakG.toFixed(1)} g)`);
-        this.addReading({ kind: "stopped", source: "auto_flare", senderId: p.vehicleId, km: p.km, dir: p.dir });
+        this.addReading({ kind: "stopped", source: "auto_flare", senderId: this.senderFor(p.vehicleId, p.km).senderId, km: p.km, dir: p.dir });
       }
     }
   }
@@ -252,7 +298,7 @@ export class World {
   recompute() {
     if (this.pendingRecompute) { clearTimeout(this.pendingRecompute); this.pendingRecompute = null; }
     const now = this.clock();
-    for (const [id, p] of this.positions) if (now - p.at > 2 * 60_000) this.positions.delete(id);
+    for (const [id, p] of this.positions) if (now - p.at > 2 * 60_000) { this.positions.delete(id); this.tracks.delete(id); }
     this.readings = this.readings.filter((r) => now - r.at <= 30 * 60_000);
     const probes = probeReadings(this.corridor, [...this.positions.values()], now);
     const before = new Map(this.snapshot.signals.map((s) => [s.blockId, s.state]));
@@ -546,14 +592,42 @@ export class World {
    * A driver says how far they can see. It becomes a medium-trust visibility reading at the
    * driver's position: a second driver who agrees confirms it. At most one per driver per 2 min.
    */
-  reportVisibility(vehicleId: string, visM: number): Reading | null {
+  /**
+   * Who a phone's medium-trust report counts as, so one person cannot confirm a hazard alone:
+   * - a phone that has not yet driven PRESENCE_MIN_MS and PRESENCE_MIN_KM of this road, or that is
+   *   more than 2 km from where it reports, counts as an anonymous citizen on its network (`net`);
+   * - two phones moving together (within 50 m for a minute) are one vehicle, so one sender.
+   * Network grouping alone would be wrong on the road: mobile carriers put many drivers behind one address.
+   */
+  senderFor(vehicleId: string, km: number, net?: string): { senderId: string; why: "driven" | "same-vehicle" | "not-yet-driven" } {
+    const now = this.clock();
+    const tr = this.tracks.get(vehicleId) ?? [];
+    const last = tr[tr.length - 1];
+    const span = tr.length > 1 ? last.t - tr[0].t : 0;
+    const moved = tr.reduce((m, p, i) => (i ? m + Math.abs(p.km - tr[i - 1].km) : 0), 0);
+    if (!last || span < PRESENCE_MIN_MS || moved < PRESENCE_MIN_KM || now - last.t > 60_000 || Math.abs(last.km - km) > 2) {
+      return { senderId: net ?? `unverified:${vehicleId}`, why: "not-yet-driven" };
+    }
+    for (const [other, ot] of this.tracks) {
+      if (other === vehicleId || other > vehicleId || !ot.length) continue;
+      const pairs = tr.map((p) => [p, ot.find((q) => Math.abs(q.t - p.t) <= 5000)] as const).filter(([, q]) => q && now - q.t <= SAME_CAR_MS * 2);
+      if (pairs.length >= 3 && pairs[pairs.length - 1][0].t - pairs[0][0].t >= SAME_CAR_MS && pairs.every(([p, q]) => q!.dir === p.dir && Math.abs(q!.km - p.km) <= SAME_CAR_KM)) {
+        return { senderId: other, why: "same-vehicle" };
+      }
+    }
+    return { senderId: vehicleId, why: "driven" };
+  }
+
+  reportVisibility(vehicleId: string, visM: number, net?: string): Reading | null {
     const me = this.positions.get(vehicleId);
     const now = this.clock();
     if (!me || !(visM >= 5 && visM <= 2000)) return null;
     const last = this.visAnswer.get(vehicleId);
     if (last != null && now - last < VIS_REPORT_GAP_MS) return null;
     this.visAnswer.set(vehicleId, now);
-    return this.addReading({ kind: "visibility", source: "driver_voice", senderId: vehicleId, km: me.km, dir: me.dir, visM: Math.round(visM) });
+    const who = this.senderFor(vehicleId, me.km, net);
+    if (who.why !== "driven") this.log("report", `${vehicleId}: counted as ${who.why === "same-vehicle" ? `the same vehicle as ${who.senderId}` : "an anonymous citizen (has not driven this road yet)"}`);
+    return this.addReading({ kind: "visibility", source: "driver_voice", senderId: who.senderId, km: me.km, dir: me.dir, visM: Math.round(visM) });
   }
 
   /** What one vehicle's cab should show now: the block signal, or a tail-light warning if more urgent. */
@@ -648,9 +722,73 @@ export class World {
     this.speedLog.clear();
     this.visAsk.clear();
     this.visAnswer.clear();
+    this.tracks.clear();
     this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", "World reset");
     this.recompute();
+  }
+
+  /**
+   * What must survive a restart: the evidence, the decisions waiting for a person, the alerts
+   * already issued (with their deadlines) and the audit log. Phones re-send positions within 2 s,
+   * so positions and motion are not kept.
+   */
+  saveState(): WorldState {
+    return {
+      v: 1,
+      corridorId: this.corridor.id,
+      savedAt: this.clock(),
+      fogWatchActive: this.fogWatchActive,
+      readings: this.readings,
+      proposals: this.proposals,
+      broadcasts: this.broadcasts,
+      notices: this.notices,
+      acks: this.acks,
+      audit: this.audit,
+      snapshot: this.snapshot,
+      feedback: this.feedback,
+    };
+  }
+
+  /** Restores a saved state; evidence older than the 30-minute window is dropped by the next recompute. */
+  loadState(st: WorldState) {
+    if (st.v !== 1 || st.corridorId !== this.corridor.id) throw new Error("Saved state is for another corridor or version");
+    this.fogWatchActive = st.fogWatchActive;
+    this.readings = st.readings;
+    this.proposals = st.proposals;
+    this.broadcasts = st.broadcasts;
+    this.notices = st.notices;
+    this.acks = st.acks;
+    this.audit = st.audit;
+    this.snapshot = st.snapshot;
+    this.feedback = st.feedback ?? [];
+    const down = Math.round((this.clock() - st.savedAt) / 1000);
+    this.log("system", `Restored after a restart (${down} s down): ${st.readings.length} reports, ${st.broadcasts.length} alerts, ${st.proposals.filter((p) => p.status === "open").length} open decisions`);
+    this.recompute();
+  }
+
+  addFeedback(f: Omit<TripFeedback, "at">) {
+    this.feedback.push({ ...f, at: this.clock() });
+    if (this.feedback.length > 2000) this.feedback.shift();
+    this.log("voice", `Trip feedback (${f.mode === "gps" ? "real GPS drive" : "demo drive"}): ${f.useful ? "useful" : "not useful"}${f.issue ? ` · ${f.issue.replace(/_/g, " ")}` : ""}`);
+    this.notify();
+  }
+
+  /** Real use only: phones driven by people (never the simulated fleet), and what they said after their trips. */
+  realUse() {
+    const phones = [...this.positions.values()].filter((p) => !p.simulated && p.vehicleId.startsWith("phone-"));
+    const by = (mode: "gps" | "demo") => {
+      const f = this.feedback.filter((x) => x.mode === mode);
+      const within = f.map((x) => x.withinPct).filter((x): x is number => x != null);
+      return {
+        trips: f.length,
+        useful: f.filter((x) => x.useful).length,
+        issues: Object.fromEntries(FEEDBACK_ISSUES.map((i) => [i, f.filter((x) => x.issue === i).length])) as Record<FeedbackIssue, number>,
+        medianWithinPct: within.length ? within.sort((a, b) => a - b)[Math.floor(within.length / 2)] : null,
+        minutes: f.reduce((m, x) => m + x.minutes, 0),
+      };
+    };
+    return { phonesNow: phones.length, gps: by("gps"), demo: by("demo") };
   }
 
   setFogWatch(on: boolean) {
@@ -673,6 +811,7 @@ export class World {
       broadcasts: this.broadcasts.slice(-5).map(({ xml: _x, ...b }) => b),
       compliance: this.compliance(),
       hotspots: this.hotspots(),
+      realUse: this.realUse(),
       readings: this.readings.slice(-40),
       serverTime: this.clock(),
     };
