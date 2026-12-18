@@ -163,6 +163,18 @@ function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
   return lang === "hi" ? "Agle teen kilometre saaf hain." : "The next three kilometres are clear.";
 }
 
+/** The public origin of this server as the caller sees it (CloudFront sets the forwarded headers). */
+function origin(req: IncomingMessage): string {
+  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost");
+  const proto = String(req.headers["x-forwarded-proto"] ?? (host.startsWith("localhost") ? "http" : "https"));
+  return `${proto}://${host}`;
+}
+
+/** The forwardable page of one public alert. */
+function alertLink(req: IncomingMessage, world: string, id: string): string {
+  return `${origin(req)}/alert?world=${encodeURIComponent(world)}&id=${encodeURIComponent(id)}`;
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/health") return json(res, 200, { ok: true, worlds: worlds.size });
@@ -219,7 +231,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const b = id ? e.world.broadcasts.find((x) => x.id === id) : e.world.broadcasts[e.world.broadcasts.length - 1];
     if (!b) return json(res, 404, { error: "No public alert issued yet" });
     res.writeHead(200, { "content-type": "application/cap+xml; charset=utf-8", "cache-control": "no-store" });
-    return res.end(b.xml);
+    return res.end(e.world.capFor(b, alertLink(req, e.world.id, b.id)));
+  }
+
+  // One public alert for its forwardable page: the alert, its deadline, and the same stretch now.
+  if (req.method === "GET" && path === "/api/alert") {
+    const e = getWorld(url.searchParams.get("world"));
+    if (!e) return json(res, 404, { error: "Unknown world" });
+    const v = e.world.alertView(String(url.searchParams.get("id") ?? ""));
+    return v ? json(res, 200, v) : json(res, 404, { error: "No alert with this id" });
   }
 
   if (req.method === "GET" && path === "/api/cab") {
@@ -353,7 +373,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   // Control-room actions need the staff code too.
-  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck"].includes(path) && body.staffCode !== e.staffCode)
+  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck", "/api/alert/withdraw"].includes(path) && body.staffCode !== e.staffCode)
     return json(res, 403, { error: "Staff code needed for control-room actions" });
 
   if (path === "/api/scenario") {
@@ -384,13 +404,18 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     // An approved public alert goes out through Amazon SNS (email, SMS, HTTPS/SQS gateways).
     if (p.kind === "broadcast" && p.status === "approved") {
       const b = e.world.broadcasts[e.world.broadcasts.length - 1];
-      const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost");
-      const proto = String(req.headers["x-forwarded-proto"] ?? (host.startsWith("localhost") ? "http" : "https"));
-      const ref = await publishAlert({ id: b.id, sms: b.sms, capXml: b.xml, capUrl: `${proto}://${host}/api/cap?world=${e.world.id}&id=${encodeURIComponent(b.id)}`, subject: `RoadSetu alert: ${b.text}` });
+      const base = origin(req);
+      const ref = await publishAlert({ id: b.id, sms: b.sms, capXml: e.world.capFor(b, alertLink(req, e.world.id, b.id)), capUrl: `${base}/api/cap?world=${e.world.id}&id=${encodeURIComponent(b.id)}`, subject: `RoadSetu alert: ${b.text}` });
       b.delivered = ref ? { via: "Amazon SNS", ref } : null;
       if (ref) e.world.log("policy", `Public alert ${b.id} published to Amazon SNS (message ${ref})`);
     }
     return json(res, 200, p);
+  }
+
+  // A person ends a public alert early (the road was reported clear): a CAP Cancel, and the page says so.
+  if (path === "/api/alert/withdraw") {
+    const b = e.world.withdraw(String(body.id ?? ""), String(body.reason ?? "road reported clear"));
+    return b ? json(res, 200, { id: b.id, expires: b.expires, revision: b.revision }) : json(res, 404, { error: "No active alert with that id" });
   }
 
   if (path === "/api/fogwatch") {

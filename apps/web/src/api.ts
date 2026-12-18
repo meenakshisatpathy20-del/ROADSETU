@@ -16,7 +16,7 @@ export interface WorldState {
   proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "bedrock"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
   compliance: { inScope: number; within: number };
   hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };
-  broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; delivered?: { via: string; ref: string } | null }[];
+  broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; revision: number; updatedAt: number; zone: { dir: Dir; kmFrom: number; kmTo: number }; delivered?: { via: string; ref: string } | null }[];
 }
 
 export interface CabState {

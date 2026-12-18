@@ -11,6 +11,11 @@ import {
   aheadNote,
   stopAdvice,
   alertSms,
+  alertStatus,
+  ALERT_LIFE_MS,
+  capReference,
+  capTime,
+  EXTEND_ASK_MS,
   alertZones,
   capXml,
   type AlertZone,
@@ -80,7 +85,11 @@ export interface CabState {
 /** A control-room decision proposed by the rules and taken by a person (human in the loop). */
 export interface Proposal {
   id: string;
-  kind: "convoy" | "broadcast" | "fogwatch";
+  kind: "convoy" | "broadcast" | "fogwatch" | "extend";
+  /** For extensions: the public alert to extend. */
+  broadcastId?: string;
+  /** For extensions: the deadline this proposal is about (one question per deadline). */
+  forExpires?: number;
   dir: Dir;
   /** For broadcasts: the alert zone this proposal is about. */
   zone?: AlertZone;
@@ -98,8 +107,19 @@ export interface Proposal {
 
 /** A public alert issued after a person approved it: CAP 1.2 XML for SACHET / cell broadcast, and SMS. */
 export interface Broadcast {
+  /** Stable id: the link people forward keeps working across revisions. */
   id: string;
   zoneKey: string;
+  zone: AlertZone;
+  /** 1 for the first alert; each change of extent or an approved extension adds one. */
+  revision: number;
+  /** CAP identifier of the current revision (a CAP update needs a new identifier). */
+  capId: string;
+  updatedAt: number;
+  /** What changed, oldest first. The deadline moves only on an approved extension. */
+  history: { at: number; revision: number; what: string }[];
+  /** Set when a person ended the alert before its deadline. */
+  withdrawnAt?: number;
   text: string;
   sms: string;
   /** Set once the alert has been handed to a real channel (an Amazon SNS message id). */
@@ -238,6 +258,7 @@ export class World {
     }
     this.proposeConvoys(now);
     this.proposeBroadcasts(now);
+    this.followBroadcasts(now);
     this.lastTouched = Date.now();
     this.notify();
   }
@@ -302,6 +323,113 @@ export class World {
     }
   }
 
+  /** The CAP XML of an alert's current revision; `web` is the forwardable link when the host is known. */
+  capFor(b: Broadcast, web?: string): string {
+    const sender = "control-room@roadsetu.example";
+    const prev = b.history.length > 1 ? b.history[b.history.length - 2] : null;
+    return capXml(this.corridor, b.zone, {
+      identifier: b.capId,
+      sender,
+      sent: b.updatedAt,
+      expires: b.expires,
+      status: "Exercise",
+      msgType: b.withdrawnAt ? "Cancel" : b.revision > 1 ? "Update" : "Alert",
+      references: prev ? capReference(sender, b.revision === 2 ? b.id : `${b.id}-r${b.revision - 1}`, prev.at) : undefined,
+      web,
+    });
+  }
+
+  private revise(b: Broadcast, now: number, what: string) {
+    b.revision++;
+    b.capId = `${b.id}-r${b.revision}`;
+    b.updatedAt = now;
+    b.sms = alertSms(this.corridor, b.zone);
+    b.history.push({ at: now, revision: b.revision, what });
+    b.xml = this.capFor(b);
+    this.log("policy", `Public alert ${b.id} revision ${b.revision}: ${what}`);
+  }
+
+  /**
+   * Keeps issued alerts honest while they are live. If the red zone grows or shrinks, the alert is
+   * revised (CAP Update) and keeps its deadline. Near the deadline, if the road is still red, a
+   * person is asked whether to extend it; nothing extends on its own. After the deadline the alert
+   * is expired for good, and its page shows the road as it is now.
+   */
+  private followBroadcasts(now: number) {
+    const zones = alertZones(this.snapshot.signals);
+    for (const b of this.broadcasts) {
+      if (alertStatus(b.expires, now) === "expired") continue;
+      const z = zones.find((x) => x.key === b.zoneKey);
+      if (!z) continue;
+      if (z.kmFrom !== b.zone.kmFrom || z.kmTo !== b.zone.kmTo || z.maxKmh !== b.zone.maxKmh) {
+        const was = `km ${b.zone.kmFrom}–${b.zone.kmTo}`;
+        b.zone = { ...z };
+        this.revise(b, now, `Red zone changed from ${was} to km ${z.kmFrom}–${z.kmTo}; deadline unchanged`);
+      }
+      if (b.expires - now <= EXTEND_ASK_MS && !this.proposals.some((p) => p.kind === "extend" && p.broadcastId === b.id && p.forExpires === b.expires)) {
+        const evidence = this.snapshot.signals
+          .filter((s) => s.dir === b.zone.dir && s.kmStart >= b.zone.kmFrom && s.kmEnd <= b.zone.kmTo && s.dataAt)
+          .reduce((a, s) => Math.max(a, s.dataAt ?? 0), 0);
+        const toward = this.corridor.dirNames?.[b.zone.dir] ?? b.zone.dir;
+        const p: Proposal = {
+          id: newId("p"),
+          kind: "extend",
+          dir: b.zone.dir,
+          atKm: b.zone.kmFrom,
+          place: `km ${b.zone.kmFrom}–${b.zone.kmTo}`,
+          broadcastId: b.id,
+          forExpires: b.expires,
+          text: `The public alert for km ${b.zone.kmFrom}–${b.zone.kmTo} towards ${toward} expires at ${capTime(b.expires).slice(11, 16)} and the road is still red${evidence ? ` (latest evidence ${Math.max(0, Math.round((now - evidence) / 60_000))} min old)` : ""}. Extend it by ${ALERT_LIFE_MS / 60_000} min?`,
+          status: "open",
+          createdAt: now,
+        };
+        this.proposals.push(p);
+        this.log("policy", `Proposed: ${p.text}`);
+      }
+    }
+    // An extension question is moot once its alert has expired.
+    for (const p of this.proposals)
+      if (p.kind === "extend" && p.status === "open" && p.forExpires != null && now >= p.forExpires) {
+        p.status = "rejected";
+        p.decidedAt = now;
+        this.log("policy", `Expired unanswered: ${p.text}`);
+      }
+  }
+
+  /** A person ends an active alert now (for example, toll staff reported the road clear). */
+  withdraw(id: string, reason: string): Broadcast | null {
+    const now = this.clock();
+    const b = this.broadcasts.find((x) => x.id === id);
+    if (!b || alertStatus(b.expires, now) === "expired") return null;
+    b.withdrawnAt = now;
+    b.expires = now;
+    this.revise(b, now, `Withdrawn by the control room: ${reason.slice(0, 80)}`);
+    for (const p of this.proposals)
+      if (p.kind === "extend" && p.status === "open" && p.broadcastId === b.id) Object.assign(p, { status: "rejected", decidedAt: now });
+    this.notify();
+    return b;
+  }
+
+  /** One alert, for its forwardable page: the alert itself and the same stretch right now. */
+  alertView(id: string) {
+    const b = this.broadcasts.find((x) => x.id === id);
+    if (!b) return null;
+    const now = this.clock();
+    const { xml: _x, ...alert } = b;
+    const live = this.snapshot.signals
+      .filter((s) => s.dir === b.zone.dir && s.kmEnd > b.zone.kmFrom - 2 && s.kmStart < b.zone.kmTo + 2)
+      .sort((a, c) => (b.zone.dir === "up" ? a.kmStart - c.kmStart : c.kmStart - a.kmStart))
+      .map((s) => ({ kmFrom: s.kmStart, kmTo: s.kmEnd, state: s.state, maxKmh: s.maxKmh, reason: s.reason, dataAt: s.dataAt }));
+    return {
+      world: this.id,
+      corridor: { id: this.corridor.id, name: this.corridor.name, shortName: this.corridor.shortName, dirNames: this.corridor.dirNames },
+      status: alertStatus(b.expires, now),
+      alert,
+      live,
+      serverTime: now,
+    };
+  }
+
   /** Fog-risk briefing from airport weather (rules decide; text may be drafted by Bedrock). One open at a time. */
   proposeFogWatch(text: string, evidence: string[], writtenBy: "rules" | "bedrock"): Proposal | null {
     if (this.fogWatchActive) return null;
@@ -323,18 +451,31 @@ export class World {
     this.log("policy", `${approve ? "APPROVED" : "Rejected"} by the control room: ${p.text}`);
     if (approve && p.kind === "broadcast" && p.zone) {
       const z = p.zone;
+      const id = `roadsetu-${this.id}-${newId("cap")}`;
       const b: Broadcast = {
-        id: `roadsetu-${this.id}-${newId("cap")}`,
+        id,
         zoneKey: z.key,
+        zone: { ...z },
+        revision: 1,
+        capId: id,
+        updatedAt: now,
+        history: [{ at: now, revision: 1, what: `Issued for km ${z.kmFrom}–${z.kmTo}, valid for ${ALERT_LIFE_MS / 60_000} min` }],
         text: p.text,
         sms: alertSms(this.corridor, z),
         xml: "",
         sentAt: now,
-        expires: now + 20 * 60_000,
+        expires: now + ALERT_LIFE_MS,
       };
-      b.xml = capXml(this.corridor, z, { identifier: b.id, sender: "control-room@roadsetu.example", sent: now, expires: b.expires, status: "Exercise" });
+      b.xml = this.capFor(b);
       this.broadcasts.push(b);
       this.log("policy", `Public alert ${b.id} issued (exercise): CAP 1.2 ready for SACHET cell broadcast; SMS “${b.sms}”`);
+    }
+    if (approve && p.kind === "extend") {
+      const b = this.broadcasts.find((x) => x.id === p.broadcastId);
+      if (b && alertStatus(b.expires, now) === "active") {
+        b.expires += ALERT_LIFE_MS;
+        this.revise(b, now, `Extended by the control room to ${capTime(b.expires).slice(11, 16)}: the road was still red`);
+      }
     }
     if (approve && p.kind === "fogwatch") this.setFogWatch(true);
     if (approve && p.kind === "convoy")

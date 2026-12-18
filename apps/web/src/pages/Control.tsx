@@ -140,15 +140,19 @@ export function Control() {
                 {[...state.proposals].reverse().slice(0, 4).map((p) => (
                   <div key={p.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                     <p style={{ margin: "0 0 8px", fontSize: 14 }}>
-                      {p.kind === "broadcast" ? "📣 " : p.kind === "fogwatch" ? "🌫️ " : "🚓 "}
+                      {p.kind === "broadcast" ? "📣 " : p.kind === "fogwatch" ? "🌫️ " : p.kind === "extend" ? "⏱ " : "🚓 "}
                       {p.text}
                     </p>
                     {p.evidence && <p className="note" style={{ margin: "0 0 8px" }}>Evidence: {p.evidence.join("; ")}</p>}
                     {p.writtenBy === "bedrock" && <p className="note" style={{ margin: "0 0 8px" }}>✍️ Wording drafted by Amazon Bedrock; the rule above made the proposal.</p>}
                     {p.status === "open" ? (
                       <div className="chips">
-                        <button className="btn small" onClick={() => act("/api/proposals", { id: p.id, approve: true })}>Approve and tell drivers</button>
-                        <button className="btn small ghost" onClick={() => act("/api/proposals", { id: p.id, approve: false })}>Reject</button>
+                        <button className="btn small" onClick={() => act("/api/proposals", { id: p.id, approve: true })}>
+                          {p.kind === "extend" ? "Extend 20 min" : "Approve and tell drivers"}
+                        </button>
+                        <button className="btn small ghost" onClick={() => act("/api/proposals", { id: p.id, approve: false })}>
+                          {p.kind === "extend" ? "Let it expire" : "Reject"}
+                        </button>
                       </div>
                     ) : (
                       <span className="pill" style={{ color: p.status === "approved" ? "var(--go)" : "var(--muted)" }}>
@@ -165,9 +169,27 @@ export function Control() {
                       <p key={b.id} className="note" style={{ margin: "6px 0" }}>
                         SMS: “{b.sms}” ·{" "}
                         {b.delivered ? <b style={{ color: "var(--go)" }}>sent via {b.delivered.via} · </b> : null}
+                        {state.serverTime < b.expires ? (
+                          <b>valid until {new Date(b.expires).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false })}</b>
+                        ) : (
+                          <b style={{ color: "var(--muted)" }}>expired</b>
+                        )}
+                        {b.revision > 1 ? ` · revision ${b.revision}` : ""} ·{" "}
+                        <a href={`/alert?world=${world}&id=${encodeURIComponent(b.id)}`} target="_blank" rel="noreferrer">
+                          alert page (forwardable)
+                        </a>{" "}
+                        ·{" "}
                         <a href={`/api/cap?world=${world}&id=${encodeURIComponent(b.id)}`} target="_blank" rel="noreferrer">
                           CAP 1.2 XML
                         </a>
+                        {state.serverTime < b.expires && (
+                          <>
+                            {" "}
+                            <button className="linkish" onClick={() => act("/api/alert/withdraw", { id: b.id, reason: "road reported clear" })}>
+                              withdraw (road clear)
+                            </button>
+                          </>
+                        )}
                       </p>
                     ))}
                   </div>

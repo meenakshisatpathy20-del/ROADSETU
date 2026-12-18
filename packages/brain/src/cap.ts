@@ -66,7 +66,19 @@ export function capTime(ms: number): string {
 export function capXml(
   c: Corridor,
   z: AlertZone,
-  o: { identifier: string; sender: string; sent: number; expires: number; status: "Actual" | "Exercise" | "Test" },
+  o: {
+    identifier: string;
+    sender: string;
+    sent: number;
+    expires: number;
+    status: "Actual" | "Exercise" | "Test";
+    /** "Update" for a later revision of the same alert; it must reference the one it replaces. */
+    msgType?: "Alert" | "Update" | "Cancel";
+    /** CAP references: "sender,identifier,sent" of the message this one updates. */
+    references?: string;
+    /** A link a person can open (or forward) to see this alert, its deadline and the road now. */
+    web?: string;
+  },
 ): string {
   const area = `${c.name}: km ${z.kmFrom}–${z.kmTo}, carriageway towards ${towards(c, z.dir)}`;
   const info = (lang: "hi-IN" | "en-IN") => {
@@ -97,7 +109,7 @@ export function capXml(
     <senderName>RoadSetu control room (prototype)</senderName>
     <headline>${esc(headline)}</headline>
     <instruction>${esc(instruction)}</instruction>
-    <parameter><valueName>maxSpeedKmh</valueName><value>${z.maxKmh ?? "none"}</value></parameter>
+${o.web ? `    <web>${esc(o.web)}</web>\n` : ""}    <parameter><valueName>maxSpeedKmh</valueName><value>${z.maxKmh ?? "none"}</value></parameter>
     <area>
       <areaDesc>${esc(area)}</areaDesc>
       <geocode><valueName>roadsetu:corridor</valueName><value>${esc(c.id)}</value></geocode>
@@ -111,10 +123,30 @@ export function capXml(
   <sender>${esc(o.sender)}</sender>
   <sent>${capTime(o.sent)}</sent>
   <status>${o.status}</status>
-  <msgType>Alert</msgType>
+  <msgType>${o.msgType ?? "Alert"}</msgType>
   <scope>Public</scope>
-${info("hi-IN")}
+${o.references ? `  <references>${esc(o.references)}</references>\n` : ""}${info("hi-IN")}
 ${info("en-IN")}
 </alert>
 `;
+}
+
+/**
+ * A forwarded alert must never outlive its deadline. An alert is "active" until it expires; after
+ * that it is "expired" whatever the road is doing, and the page shows the road as it is now
+ * instead. Revisions (a zone that grew or shrank) keep the deadline; only a person extends it.
+ */
+export type AlertStatus = "active" | "expired";
+export function alertStatus(expires: number, now: number): AlertStatus {
+  return now >= expires ? "expired" : "active";
+}
+
+/** How long before expiry the control room is asked whether to extend an alert that is still red. */
+export const EXTEND_ASK_MS = 5 * 60_000;
+/** How long one public alert (or one extension) lasts. */
+export const ALERT_LIFE_MS = 20 * 60_000;
+
+/** CAP references value: "sender,identifier,sent". */
+export function capReference(sender: string, identifier: string, sent: number): string {
+  return `${sender},${identifier},${capTime(sent)}`;
 }
