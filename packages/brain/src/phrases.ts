@@ -214,3 +214,8 @@ export function stopAdvice(kind: VehicleKind, lang: Lang): StopAdvice {
   const steps = ["Hazard lights on", out, "Go behind the crash barrier; never stand behind a vehicle", "Help: 112 · Highway: 1033"];
   return { title: "Stopped? Get out to safety first", steps, speak: `If you are stopped: ${steps[0]}. ${out}. Go behind the crash barrier. Do not stand behind the vehicle.` };
 }
+
+/** The over-speed nudge, spoken after a short caution tone. */
+export function nudgePhrase(maxKmh: number, lang: Lang): string {
+  return lang === "hi" ? `Speed zyada hai. Yahan ${hiNumber(maxKmh)} tak.` : `Too fast. ${maxKmh} here.`;
+}

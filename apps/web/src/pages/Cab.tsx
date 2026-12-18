@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
-import { haversineM } from "@roadsetu/brain";
+import { haversineM, nudgeDue, nudgePhrase, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
@@ -34,6 +34,7 @@ const T = {
     report: "सफ़र रिपोर्ट",
     warnings: "चेतावनियाँ मिलीं",
     within: "समय सलाह की गति के अंदर",
+    nudges: "बार गति याद दिलाई",
     again: "नया सफ़र",
   },
   en: {
@@ -61,6 +62,7 @@ const T = {
     report: "Trip report",
     warnings: "warnings received",
     within: "of the time within the advised max",
+    nudges: "speed reminders",
     again: "New trip",
   },
 };
@@ -173,8 +175,8 @@ export function Cab() {
   const [gpsNote, setGpsNote] = useState("");
   const gpsWatch = useRef<number | null>(null);
   const motion = useRef<{ t: number; speedKmh: number; accelG?: number }[]>([]);
-  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number }>(null);
-  const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0 });
+  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number }>(null);
+  const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0, nudges: 0 });
   const { state: road } = useWorld(world);
   useTick(1000);
   const t = T[lang];
@@ -184,11 +186,11 @@ export function Cab() {
     earcon("info"); // unlocks audio on mobile browsers (needs a tap)
     speak(lang === "hi" ? "RoadSetu shuru. Surakshit safar." : "RoadSetu started. Safe journey.", lang);
     try {
-      const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode });
+      const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode, hurry: new URLSearchParams(location.search).has("hurry") });
       setVehicleId(r.vehicleId);
       if (mode === "gps") startGps(r.vehicleId);
       setEnded(null);
-      trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0 };
+      trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0, nudges: 0 };
       setCab(r.state);
       setLastBeat(Date.now());
       try {
@@ -326,6 +328,28 @@ export function Cab() {
     announce("danger", s.speak, lang);
   });
 
+  // Over-speed nudge: above the advised max for 4 s → one short sentence, at most every 30 s.
+  const speedHist = useRef<SpeedSample[]>([]);
+  const lastNudge = useRef<number | null>(null);
+  const [nudging, setNudging] = useState(false);
+  useEffect(() => {
+    if (!cab || lost || ended || cab.stopped) { speedHist.current = []; return; }
+    const max = msg && (msg.state === "slow" || msg.state === "danger" || msg.state === "clear") && msg.maxKmh ? msg.maxKmh : cab.limit?.kmh;
+    if (!max) return;
+    const now = Date.now();
+    const h = speedHist.current;
+    if (h.length && now - h[h.length - 1].t < 900) return; // one sample a second is enough
+    h.push({ t: now, kmh: cab.speedKmh, maxKmh: max });
+    while (h.length && h[0].t < now - 10_000) h.shift();
+    const due = nudgeDue(h, lastNudge.current, now);
+    if (!due) return;
+    lastNudge.current = now;
+    trip.current.nudges++;
+    setNudging(true);
+    setTimeout(() => setNudging(false), 4000);
+    announce("caution", nudgePhrase(due.maxKmh, lang), lang, false);
+  });
+
   // Trip report: each second, is the driver at or under the advised max (5 km/h tolerance)?
   useEffect(() => {
     if (!cab || lost || ended) return;
@@ -340,7 +364,7 @@ export function Cab() {
 
   function endTrip() {
     const t0 = trip.current;
-    setEnded({ warnings: t0.warnings, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
+    setEnded({ warnings: t0.warnings, nudges: t0.nudges, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
     setVehicleId(null);
     window.speechSynthesis?.cancel();
     player?.pause();
@@ -435,6 +459,7 @@ export function Cab() {
             <div style={{ display: "flex", gap: 18, marginTop: 8, flexWrap: "wrap" }}>
               <span><b style={{ fontSize: 26 }}>{ended.warnings}</b> {t.warnings}</span>
               {ended.withinPct != null && <span><b style={{ fontSize: 26 }}>{ended.withinPct}%</b> {t.within}</span>}
+              <span><b style={{ fontSize: 26 }}>{ended.nudges}</b> {t.nudges}</span>
               <span><b style={{ fontSize: 26 }}>{ended.minutes}</b> min</span>
             </div>
           </div>
@@ -495,7 +520,7 @@ export function Cab() {
           📍 <span className="deva">{gpsNote}</span>
         </div>
       )}
-      <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} />
+      <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} nudging={nudging} />
       {reply && (
         <div className="note deva" role="status" style={{ margin: "0 12px 8px", padding: 10, borderRadius: 10, background: night ? "#12203a" : "var(--ice)", color: night ? "#dbe6f7" : "var(--navy)", fontSize: 15 }}>
           🔊 {reply}
