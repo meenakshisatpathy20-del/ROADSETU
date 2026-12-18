@@ -26,13 +26,16 @@ export const awsConfig = {
 };
 
 /** What is live, for the status badge and /api/aws. */
-export const awsStatus = (roadLine: boolean) => ({
+export const awsStatus = (road: { source: string } | null) => ({
   on: awsConfig.on,
   region: awsConfig.region,
   polly: awsConfig.polly,
   sns: awsConfig.sns,
   bedrock: awsConfig.bedrock,
-  location: roadLine,
+  /** The road line came from Amazon Location Service. */
+  location: !!road && /amazon/i.test(road.source),
+  /** GPS mode is available (a road line is loaded, from AWS or OpenStreetMap). */
+  gps: !!road,
 });
 
 function warnOnce(key: string, e: unknown) {

@@ -15,10 +15,13 @@ const WEB_DIST = resolve(fileURLToPath(new URL("../../web/dist", import.meta.url
 const MAX_WORLDS = 60;
 
 /**
- * The real road line for GPS mode (built from Amazon Location Service by scripts/build-road.ts).
- * Without it, phones use demo mode only.
+ * The real road line for GPS mode: built from Amazon Location Service by scripts/build-road.ts
+ * when deployed on AWS, or the OpenStreetMap centreline in road/ so GPS works with no account.
  */
-const ROAD_FILE = process.env.ROAD_FILE ?? resolve(fileURLToPath(new URL("../data/yamuna-road.json", import.meta.url)));
+/** Built from Amazon Location on deploy; otherwise the OpenStreetMap centreline shipped in the repo. */
+const AWS_ROAD = resolve(fileURLToPath(new URL("../data/yamuna-road.json", import.meta.url)));
+const OSM_ROAD = resolve(fileURLToPath(new URL("../road/yamuna-osm.json", import.meta.url)));
+const ROAD_FILE = process.env.ROAD_FILE ?? (existsSync(AWS_ROAD) ? AWS_ROAD : OSM_ROAD);
 let road: { line: RoadLine; ch: Chainage } | null = null;
 if (existsSync(ROAD_FILE)) {
   try {
@@ -184,7 +187,7 @@ function alertLink(req: IncomingMessage, world: string, id: string): string {
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/health") return json(res, 200, { ok: true, worlds: worlds.size });
-  if (req.method === "GET" && path === "/api/aws") return json(res, 200, awsStatus(!!road));
+  if (req.method === "GET" && path === "/api/aws") return json(res, 200, awsStatus(road ? road.line : null));
 
   // Amazon Polly voice for the cab's fixed sentences. 204 = use the phone's own voice.
   if (req.method === "GET" && path === "/api/tts") {
@@ -311,7 +314,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === "/api/cab/gps") {
     const id = String(body.vehicleId ?? "");
     if (!id.startsWith("phone-")) return json(res, 400, { error: "Unknown vehicle" });
-    if (!road) return json(res, 503, { error: "GPS mode needs the road line (built on AWS deploy). Use the demo drive." });
+    if (!road) return json(res, 503, { error: "GPS mode needs a road line for this corridor. Use the demo drive." });
     if (!num(body.lat, -90, 90) || !num(body.lon, -180, 180)) return json(res, 400, { error: "Bad fix" });
     const speedKmh = num(body.speedKmh, 0, 250) ? body.speedKmh : 0;
     const loc = locate(road.line, road.ch, body.lat, body.lon);

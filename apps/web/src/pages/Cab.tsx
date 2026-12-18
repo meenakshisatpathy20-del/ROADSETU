@@ -18,7 +18,7 @@ const T = {
     demo: "डेमो ड्राइव (सिम्युलेटेड): गाड़ी घटना से कुछ km पहले से चलेगी, असली समय से 4 गुना तेज़।",
     demoBtn: "डेमो ड्राइव",
     gpsBtn: "असली ड्राइव (GPS)",
-    gps: "असली ड्राइव: आपके फ़ोन का GPS आपकी km और दिशा बताता है (Amazon Location की सड़क रेखा पर)। लोकेशन की अनुमति दें।",
+    gps: "असली ड्राइव: आपके फ़ोन का GPS आपकी km और दिशा बताता है (OpenStreetMap की असली सड़क रेखा पर)। लोकेशन की अनुमति दें।",
     lost: "सिग्नल नहीं मिल रहा",
     lostLine: "जो दिखे उसी हिसाब से चलें · धुंध में धीरे चलें",
     ack: "ठीक है",
@@ -50,7 +50,7 @@ const T = {
     demo: "Demo drive (simulated): your vehicle starts a few km before the incident and moves at 4× real time.",
     demoBtn: "Demo drive",
     gpsBtn: "Real drive (GPS)",
-    gps: "Real drive: your phone's GPS gives your km and carriageway, on the real road line (Amazon Location Service). Allow location access.",
+    gps: "Real drive: your phone's GPS gives your km and carriageway, on the real road line (OpenStreetMap; Amazon Location when deployed on AWS). Allow location access.",
     lost: "Lost the RoadSetu signal",
     lostLine: "Drive by what you can see · slow down in fog",
     ack: "Theek hai (OK)",
@@ -89,7 +89,7 @@ export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "co
 }
 
 /** What the server's AWS layer offers (Polly voice, GPS road line, Bedrock), from /api/aws. */
-let aws: { polly: boolean; location: boolean; bedrock: boolean } = { polly: false, location: false, bedrock: false };
+let aws: { polly: boolean; location: boolean; bedrock: boolean; gps?: boolean } = { polly: false, location: false, bedrock: false };
 fetch("/api/aws")
   .then((r) => r.json())
   .then((a) => (aws = a))
@@ -218,7 +218,7 @@ export function Cab() {
 
   /**
    * Real drive: the phone's GPS (and its accelerometer, for the auto-flare) go to the server,
-   * which finds the km and carriageway on the real road line (Amazon Location Service).
+   * which finds the km and carriageway on the real road line (OpenStreetMap, or Amazon Location when deployed).
    */
   function startGps(id: string) {
     if (!("geolocation" in navigator)) {
@@ -520,7 +520,7 @@ export function Cab() {
         )}
         {road && <RouteCheck road={road} lang={lang} t={t} />}
         <p className="note">{t.mount}</p>
-        {aws.location && road?.corridor.id === "yamuna-mathura" && (
+        {aws.gps && road?.corridor.id === "yamuna-mathura" && (
           <div className="chips" role="radiogroup" aria-label="Drive mode">
             <button className={`btn small ${mode === "demo" ? "" : "ghost"}`} aria-pressed={mode === "demo"} onClick={() => setMode("demo")}>🎭 {t.demoBtn}</button>
             <button className={`btn small ${mode === "gps" ? "" : "ghost"}`} aria-pressed={mode === "gps"} onClick={() => setMode("gps")}>📍 {t.gpsBtn}</button>
