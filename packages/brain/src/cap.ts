@@ -17,6 +17,12 @@ export interface AlertZone {
 }
 
 /** Contiguous red (or hold) blocks in one direction become one zone. */
+/** The lowest limit any vehicle is given in a block: the speed near the hazard, as the cab says it there. */
+function lowestKmh(b: BlockSignal): number | null {
+  const v = Object.values(b.maxKmh ?? {}).filter((x): x is number => x != null);
+  return v.length ? Math.min(...v) : null;
+}
+
 export function alertZones(signals: BlockSignal[]): AlertZone[] {
   const out: AlertZone[] = [];
   for (const dir of ["up", "down"] as Dir[]) {
@@ -24,12 +30,14 @@ export function alertZones(signals: BlockSignal[]): AlertZone[] {
       const bs = signals.filter((s) => s.dir === dir && s.state === state).sort((a, b) => a.kmStart - b.kmStart);
       let cur: AlertZone | null = null;
       for (const b of bs) {
+        const low = lowestKmh(b);
         if (cur && Math.abs(b.kmStart - cur.kmTo) < 1e-6) {
           cur.kmTo = b.kmEnd;
+          if (low != null) cur.maxKmh = Math.min(cur.maxKmh ?? low, low);
           cur.hazardKm ??= b.hazardKm;
           continue;
         }
-        cur = { key: "", dir, state, kmFrom: b.kmStart, kmTo: b.kmEnd, hazardKm: b.hazardKm, maxKmh: 20 };
+        cur = { key: "", dir, state, kmFrom: b.kmStart, kmTo: b.kmEnd, hazardKm: b.hazardKm, maxKmh: low };
         out.push(cur);
       }
     }
@@ -50,7 +58,7 @@ export function alertSms(c: Corridor, z: AlertZone): string {
   const where = `${road} km ${z.kmFrom}-${z.kmTo} ${towards(c, z.dir)} ki taraf`;
   const text =
     z.state === "danger"
-      ? `RoadSetu ALERT: ${where}: KHATRA, vahan ruka hai. Speed ${z.maxKmh ?? 20} tak, doori rakhein. Rukna pade to sab railing ke peeche jayein.`
+      ? `RoadSetu ALERT: ${where}: KHATRA, vahan ruka hai. Uske paas ${z.maxKmh ?? 20} km/h, doori rakhein. Rukna pade to sab railing ke peeche jayein.`
       : `RoadSetu ALERT: ${where}: dikhna 50m se kam. Convoy ke saath chalein. Rukna pade to sab railing ke peeche jayein.`;
   return text.length <= 160 ? text : text.slice(0, 157) + "...";
 }
@@ -93,8 +101,8 @@ export function capXml(
         : `Very low visibility (under 50 m), km ${z.kmFrom}–${z.kmTo}`;
     const instruction = danger
       ? hi
-        ? `गति ${z.maxKmh ?? 20} km/h तक कम करें, दूरी रखें। रुकना पड़े तो हैज़र्ड लाइट जलाएँ और सब लोग रेलिंग के पीछे जाएँ।`
-        : `Slow to ${z.maxKmh ?? 20} km/h and keep your distance. If you must stop: hazard lights on, everyone out and behind the crash barrier.`
+        ? `रुके वाहन के पास गति ${z.maxKmh ?? 20} km/h तक कम करें; हर किलोमीटर की सीमा ऐप बताता है। दूरी रखें। रुकना पड़े तो हैज़र्ड लाइट जलाएँ और सब लोग रेलिंग के पीछे जाएँ।`
+        : `Near the stopped vehicle, slow to ${z.maxKmh ?? 20} km/h (the app gives each kilometre's limit) and keep your distance. If you must stop: hazard lights on, everyone out and behind the crash barrier.`
       : hi
         ? "कॉन्वॉय के साथ चलें। रुकना पड़े तो हैज़र्ड लाइट जलाएँ और सब लोग रेलिंग के पीछे जाएँ।"
         : "Follow the convoy. If you must stop: hazard lights on, everyone out and behind the crash barrier.";

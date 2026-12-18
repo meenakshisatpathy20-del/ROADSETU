@@ -371,8 +371,11 @@ export class World {
       if (!z) continue;
       if (z.kmFrom !== b.zone.kmFrom || z.kmTo !== b.zone.kmTo || z.maxKmh !== b.zone.maxKmh) {
         const was = `km ${b.zone.kmFrom}–${b.zone.kmTo}`;
+        const wasKmh = b.zone.maxKmh;
+        const moved = z.kmFrom !== b.zone.kmFrom || z.kmTo !== b.zone.kmTo;
         b.zone = { ...z };
-        this.revise(b, now, `Red zone changed from ${was} to km ${z.kmFrom}–${z.kmTo}; deadline unchanged`);
+        const what = moved ? `Red zone changed from ${was} to km ${z.kmFrom}–${z.kmTo}` : `Speed near the stopped vehicle changed from ${wasKmh ?? "none"} to ${z.maxKmh ?? "none"} km/h`;
+        this.revise(b, now, `${what}; deadline unchanged`);
       }
       if (b.expires - now <= EXTEND_ASK_MS && !this.proposals.some((p) => p.kind === "extend" && p.broadcastId === b.id && p.forExpires === b.expires)) {
         const evidence = this.snapshot.signals

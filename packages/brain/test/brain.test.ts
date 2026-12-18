@@ -333,6 +333,14 @@ describe("public alerts for phones without the app (CAP 1.2 and SMS)", () => {
     expect(up).toHaveLength(1);
     expect([up[0].kmFrom, up[0].kmTo]).toEqual([139, 142]);
   });
+  it("the alert's speed is the one the cab says near the stopped vehicle, never a different number", () => {
+    for (const z of zones.filter((x) => x.state === "danger")) {
+      const inZone = s.signals.filter((b) => b.dir === z.dir && b.state === "danger" && b.kmStart >= z.kmFrom && b.kmEnd <= z.kmTo);
+      const lowest = Math.min(...inZone.flatMap((b) => Object.values(b.maxKmh ?? {}).filter((v): v is number => v != null)));
+      expect(z.maxKmh).toBe(lowest);
+      expect(alertSms(C, z)).toContain(`Uske paas ${lowest} km/h`);
+    }
+  });
   it("the SMS is a single GSM-7 message of at most 160 characters", () => {
     for (const z of zones) {
       const sms = alertSms(C, z);
@@ -340,6 +348,10 @@ describe("public alerts for phones without the app (CAP 1.2 and SMS)", () => {
       expect(/^[\x20-\x7E]*$/.test(sms)).toBe(true);
     }
     expect(alertSms(C, zones.find((z) => z.dir === "up")!)).toContain("KHATRA");
+    // The longest real case: the expressway's name, a three-digit km range and "Noida ki taraf".
+    const long = alertSms(C, { key: "k", dir: "down", state: "danger", kmFrom: 127, kmTo: 130, hazardKm: 127.4, maxKmh: 20 });
+    expect(long.length).toBeLessThanOrEqual(160);
+    expect(long.endsWith("jayein.")).toBe(true);
   });
   it("the CAP alert carries both languages, an expiry and the area, and escapes text", () => {
     const xml = capXml(C, zones[0], { identifier: "rs-1", sender: "roadsetu.test", sent: T0, expires: T0 + 20 * 60_000, status: "Exercise" });
