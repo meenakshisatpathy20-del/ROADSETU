@@ -4,9 +4,9 @@
 
 **Trusted signals for India's foggy highways.** Trains in fog run on block signals. Pilots have air traffic control. Drivers in fog have nothing. RoadSetu gives every kilometre of highway a trusted signal. It speaks that signal in Hindi on the driver's phone, without the driver looking at the screen. And once a person approves, it alerts every phone near the crash, even phones without the app.
 
-**Live demo:** _link after AWS deploy_ · **Video (3 min):** _YouTube link_ · **Video (2 min, IIT Madras):** _Drive link_ · **Deck:** _link_
+**Live demo:** _link after AWS deploy_ · **Video (3 min):** _YouTube link_ · **Write-up:** _link_
 
-> Research prototype for Winter Hacks 2026 (WeMakeDevs × AWS) and the IIT Madras Road Safety Hackathon 2027, Theme 1: *Safer Speeds on Rural Roads and Highways*. Advisory only: road signs and police instructions always come first.
+> Research prototype built for Winter Hacks 2026 (WeMakeDevs × AWS). Advisory only: road signs and police instructions always come first.
 
 ![RoadSetu home: the foggy-morning replay on the Yamuna Expressway, with a live driver's phone](docs/img/home.png)
 
@@ -185,8 +185,8 @@ Every number in this project is one of four kinds, and is labelled as such.
 
 ## 6. Results: tests, numbers and where it fails
 
-**Tests:** 62 automated tests, all passing:
-- **44** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
+**Tests:** 65 automated tests, all passing:
+- **47** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, village and school zones, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
 - **18** on the server: the 16 Dec replay, the convoy and public-alert approvals, the after-stop advice, the rural night, the fog-risk rule on real Indian METARs, and the impact simulation (no crashes without an incident; severe impacts fall when half the vehicles carry the app).
 
 A browser run also drives every screen end to end: Home, Cab (in Hindi and English, demo and GPS), Control approvals, Reporter (with and without a staff code), Feed, and the trip report.
@@ -244,12 +244,10 @@ The first version recomputed every signal and pushed to every phone on each posi
 | Locked screen | Audio-only mode keeps the page alive with a black screen; public alerts reach locked phones. | A web page cannot run with the screen locked on most phones; a native app is needed. |
 | SMS in India | SNS publishes the approved SMS. | Business SMS to Indian numbers needs DLT registration. In a pilot, the partner (NHAI, a state transport body) sends it under their registration. |
 
-## 7. Demo, video and deck
+## 7. Demo, video and write-up
 
 - Live demo: _link after AWS deploy_
-- Winter Hacks video (≤ 3 min): _YouTube link_
-- IIT Madras video (≤ 2 min): _Drive link_
-- Deck (≤ 10 slides): _link_
+- Video (≤ 3 min): _YouTube link_
 - Write-up: _link_
 
 ## 8. Team
