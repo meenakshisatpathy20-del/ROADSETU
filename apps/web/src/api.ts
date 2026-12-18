@@ -13,6 +13,8 @@ export interface WorldState {
   readings: Reading[];
   serverTime: number;
   scenario: string[];
+  /** Public world only: the replay's start and period. */
+  replay?: { startedAt: number; everyMs: number } | null;
   proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "bedrock"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
   compliance: { inScope: number; within: number };
   hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };

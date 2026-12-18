@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { dirName, post, worldFromUrl } from "../api";
-import { ensureSandbox, useWorld } from "../hooks";
+import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header, Link } from "../components/Header";
 import { Snow } from "../components/Snow";
 import { ScreenArt, SnowHills, Snowflake } from "../components/WinterArt";
@@ -13,6 +13,7 @@ import { Legend, Strip } from "../components/Strip";
 export function Landing() {
   const [world, setWorld] = useState(worldFromUrl());
   const { state } = useWorld(world);
+  useTick(1000);
   const [qr, setQr] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -82,7 +83,14 @@ export function Landing() {
       <Header
         right={
           <>
-            <span className="pill">● Live · {world === "public" ? "public world · replays every 2 min" : `your sandbox ${world}`}</span>
+            <span className="pill">
+              ● Live ·{" "}
+              {world === "public"
+                ? state?.replay
+                  ? `public world · next replay in ${Math.max(0, Math.ceil((state.replay.startedAt + state.replay.everyMs - Date.now()) / 1000))} s`
+                  : "public world"
+                : `your sandbox ${world}`}
+            </span>
             {simCount > 0 && <span className="pill sim">🎭 {simCount} simulated vehicles</span>}
           </>
         }

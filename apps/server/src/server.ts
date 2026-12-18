@@ -69,6 +69,12 @@ function getWorld(id: string | null | undefined): Entry | null {
   return e ?? null;
 }
 
+/** For the public world: when the replay started and when the next one starts, so a visitor is never surprised by a reset. */
+function replayInfo(e: { runner: ScenarioRunner; world: World }) {
+  return e.world.id === "public" && process.env.PUBLIC_REPLAY !== "off" ? { startedAt: e.runner.startedAt, everyMs: PUBLIC_REPLAY_MS } : null;
+}
+const PUBLIC_REPLAY_MS = 120_000;
+
 const pub = createWorld("public");
 /** The public world replays the foggy morning every 2 minutes, so a visitor never lands on an empty road. */
 function replayPublic() {
@@ -79,7 +85,7 @@ function replayPublic() {
 }
 if (process.env.PUBLIC_REPLAY !== "off") {
   replayPublic();
-  setInterval(replayPublic, 120_000);
+  setInterval(replayPublic, PUBLIC_REPLAY_MS);
 }
 /** Optional: check airport weather every N minutes and propose fog watch to the control room. */
 const FOG_CHECK_MIN = Number(process.env.FOG_CHECK_MIN ?? 0);
@@ -196,7 +202,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (req.method === "GET" && path === "/api/state") {
     const e = getWorld(url.searchParams.get("world"));
     if (!e) return json(res, 404, { error: "Unknown world" });
-    return json(res, 200, { ...e.world.publicState(), scenario: e.runner.done });
+    return json(res, 200, { ...e.world.publicState(), scenario: e.runner.done, replay: replayInfo(e) });
   }
 
   if (req.method === "GET" && path === "/api/feed") {
@@ -287,6 +293,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const kind: VehicleKind = KINDS.includes(body.kind) ? body.kind : "car";
     if (kind === "tractor" && c.layout === "divided") return json(res, 400, { error: "Tractors are not allowed on expressways. Try the rural road." });
     const lang: Lang = body.lang === "en" ? "en" : "hi";
+    if (e.sim.vehicles.filter((v) => v.id.startsWith("phone-")).length >= MAX_DEMO_PHONES) return json(res, 503, { error: "This road is full of demo phones right now. Open your own sandbox from the home page." });
     const vehicleId = `phone-${kind}-${Math.random().toString(36).slice(2, 7)}`;
     const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart + (c.kmEnd - c.kmStart) * 0.5;
     const dir: Dir = isDir(body.dir) ? body.dir : c.demoDir ?? "up";
@@ -487,10 +494,16 @@ const publicCache = new WeakMap<Entry, { v: number; done: number; json: string }
 function publicJson(e: Entry): string {
   const hit = publicCache.get(e);
   if (hit && hit.v === e.world.version && hit.done === e.runner.done.length) return hit.json;
-  const json = JSON.stringify({ ...e.world.publicState(), scenario: e.runner.done });
+  const json = JSON.stringify({ ...e.world.publicState(), scenario: e.runner.done, replay: replayInfo(e) });
   publicCache.set(e, { v: e.world.version, done: e.runner.done.length, json });
   return json;
 }
+
+/** Open cab sockets per vehicle, so a demo car is removed once its phone has gone. */
+const cabSockets = new Map<string, number>();
+const CAB_GRACE_MS = 60_000;
+/** At most this many demo phones per world (the public world is shared by every visitor). */
+const MAX_DEMO_PHONES = 200;
 
 const wss = new WebSocketServer({ server, path: "/ws" });
 wss.on("connection", (ws: WebSocket, req) => {
@@ -515,11 +528,22 @@ wss.on("connection", (ws: WebSocket, req) => {
     }, role === "cab" ? 50 : 400);
   };
   const off = e.world.onChange(push);
+  if (role === "cab" && vehicleId) cabSockets.set(vehicleId, (cabSockets.get(vehicleId) ?? 0) + 1);
   // Heartbeat: the cab shows "signal lost" if beats stop.
   const beat = setInterval(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: "beat", serverTime: Date.now() })), 5000);
   ws.on("close", () => {
     off();
     clearInterval(beat);
+    if (role !== "cab" || !vehicleId) return;
+    const left = (cabSockets.get(vehicleId) ?? 1) - 1;
+    if (left > 0) return void cabSockets.set(vehicleId, left);
+    cabSockets.delete(vehicleId);
+    // A demo car whose phone has gone (tab closed, page left) leaves the road after a grace period.
+    setTimeout(() => {
+      if (cabSockets.has(vehicleId)) return;
+      e.sim.vehicles = e.sim.vehicles.filter((v) => v.id !== vehicleId);
+      e.world.positions.delete(vehicleId);
+    }, CAB_GRACE_MS);
   });
   push();
 });
