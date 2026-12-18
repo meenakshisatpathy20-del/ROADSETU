@@ -105,6 +105,20 @@ describe("World (integration)", () => {
     expect(w.signalAt(9.5, "down")!.state).toBe("slow"); // two-way road: oncoming traffic slows
   });
 
+  it("a confirmed red zone proposes a public alert; once approved it becomes CAP 1.2 and one SMS", () => {
+    const w = new World("t", "yamuna-mathura");
+    w.addReading({ kind: "stopped", source: "patrol", senderId: "p", km: 127.3, dir: "up" });
+    const prop = w.proposals.find((p) => p.kind === "broadcast")!;
+    expect(prop.place).toBe("km 125–128");
+    expect(w.broadcasts).toHaveLength(0); // nothing is sent before a person approves
+    w.addReading({ kind: "stopped", source: "toll", senderId: "t", km: 127.35, dir: "up" });
+    expect(w.proposals.filter((p) => p.kind === "broadcast")).toHaveLength(1); // same incident, one proposal
+    w.decide(prop.id, true);
+    expect(w.broadcasts).toHaveLength(1);
+    expect(w.broadcasts[0].xml).toContain("<status>Exercise</status>");
+    expect(w.broadcasts[0].sms).toContain("Yamuna Expwy km 125-128 Agra ki taraf: KHATRA");
+  });
+
   it("acknowledgements are counted for drivers in danger blocks", () => {
     const w = new World("t", "yamuna-mathura");
     w.addReading({ kind: "stopped", source: "patrol", senderId: "p", km: 141.2, dir: "up" });

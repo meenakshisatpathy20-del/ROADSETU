@@ -141,32 +141,41 @@ export interface ScenarioStep {
  * the real Lucknow airport curve on Dec 16, 2025 (1.2 km → under 50 m), placed on this stretch
  * and compressed in time. Labelled as a simulated replay in the UI.
  */
-export function foggyMorning(heroKm = 140.6): ScenarioStep[] {
+/**
+ * "What if RoadSetu had been running on 16 Dec 2025?" On that morning, at about 04:30, buses and
+ * cars piled up in dense fog near milestone 127 of the Yamuna Expressway near Mathura; 13 people
+ * died (as reported). This replay places a first stop near km 127 and shows what every vehicle
+ * behind it would have been told. Vehicles and timings are simulated; the fog curve is the real
+ * Lucknow airport record of that night.
+ */
+export function foggyMorning(heroKm = 127.3): ScenarioStep[] {
+  const camA = Math.round((heroKm - 2.4) * 10) / 10;
+  const camB = Math.round((heroKm + 4.5) * 10) / 10;
   const hero = "sim-truck-HERO";
   return [
-    { atS: 0, label: "05:30 · Control room turns fog watch on: green now needs fresh evidence", run: (w) => w.setFogWatch(true) },
+    { atS: 0, label: "04:10 · Control room turns fog watch on: green now needs fresh evidence", run: (w) => w.setFogWatch(true) },
     {
       atS: 2,
-      label: "05:32 · Staff at the Agra toll plaza (km 150): about 150 m",
+      label: "04:12 · Staff at the Agra toll plaza (km 150): about 150 m",
       run: (w) => w.addReading({ kind: "visibility", source: "toll", senderId: "toll-agra-2", km: 149.8, dir: "up", visM: 150 }),
     },
     {
       atS: 5,
-      label: "05:35 · Camera km 138 measures 90 m; camera km 145 measures 80 m",
+      label: `04:15 · Camera km ${Math.floor(camA)} measures 90 m; camera km ${Math.floor(camB)} measures 80 m`,
       run: (w) => {
-        w.addReading({ kind: "visibility", source: "camera", senderId: "cam-138", km: 138.2, dir: "up", visM: 90 });
-        w.addReading({ kind: "visibility", source: "camera", senderId: "cam-145", km: 145.1, dir: "down", visM: 80 });
+        w.addReading({ kind: "visibility", source: "camera", senderId: `cam-${Math.floor(camA)}`, km: camA, dir: "up", visM: 90 });
+        w.addReading({ kind: "visibility", source: "camera", senderId: `cam-${Math.floor(camB)}`, km: camB, dir: "down", visM: 80 });
       },
     },
     {
       atS: 6,
-      label: "05:36 · A loaded truck is heading towards Agra at 62 km/h",
+      label: "04:26 · A loaded truck is heading towards Agra at 62 km/h",
       run: (_w, sim) =>
         sim.add({ id: hero, kind: "truck", km: heroKm - 0.15, dir: "up", speedKmh: 62, desiredKmh: 62, complies: true, stopped: false, manual: true }),
     },
     {
       atS: 10,
-      label: "05:40 · The truck brakes hard and stops in the carriageway: auto-flare",
+      label: "04:28 · First collision: the truck stops in the carriageway. Its phone raises an auto-flare",
       run: (w, sim) => {
         const t = sim.get(hero);
         if (!t) return;
@@ -190,7 +199,7 @@ export function foggyMorning(heroKm = 140.6): ScenarioStep[] {
     },
     {
       atS: 14,
-      label: "05:40 · The truck driver says “haan, accident”: confirmed, red sent back 2 blocks",
+      label: "04:28 · The driver says “haan, accident”: confirmed in seconds; red sent 2 km back, every phone behind warned",
       run: (w, sim) => {
         const t = sim.get(hero);
         if (t) w.addReading({ kind: "stopped", source: "driver_voice", senderId: hero, km: t.km, dir: "up" });
@@ -198,12 +207,12 @@ export function foggyMorning(heroKm = 140.6): ScenarioStep[] {
     },
     {
       atS: 40,
-      label: "06:10 · Patrol at the Agra toll: under 50 m. No speed number: hold, and a convoy is proposed",
+      label: "04:58 · Patrol at the Agra toll: under 50 m. No speed number: hold, and a convoy is proposed",
       run: (w) => w.addReading({ kind: "visibility", source: "patrol", senderId: "patrol-3", km: 150.4, dir: "up", visM: 40 }),
     },
     {
       atS: 70,
-      label: "06:22 · Highway patrol tows the truck and confirms the road is clear",
+      label: "05:15 · Highway patrol clears the carriageway and confirms the road is clear",
       run: (w, sim) => {
         const t = sim.get(hero);
         if (t) {

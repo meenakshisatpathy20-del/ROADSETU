@@ -161,6 +161,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     });
   }
 
+  // Approved public alerts as CAP 1.2 XML (the format of India's SACHET integrated alert system).
+  if (req.method === "GET" && path === "/api/cap") {
+    const e = getWorld(url.searchParams.get("world"));
+    if (!e) return json(res, 404, { error: "Unknown world" });
+    const id = url.searchParams.get("id");
+    const b = id ? e.world.broadcasts.find((x) => x.id === id) : e.world.broadcasts[e.world.broadcasts.length - 1];
+    if (!b) return json(res, 404, { error: "No public alert issued yet" });
+    res.writeHead(200, { "content-type": "application/cap+xml; charset=utf-8", "cache-control": "no-store" });
+    return res.end(b.xml);
+  }
+
   if (req.method === "GET" && path === "/api/cab") {
     const e = getWorld(url.searchParams.get("world"));
     const st = e?.world.cabState(String(url.searchParams.get("vehicleId") ?? ""));

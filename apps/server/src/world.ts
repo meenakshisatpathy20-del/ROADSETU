@@ -7,6 +7,10 @@ import {
   probeReadings,
   tailLightMessage,
   aheadNote,
+  alertSms,
+  alertZones,
+  capXml,
+  type AlertZone,
   inSeason,
   postedNow,
   distanceAheadM,
@@ -67,8 +71,10 @@ export interface CabState {
 /** A control-room decision proposed by the rules and taken by a person (human in the loop). */
 export interface Proposal {
   id: string;
-  kind: "convoy";
+  kind: "convoy" | "broadcast";
   dir: Dir;
+  /** For broadcasts: the alert zone this proposal is about. */
+  zone?: AlertZone;
   /** Where the convoy forms (a toll plaza upstream of the hold). */
   atKm: number;
   place: string;
@@ -76,6 +82,17 @@ export interface Proposal {
   status: "open" | "approved" | "rejected";
   createdAt: number;
   decidedAt?: number;
+}
+
+/** A public alert issued after a person approved it: CAP 1.2 XML for SACHET / cell broadcast, and SMS. */
+export interface Broadcast {
+  id: string;
+  zoneKey: string;
+  text: string;
+  sms: string;
+  xml: string;
+  sentAt: number;
+  expires: number;
 }
 
 /** A message from the control room to drivers in one direction, upstream of a point. */
@@ -109,6 +126,7 @@ export class World {
   audit: AuditEntry[] = [];
   acks: Ack[] = [];
   proposals: Proposal[] = [];
+  broadcasts: Broadcast[] = [];
   notices: Notice[] = [];
   fogWatchActive = true;
   langByVehicle = new Map<string, Lang>();
@@ -175,6 +193,7 @@ export class World {
         this.log("signal", `${s.state.toUpperCase()} km ${s.kmStart}–${s.kmEnd} ${s.dir === "up" ? "→" : "←"} · ${s.reason}`);
     }
     this.proposeConvoys(now);
+    this.proposeBroadcasts(now);
     this.lastTouched = Date.now();
     for (const fn of this.listeners) fn();
   }
@@ -212,6 +231,33 @@ export class World {
     }
   }
 
+  /**
+   * Every confirmed red zone gets a proposed public alert: a cell broadcast reaches every phone
+   * near the zone, including basic phones, locked screens and drivers without RoadSetu.
+   * A person approves it first, as an official alert must be.
+   */
+  private proposeBroadcasts(now: number) {
+    const c = this.corridor;
+    for (const z of alertZones(this.snapshot.signals)) {
+      if (z.state !== "danger") continue;
+      if (this.proposals.some((p) => p.kind === "broadcast" && p.zone?.key === z.key)) continue;
+      const toward = c.dirNames?.[z.dir] ?? z.dir;
+      const p: Proposal = {
+        id: newId("p"),
+        kind: "broadcast",
+        dir: z.dir,
+        atKm: z.kmFrom,
+        place: `km ${z.kmFrom}–${z.kmTo}`,
+        zone: z,
+        text: `Send a public alert (cell broadcast and SMS, CAP 1.2) to every phone near km ${z.kmFrom}–${z.kmTo} towards ${toward}, including phones without RoadSetu.`,
+        status: "open",
+        createdAt: now,
+      };
+      this.proposals.push(p);
+      this.log("policy", `Proposed: ${p.text}`);
+    }
+  }
+
   decide(id: string, approve: boolean): Proposal | null {
     const p = this.proposals.find((x) => x.id === id && x.status === "open");
     if (!p) return null;
@@ -219,7 +265,22 @@ export class World {
     p.status = approve ? "approved" : "rejected";
     p.decidedAt = now;
     this.log("policy", `${approve ? "APPROVED" : "Rejected"} by the control room: ${p.text}`);
-    if (approve)
+    if (approve && p.kind === "broadcast" && p.zone) {
+      const z = p.zone;
+      const b: Broadcast = {
+        id: `roadsetu-${this.id}-${newId("cap")}`,
+        zoneKey: z.key,
+        text: p.text,
+        sms: alertSms(this.corridor, z),
+        xml: "",
+        sentAt: now,
+        expires: now + 20 * 60_000,
+      };
+      b.xml = capXml(this.corridor, z, { identifier: b.id, sender: "control-room@roadsetu.example", sent: now, expires: b.expires, status: "Exercise" });
+      this.broadcasts.push(b);
+      this.log("policy", `Public alert ${b.id} issued (exercise): CAP 1.2 ready for SACHET cell broadcast; SMS “${b.sms}”`);
+    }
+    if (approve && p.kind === "convoy")
       this.notices.push({
         dir: p.dir,
         beforeKm: p.atKm,
@@ -324,6 +385,7 @@ export class World {
     this.acks = [];
     this.proposals = [];
     this.notices = [];
+    this.broadcasts = [];
     this.motion.clear();
     this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", "World reset");
@@ -347,6 +409,7 @@ export class World {
       audit: this.audit.slice(-60),
       acks: this.ackSummary(),
       proposals: this.proposals.slice(-10),
+      broadcasts: this.broadcasts.slice(-5).map(({ xml: _x, ...b }) => b),
       compliance: this.compliance(),
       readings: this.readings.slice(-40),
       serverTime: this.clock(),

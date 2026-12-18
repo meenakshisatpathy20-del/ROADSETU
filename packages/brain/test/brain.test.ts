@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  alertSms,
+  alertZones,
+  capXml,
   postedNow,
   advisedMaxKmh,
   cabMessage,
@@ -290,5 +293,33 @@ describe("seasonal limits (Yamuna Expressway fog-season order)", () => {
     expect(b.state).toBe("clear");
     expect(b.maxKmh?.car).toBe(75);
     expect(b.maxKmh?.truck).toBe(60);
+  });
+});
+
+describe("public alerts for phones without the app (CAP 1.2 and SMS)", () => {
+  const s = computeSignals(C, [r({ kind: "stopped", km: 141.2 })], T0);
+  const zones = alertZones(s.signals);
+  it("groups the red blocks of one incident into one zone per direction", () => {
+    const up = zones.filter((z) => z.dir === "up" && z.state === "danger");
+    expect(up).toHaveLength(1);
+    expect([up[0].kmFrom, up[0].kmTo]).toEqual([139, 142]);
+  });
+  it("the SMS is a single GSM-7 message of at most 160 characters", () => {
+    for (const z of zones) {
+      const sms = alertSms(C, z);
+      expect(sms.length).toBeLessThanOrEqual(160);
+      expect(/^[\x20-\x7E]*$/.test(sms)).toBe(true);
+    }
+    expect(alertSms(C, zones.find((z) => z.dir === "up")!)).toContain("KHATRA");
+  });
+  it("the CAP alert carries both languages, an expiry and the area, and escapes text", () => {
+    const xml = capXml(C, zones[0], { identifier: "rs-1", sender: "roadsetu.test", sent: T0, expires: T0 + 20 * 60_000, status: "Exercise" });
+    expect(xml).toContain('<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">');
+    expect(xml).toContain("<status>Exercise</status>");
+    expect(xml).toContain("<language>hi-IN</language>");
+    expect(xml).toContain("<language>en-IN</language>");
+    expect(xml).toContain("<sent>2026-12-18T05:40:00+05:30</sent>");
+    expect(xml).toContain("<expires>2026-12-18T06:00:00+05:30</expires>");
+    expect(xml).not.toMatch(/&(?!amp;|lt;|gt;|quot;)/);
   });
 });

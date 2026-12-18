@@ -39,17 +39,35 @@ function Vms({ s }: { s: BlockSignal | undefined }) {
   );
 }
 
+/** A basic (feature) phone showing the alert as a cell broadcast would. */
+function BasicPhone({ sms }: { sms?: string }) {
+  return (
+    <div style={{ width: 220, margin: "8px 0 10px", background: "#1f2937", borderRadius: "28px 28px 22px 22px", padding: "18px 14px 20px", boxShadow: "var(--shadow)" }}>
+      <div style={{ background: sms ? "#d6f0c8" : "#a9b8a0", borderRadius: 6, minHeight: 170, padding: 10, fontFamily: "ui-monospace, Menlo, monospace", fontSize: 12, color: "#132013", lineHeight: 1.45 }}>
+        <div style={{ fontWeight: 700, borderBottom: "1px solid #6a8a5e", marginBottom: 6 }}>{sms ? "⚠ Emergency alert" : "Airtel 4G   12:00"}</div>
+        {sms ?? "…"}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginTop: 14 }}>
+        {"123456789*0#".split("").map((k) => (
+          <span key={k} style={{ background: "#374151", color: "#e5e7eb", borderRadius: 8, textAlign: "center", fontSize: 12, padding: "4px 0" }}>{k}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Feed() {
   const world = worldFromUrl();
   const { state } = useWorld(world);
   const [feed, setFeed] = useState<any>(null);
-  const [km, setKm] = useState(137);
+  const [km, setKm] = useState(126);
   const [dir, setDir] = useState<Dir>("up");
   useEffect(() => {
     get(`/api/feed?world=${world}`).then(setFeed);
   }, [world, state?.snapshot.computedAt]);
   const sig = state?.snapshot.signals.find((s) => s.dir === dir && Math.round(s.kmStart) === km);
   const url = `${location.origin}/api/feed?world=${world}`;
+  const latest = state?.broadcasts[state.broadcasts.length - 1];
   return (
     <>
       <Header right={<span className="pill">Setu Feed · open data</span>} />
@@ -73,6 +91,24 @@ export function Feed() {
           </div>
           <Vms s={sig} />
           <p className="note">A green block shows a blank sign: drivers learn that a lit sign always means something.</p>
+          <h3 style={{ color: "var(--navy)", marginTop: 28 }}>Phones without RoadSetu</h3>
+          <p className="note">
+            Many drivers carry basic phones, or have another app open, or a locked screen. When the control room approves, each red zone
+            becomes a standard public alert (CAP 1.2, the format of India's SACHET alert system) that cell broadcast and SMS can deliver to
+            every phone near the crash. No app, no data connection, no touching the phone.
+          </p>
+          <BasicPhone sms={latest?.sms} />
+          {latest ? (
+            <p className="note">
+              Issued {new Date(latest.sentAt).toLocaleTimeString()} ·{" "}
+              <a href={`/api/cap?world=${world}&id=${encodeURIComponent(latest.id)}`} target="_blank" rel="noreferrer">
+                open the CAP 1.2 XML
+              </a>{" "}
+              · status “Exercise”: this prototype is not connected to SACHET.
+            </p>
+          ) : (
+            <p className="note">No public alert yet. Run the foggy morning, then approve “Send a public alert” in Setu Control.</p>
+          )}
         </div>
         <div className="card" style={{ padding: 16 }}>
           <div className="chips" style={{ justifyContent: "space-between" }}>

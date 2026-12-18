@@ -75,7 +75,7 @@ export function Control() {
               <Strip state={state} kmFrom={state.corridor.kmStart} kmTo={state.corridor.kmEnd} onPick={(s) => setPicked(s.blockId)} highlight={picked ?? undefined} />
             ) : (
               <div className="scene-wrap" style={{ height: 420 }}>
-                <WinterScene state={state} kmFrom={134} kmTo={152} />
+                <WinterScene state={state} kmFrom={state.corridor.layout === "two_way" ? 2 : 120} kmTo={state.corridor.layout === "two_way" ? 18 : 138} />
               </div>
             )}
             <div className="chips" style={{ marginTop: 12, fontSize: 13 }}>
@@ -137,7 +137,10 @@ export function Control() {
                 <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--hold)", letterSpacing: 0.8 }}>DECISIONS FOR A PERSON</div>
                 {[...state.proposals].reverse().slice(0, 4).map((p) => (
                   <div key={p.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
-                    <p style={{ margin: "0 0 8px", fontSize: 14 }}>{p.text}</p>
+                    <p style={{ margin: "0 0 8px", fontSize: 14 }}>
+                      {p.kind === "broadcast" ? "📣 " : "🚓 "}
+                      {p.text}
+                    </p>
                     {p.status === "open" ? (
                       <div className="chips">
                         <button className="btn small" onClick={() => act("/api/proposals", { id: p.id, approve: true })}>Approve and tell drivers</button>
@@ -151,6 +154,19 @@ export function Control() {
                   </div>
                 ))}
                 <p className="note" style={{ marginBottom: 0 }}>The rules only propose. Nothing reaches drivers until a person approves.</p>
+                {state.broadcasts.length > 0 && (
+                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+                    <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--go)", letterSpacing: 0.8 }}>PUBLIC ALERTS ISSUED (EXERCISE)</div>
+                    {state.broadcasts.map((b) => (
+                      <p key={b.id} className="note" style={{ margin: "6px 0" }}>
+                        SMS: “{b.sms}” ·{" "}
+                        <a href={`/api/cap?world=${world}&id=${encodeURIComponent(b.id)}`} target="_blank" rel="noreferrer">
+                          CAP 1.2 XML
+                        </a>
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             <div className="card" style={{ padding: 16 }}>

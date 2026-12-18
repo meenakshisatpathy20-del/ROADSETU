@@ -74,6 +74,8 @@ export interface Corridor {
   demoStartKm?: number;
   /** Place names for the two directions (km increasing = "up"). */
   dirNames?: { up: string; down: string };
+  /** Short road name for SMS and alerts (e.g. "Yamuna Expwy"). */
+  shortName?: string;
 }
 
 export type SignalState =

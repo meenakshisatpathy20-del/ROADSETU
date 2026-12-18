@@ -15,6 +15,7 @@ export interface WorldState {
   scenario: string[];
   proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
   compliance: { inScope: number; within: number };
+  broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number }[];
 }
 
 export interface CabState {

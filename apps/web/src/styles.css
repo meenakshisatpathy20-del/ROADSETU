@@ -170,3 +170,12 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .phone .ahead-banner { font-size: 22px; }
 .phone .cab-sig svg { width: 150px; height: 150px; }
 @media (max-width: 960px) { .phone { display: none; } }
+.story { border-left: 4px solid var(--stop); background: #fff5f4; padding: 10px 14px; border-radius: 0 10px 10px 0; font-size: 14px; line-height: 1.6; margin: 0 0 12px; max-width: 560px; color: #3b1512; }
+.story b { color: #7a1c14; }
+.audio-only { position: fixed; inset: 0; z-index: 50; background: #000; color: #6b7280; border: 0; display: grid; place-content: center; gap: 8px; text-align: center; font-size: 16px; }
+.audio-only small { font-size: 12px; }
+.audio-only .edge { position: fixed; left: 0; right: 0; top: 0; height: 8px; background: #374151; }
+.audio-only .edge.danger { background: var(--stop); }
+.audio-only .edge.slow, .audio-only .edge.tail { background: var(--slow); }
+.audio-only .edge.hold { background: var(--hold); }
+.audio-only .edge.clear { background: var(--go); }

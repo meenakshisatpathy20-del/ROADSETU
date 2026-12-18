@@ -13,6 +13,8 @@ const RULES: [string, string][] = [
   ["Every day, not only in fog", "The same red protects against a truck broken down or parked in the lane at night, the year round. Crashes into stationary vehicles killed 5,086 people in India in 2019 (MoRTH data, as analysed then). Before each trip the cab shows the road ahead; after it, a trip report: warnings received and the share of time within the advised max."],
   ["Seasonal limits built in", "On the Yamuna Expressway the limit drops from 100 to 75 km/h for light vehicles and from 80 to 60 for heavy vehicles from 15 Dec to 15 Feb. RoadSetu applies these dates automatically, so a green block in January says 75, not 100."],
   ["A person decides", "Under 50 m there is no safe number. The rules propose a convoy at the nearest toll plaza upstream; a person in the control room approves or rejects it, and only then is it sent to drivers. Toll, patrol and camera reports need a staff code; a citizen's report is medium trust, and one network counts as one sender."],
+  ["Every phone near the crash, not only app users", "A confirmed red zone becomes a proposed public alert: CAP 1.2, the format of India's SACHET integrated alert system, which can reach every phone in the area by cell broadcast and SMS, including basic phones and locked screens. A person approves it first. Text is fixed templates in Hindi and English; the SMS fits one 160-character message."],
+  ["Eyes on the road", "Each instruction starts with a tone pattern (four beeps for danger, two for caution), as cockpit alerts do, then a short spoken sentence. Audio-only mode turns the screen black. While moving, only the speak and “theek hai” buttons remain; the rest are for a co-passenger."],
   ["Voice like air traffic control", "Fixed phrases only: “theek hai” (acknowledge), “aage kya hai?” (what's ahead), “gaadi ruki hai” (vehicle stopped), “madad” (help). Every spoken sentence is a fixed template, never generated text."],
 ];
 
@@ -22,7 +24,8 @@ const FAILS: [string, string, string][] = [
   ["Rural two-lane roads", "Tested on a two-way rural corridor with tractors (max 25 km/h).", "Few cameras or patrols; depends on phones. Weak mobile data delays updates."],
   ["No network", "The cab shows “signal lost” within 20 s instead of keeping an old green.", "No offline warnings yet. SMS or FM fallback is future work."],
   ["Wrong reports", "Medium-trust reports need two senders; trust is decided by the server.", "A determined group with several phones could fake a slowdown. Patrol confirmation limits the damage."],
-  ["Driver distraction", "One big symbol, no map, voice first, no typing.", "Not yet tested with real drivers. Needs a study before any rollout."],
+  ["Driver distraction", "One big symbol, no map, tones and voice first, no typing while moving.", "Not yet tested with real drivers. Needs a study before any rollout."],
+  ["Locked screen", "Audio-only mode keeps the page alive with a dark screen; public alerts reach locked phones by cell broadcast.", "A web page cannot run with the screen locked on most phones. A native app or the SACHET link is needed for that."],
 ];
 
 export function Method() {
@@ -74,6 +77,9 @@ export function Method() {
         <ul className="note" style={{ fontSize: 14 }}>
           <li>MoRTH, Road Accidents in India 2024: 1,77,175 deaths; 15,115 in fog; rear-end collisions 23.4% of crashes and 37,404 deaths; over-speeding in 70.7% of deaths; national highways carry 31% of crashes on 2.14% of road length.</li>
           <li>Lucknow airport (VILK) METAR, 16 Dec 2025: visibility fell from 1,200 m to under 50 m between 00:00 and 03:30. Delhi airport read 1.2–1.5 km at the same dawn, so airport readings miss road fog: RoadSetu uses people and cameras on the road.</li>
+          <li>16 Dec 2025, about 04:30, Yamuna Expressway milestone 127 near Mathura: a pile-up of buses and cars in dense fog; eight buses burned and 13 people died (as reported by PTI and others). RoadSetu's replay is set there: “what if this had been running that morning?”</li>
+          <li>NHAI and Reliance Jio signed an MoU (2025) for mobile safety alerts on national highways, including fog zones, by SMS, WhatsApp and priority calls, linked to Rajmargyatra and helpline 1033; it is a pilot. RoadSetu adds what zone-level alerts cannot: block-level signals that change within seconds of a crash, from trusted reports, with a person approving public alerts. Its feed and CAP alerts can supply such systems.</li>
+          <li>SACHET, NDMA's integrated alert system built by C-DOT, uses the Common Alerting Protocol and now includes cell broadcast for geo-targeted alerts to all phones in an area.</li>
           <li>Yamuna Expressway: 165.5 km; toll plazas at km stone 38 (Jewar), 95 (Mathura) and 150 (Agra), as listed by YEIDA. Fog-season limits 75 km/h light and 60 km/h heavy, 15 Dec 2025 – 15 Feb 2026 (Gautam Buddh Nagar traffic police, as reported).</li>
           <li>Indian Railways uses about 19,742 Fog PASS devices (PIB). MoRTH's draft vehicle-to-vehicle rule makes V2V units mandatory in new vehicles from October 2028; RoadSetu gives the same warnings with the phones on the road today.</li>
         </ul>

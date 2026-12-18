@@ -26,8 +26,8 @@ export function Landing() {
   /** Each visitor gets a private sandbox, so one judge's clicks never change another's screen. */
   const sandbox = () => ensureSandbox(world, setWorld);
   const rural = state?.corridor.layout === "two_way";
-  const SCENE_FROM = rural ? 4 : 136;
-  const SCENE_TO = rural ? 16 : 148;
+  const SCENE_FROM = rural ? 4 : 122;
+  const SCENE_TO = rural ? 16 : 134;
 
   async function runRural() {
     setBusy(true);
@@ -67,7 +67,7 @@ export function Landing() {
     setErr("");
     try {
       const { world: id, code } = await sandbox();
-      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 143.4, dir: "up", senderId: "patrol-judge", staffCode: code });
+      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 131.4, dir: "up", senderId: "patrol-judge", staffCode: code });
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -97,11 +97,15 @@ export function Landing() {
             </p>
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
             <p className="en">Trusted signals when you can't see the road.</p>
+            <div className="story">
+              <b>16 Dec 2025, about 4:30 am · Yamuna Expressway, milestone 127, near Mathura.</b> In dense fog, buses and cars drove one after
+              another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told.
+            </div>
             <p className="sub">
-              Fog killed <b>15,115 people</b> on Indian roads in 2024 (MoRTH, Road Accidents in India 2024). Trains have block signals and
-              Fog PASS devices; pilots have air traffic control. Drivers in fog have nothing. RoadSetu gives every 1 km block of a highway a
-              trusted signal from toll staff, patrol and cameras, and gives every driver one big screen and a Hindi voice:{" "}
-              <b>slow to 40</b>, <b>danger ahead</b>, or <b>no fresh data</b>. It never shows green without fresh evidence.
+              Fog killed <b>15,115 people</b> on Indian roads in 2024 (MoRTH). Trains have block signals and Fog PASS devices; pilots have air
+              traffic control. Drivers in fog have nothing. RoadSetu gives every 1 km of highway a trusted signal, speaks it in Hindi on the
+              driver's phone, and, once a person approves, alerts <b>every phone near the crash</b> through the government's cell-broadcast
+              system, even phones without the app. It never shows green without fresh evidence.
             </p>
             <div className="cta">
               <button className="btn" onClick={run} disabled={busy}>
@@ -109,7 +113,7 @@ export function Landing() {
               </button>
               {!rural && (
                 <button className="btn ghost" onClick={dropTruck}>
-                  Report a stopped truck at km 143.4
+                  Report a second stop at km 131.4
                 </button>
               )}
               <button className="btn ghost" onClick={runRural} disabled={busy}>

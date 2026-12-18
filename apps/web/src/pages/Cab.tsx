@@ -80,6 +80,38 @@ function speak(text: string, lang: Lang, interrupt = true) {
   speechSynthesis.speak(u);
 }
 
+/**
+ * Earcons: a distinct tone pattern before each spoken instruction, as cockpit alerts do, so the
+ * driver knows how serious it is before the words arrive, without looking at the screen.
+ */
+let audioCtx: AudioContext | null = null;
+function earcon(kind: "danger" | "caution" | "info") {
+  try {
+    audioCtx ??= new AudioContext();
+    const pattern = kind === "danger" ? [880, 660, 880, 660] : kind === "caution" ? [660, 880] : [740];
+    pattern.forEach((f, i) => {
+      const o = audioCtx!.createOscillator();
+      const g = audioCtx!.createGain();
+      o.frequency.value = f;
+      o.type = "sine";
+      const t0 = audioCtx!.currentTime + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+      o.connect(g).connect(audioCtx!.destination);
+      o.start(t0);
+      o.stop(t0 + 0.15);
+    });
+  } catch {
+    /* no audio: speech still works */
+  }
+}
+
+function announce(kind: "danger" | "caution" | "info", text: string, lang: Lang, interrupt = true) {
+  earcon(kind);
+  setTimeout(() => speak(text, lang, interrupt), kind === "danger" ? 700 : 400);
+}
+
 export function Cab() {
   const world = worldFromUrl();
   const [kind, setKind] = useState<VehicleKind>("car");
@@ -96,6 +128,7 @@ export function Cab() {
   const [err, setErr] = useState("");
   const spokenKey = useRef("");
   const [showCo, setShowCo] = useState(false);
+  const [audioOnly, setAudioOnly] = useState(false);
   const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number }>(null);
   const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0 });
   const { state: road } = useWorld(world);
@@ -104,7 +137,8 @@ export function Cab() {
 
   async function start() {
     setErr("");
-    speak(lang === "hi" ? "RoadSetu shuru. Surakshit safar." : "RoadSetu started. Safe journey.", lang); // also unlocks audio on iOS
+    earcon("info"); // unlocks audio on mobile browsers (needs a tap)
+    speak(lang === "hi" ? "RoadSetu shuru. Surakshit safar." : "RoadSetu started. Safe journey.", lang);
     try {
       const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode: "demo" });
       setVehicleId(r.vehicleId);
@@ -139,7 +173,7 @@ export function Cab() {
     if (key === spokenKey.current) return;
     spokenKey.current = key;
     if (msg.state !== "clear" && msg.state !== "nodata") trip.current.warnings++;
-    if (msg.spoken) speak(msg.spoken, lang);
+    if (msg.spoken) announce(msg.state === "danger" || msg.state === "hold" ? "danger" : msg.state === "slow" || msg.state === "tail" ? "caution" : "info", msg.spoken, lang);
   });
 
   // Distant signal: spoken again at each new kilometre as the driver closes in.
@@ -151,7 +185,7 @@ export function Cab() {
     aheadKey.current = key;
     if (ahead) {
       trip.current.warnings++;
-      speak(ahead.spoken, lang, false);
+      announce("caution", ahead.spoken, lang, false);
     }
   });
 
@@ -161,7 +195,7 @@ export function Cab() {
     const n = lost ? "" : cab?.notice ?? "";
     if (n === noticeKey.current) return;
     noticeKey.current = n;
-    if (n) speak(n.replace(/^[^:]+: /, ""), lang, false);
+    if (n) announce("info", n.replace(/^[^:]+: /, ""), lang, false);
   });
 
   // Trip report: each second, is the driver at or under the advised max (5 km/h tolerance)?
@@ -286,12 +320,22 @@ export function Cab() {
   const state = msg?.state ?? "nodata";
   return (
     <div className={`cab ${night ? "night" : ""}`}>
+      {audioOnly && (
+        <button className="audio-only" onClick={() => setAudioOnly(false)} aria-label="Show the screen">
+          <span className={`edge ${state}`} />
+          <span>🔊 {lang === "hi" ? "सिर्फ़ आवाज़ · RoadSetu बोलकर बताएगा" : "Audio only · RoadSetu will speak"}</span>
+          <small>{lang === "hi" ? "स्क्रीन देखने के लिए छुएँ" : "Tap to show the screen"}</small>
+        </button>
+      )}
       <div className="cab-bar">
         <span>
           RoadSetu · {KIND_LABEL[cab?.kind ?? kind].icon} {cab ? `km ${cab.km.toFixed(1)} → ${dirName(road?.corridor, cab.dir)}` : ""}
         </span>
         <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
           {cab && <span aria-label="speed">{cab.speedKmh} km/h</span>}
+          <button onClick={() => setAudioOnly(true)} aria-label="Audio only" style={{ background: "none", border: 0, fontSize: 18 }}>
+            🔊
+          </button>
           <button onClick={endTrip} style={{ background: "none", border: "1px solid currentColor", borderRadius: 8, padding: "2px 8px", color: "inherit", fontSize: 12, fontWeight: 700 }}>
             {t.end}
           </button>
