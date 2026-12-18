@@ -1,9 +1,9 @@
 // RoadSetu service worker: the app opens even in a dead zone (rural roads have many).
 // Pages and assets: network first, falling back to the last copy. Live data (/api, /ws) is never cached:
 // an old signal shown as live would be worse than "no signal".
-const CACHE = "roadsetu-v1";
+const CACHE = "roadsetu-v2";
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/cab", "/manifest.webmanifest", "/icon.svg"]).catch(() => {})));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/cab", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"]).catch(() => {})));
   self.skipWaiting();
 });
 self.addEventListener("activate", (e) => {
