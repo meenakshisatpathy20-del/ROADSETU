@@ -15,23 +15,29 @@ const WEB_DIST = resolve(fileURLToPath(new URL("../../web/dist", import.meta.url
 const MAX_WORLDS = 60;
 
 /**
- * The real road line for GPS mode: built from Amazon Location Service by scripts/build-road.ts
- * when deployed on AWS, or the OpenStreetMap centreline in road/ so GPS works with no account.
+ * The real road line for GPS mode, one per corridor. The expressway line is built from Amazon
+ * Location Service by scripts/build-road.ts when deployed on AWS; otherwise both lines are the
+ * OpenStreetMap centrelines shipped in road/, so GPS works with no account.
  */
-/** Built from Amazon Location on deploy; otherwise the OpenStreetMap centreline shipped in the repo. */
 const AWS_ROAD = resolve(fileURLToPath(new URL("../data/yamuna-road.json", import.meta.url)));
-const OSM_ROAD = resolve(fileURLToPath(new URL("../road/yamuna-osm.json", import.meta.url)));
-const ROAD_FILE = process.env.ROAD_FILE ?? (existsSync(AWS_ROAD) ? AWS_ROAD : OSM_ROAD);
-let road: { line: RoadLine; ch: Chainage } | null = null;
-if (existsSync(ROAD_FILE)) {
+const roadFile = (name: string) => resolve(fileURLToPath(new URL(`../road/${name}`, import.meta.url)));
+const ROAD_FILES: Record<string, string> = {
+  "yamuna-mathura": process.env.ROAD_FILE ?? (existsSync(AWS_ROAD) ? AWS_ROAD : roadFile("yamuna-osm.json")),
+  "rural-sugar-belt": roadFile("rural-osm.json"),
+};
+const roads = new Map<string, { line: RoadLine; ch: Chainage }>();
+for (const [corridorId, file] of Object.entries(ROAD_FILES)) {
+  if (!existsSync(file)) continue;
   try {
-    const line = JSON.parse(readFileSync(ROAD_FILE, "utf8")) as RoadLine;
-    road = { line, ch: chainage(line) };
-    console.log(`Road line ${line.id}: ${(road.ch.lengthM / 1000).toFixed(1)} km from ${line.source}`);
+    const line = JSON.parse(readFileSync(file, "utf8")) as RoadLine;
+    const ch = chainage(line);
+    roads.set(corridorId, { line, ch });
+    console.log(`Road line ${line.id}: ${(ch.lengthM / 1000).toFixed(1)} km from ${line.source}`);
   } catch (e) {
-    console.warn(`Road line not loaded: ${(e as Error).message}`);
+    console.warn(`Road line ${file} not loaded: ${(e as Error).message}`);
   }
 }
+const road = roads.get("yamuna-mathura") ?? null;
 /** Last GPS km per phone, to tell the carriageway when the heading is unknown. */
 const lastGpsKm = new Map<string, number>();
 
@@ -314,6 +320,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === "/api/cab/gps") {
     const id = String(body.vehicleId ?? "");
     if (!id.startsWith("phone-")) return json(res, 400, { error: "Unknown vehicle" });
+    const road = roads.get(c.id);
     if (!road) return json(res, 503, { error: "GPS mode needs a road line for this corridor. Use the demo drive." });
     if (!num(body.lat, -90, 90) || !num(body.lon, -180, 180)) return json(res, 400, { error: "Bad fix" });
     const speedKmh = num(body.speedKmh, 0, 250) ? body.speedKmh : 0;

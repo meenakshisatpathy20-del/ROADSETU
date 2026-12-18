@@ -24,3 +24,20 @@ describe("OpenStreetMap road line (GPS mode without AWS)", () => {
     expect(loc == null || loc.offsetM > 1000).toBe(true);
   });
 });
+
+describe("OpenStreetMap rural road line (Shamli → Muzaffarnagar)", () => {
+  const rural = JSON.parse(readFileSync(new URL("../road/rural-osm.json", import.meta.url), "utf8")) as RoadLine;
+  const rch = chainage(rural);
+
+  it("starts at Shamli and covers the 20 km corridor", () => {
+    expect(rch.lengthM / 1000).toBeGreaterThan(20);
+    expect(locate(rural, rch, 29.446, 77.3099)!.km).toBeLessThan(0.2);
+  });
+
+  it("puts a fix near Butrara at about km 15.7", () => {
+    const loc = locate(rural, rch, 29.4745188, 77.4603913)!;
+    expect(loc.km).toBeGreaterThan(15.4);
+    expect(loc.km).toBeLessThan(16);
+    expect(loc.offsetM).toBeLessThan(20);
+  });
+});

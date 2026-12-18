@@ -175,7 +175,7 @@ Full steps, including costs and how to remove everything: [`infra/DEPLOY.md`](in
 1. On **Home**, press **▶ Run the foggy morning**. Watch the replay at milestone 127 with the phone beside it: grey, then yellow, then the distant warning, then red.
 2. Open **Setu Control**. **Approve the 📣 public alert**, then open **CAP 1.2 XML**.
 3. Open **Setu Cab** in Hindi as a bus driver and drive into the queue. After 10 s stopped, the cab tells you to get the passengers out, behind the barrier.
-4. On **Home**, choose **🚜 Rural road at night**: a tractor-trolley with no tail-lights, on a two-way road with no cameras. Drive it as a truck: 500 m before the Jansath bazaar the cab says *"Aage bazaar. Speed tees tak rakhein"*. That is 30 km/h for trucks and, after dark, for everyone.
+4. On **Home**, choose **🚜 Rural road at night**: a tractor-trolley with no tail-lights, on a two-way road with no cameras. Drive it as a truck: 500 m before the Butrara market zone the cab says *"Aage bazaar. Speed tees tak rakhein"*. That is 30 km/h for trucks and, after dark, for everyone.
 5. Open **Setu Feed** to see the signboard, the JSON feed and a basic phone receiving the alert.
 
 ## 5. Data

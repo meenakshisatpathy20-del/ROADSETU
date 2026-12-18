@@ -74,24 +74,29 @@ export const YAMUNA_MATHURA: Corridor = {
   shortName: "Yamuna Expwy",
 };
 
-/** Demo corridor: a two-way rural road in the sugar belt (illustrative chainage). */
+/**
+ * Rural corridor: the first 20 km of the Shamli → Muzaffarnagar highway, a two-way road
+ * through the sugar belt. Road line and km are real (OpenStreetMap, km 0 at Shamli); OSM maps
+ * no school or market on it, so the zones below are examples the road authority would replace.
+ */
 export const RURAL_SUGAR_BELT: Corridor = {
   id: "rural-sugar-belt",
-  name: "Rural road · sugar belt near Muzaffarnagar (illustrative, 20 km)",
+  name: "Rural road · Shamli → Muzaffarnagar highway, first 20 km (real road; example zones)",
   kmStart: 0,
   kmEnd: 20,
   blockKm: 1,
   postedKmh: { car: 60, two_wheeler: 50, truck: 50, bus: 50, tractor: 25 },
   layout: "two_way",
   stopZonesKm: [],
-  // Illustrative zones of the kind every rural state highway has: the road authority enters them once.
+  // Example zones of the kind every rural highway has, placed at real villages on this road
+  // (Banat km 4–9, Butrara km 10–15). The road authority enters the real ones once.
   zones: [
-    { kmStart: 3.2, kmEnd: 4.0, kind: "school", name: "Kheri school", kmh: 30 },
-    { kmStart: 9.6, kmEnd: 10.8, kind: "market", name: "Jansath bazaar", kmh: 40, heavyKmh: 30, nightKmh: 30 },
-    { kmStart: 14.4, kmEnd: 14.9, kind: "curve", name: "canal bridge bend", kmh: 40, heavyKmh: 30 },
+    { kmStart: 3.2, kmEnd: 4.0, kind: "school", name: "near Banat", kmh: 30 },
+    { kmStart: 9.6, kmEnd: 10.8, kind: "market", name: "Butrara market", kmh: 40, heavyKmh: 30, nightKmh: 30 },
+    { kmStart: 14.4, kmEnd: 14.9, kind: "curve", name: "Butrara bend", kmh: 40, heavyKmh: 30 },
   ],
   demoStartKm: 6.5,
-  dirNames: { up: "Shamli", down: "Muzaffarnagar" },
+  dirNames: { up: "Muzaffarnagar", down: "Shamli" },
   shortName: "Rural road",
 };
 

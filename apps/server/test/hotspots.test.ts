@@ -14,7 +14,7 @@ describe("speed hotspots in the control room", () => {
     expect(h.windowMin).toBe(60);
     expect(h.top).toHaveLength(1);
     expect(h.top[0]).toMatchObject({ kmStart: 3, dir: "up", why: "zone" });
-    expect(h.top[0].reason).toContain("Kheri school");
+    expect(h.top[0].reason).toContain("near Banat");
     w.reset();
     expect(w.publicState().hotspots.cells).toHaveLength(0);
   });

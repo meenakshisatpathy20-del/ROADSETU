@@ -154,7 +154,7 @@ export function Landing() {
             </div>
             <div className="scene-caption with-phone">
               {latest ? <span className="step">{latest}</span> : <span className="step">Each gantry lamp is a live block signal. Press ▶ to replay a foggy morning.</span>}
-              <span className="pill sim">{rural ? "Simulated replay · illustrative rural road" : "Simulated replay · Lucknow airport fog curve, 16 Dec 2025"}</span>
+              <span className="pill sim">{rural ? "Simulated replay · Shamli–Muzaffarnagar highway (real road, example zones)" : "Simulated replay · Lucknow airport fog curve, 16 Dec 2025"}</span>
             </div>
           </div>
         </div>

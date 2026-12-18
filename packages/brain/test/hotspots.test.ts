@@ -16,7 +16,7 @@ describe("speed hotspots", () => {
     const l = limitHere(rural, null, 10.2, "truck", NIGHT);
     expect(l.why).toBe("zone");
     expect(l.kmh).toBe(30);
-    expect(l.label).toContain("Jansath bazaar");
+    expect(l.label).toContain("Butrara market");
   });
 
   it("uses the posted limit outside zones and the fog advice when lower", () => {
@@ -34,7 +34,7 @@ describe("speed hotspots", () => {
     const top = topHotspots(cells);
     expect(top).toHaveLength(1);
     expect(top[0].kmStart).toBe(10);
-    expect(top[0].reason).toContain("Jansath bazaar");
+    expect(top[0].reason).toContain("Butrara market");
     expect(top[0].worstOverKmh).toBe(20);
     const calm = cells.find((c) => c.index === 6)!;
     expect(calm.overSecs).toBe(0);
