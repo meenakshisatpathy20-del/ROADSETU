@@ -175,6 +175,12 @@ describe("hysteresis: worse at once, better only after 10 minutes", () => {
     const t2 = computeSignals(C, [...good, r({ kind: "visibility", km: 138.5, visM: 500, at: T0 + 26 * min })], T0 + 27 * min, t1);
     expect(sig(t2, `up-${idx(138.5)}`).state).toBe("clear");
   });
+  it("the holding note is not repeated on every recompute", () => {
+    let snap = computeSignals(C, [r({ kind: "visibility", km: 138.5, visM: 80 })], T0);
+    const good = [r({ kind: "visibility", km: 138.5, visM: 500, at: T0 + 16 * min })];
+    for (let k = 0; k < 5; k++) snap = computeSignals(C, good, T0 + 16 * min + k * 1000, snap);
+    expect(sig(snap, `up-${idx(138.5)}`).reason.match(/holding/g)?.length).toBe(1);
+  });
   it("worse conditions apply immediately", () => {
     const ok = computeSignals(C, [r({ kind: "visibility", km: 138.5, visM: 500 })], T0);
     const worse = computeSignals(C, [r({ kind: "visibility", km: 138.5, visM: 60, at: T0 + min })], T0 + min, ok);

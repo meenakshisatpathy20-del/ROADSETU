@@ -1,0 +1,221 @@
+import {
+  blockIndexAt,
+  cabMessage,
+  computeSignals,
+  CORRIDORS,
+  detectSuddenStop,
+  probeReadings,
+  tailLightMessage,
+  virtualTailLight,
+  type BlockSignal,
+  type CabMessage,
+  type Corridor,
+  type Dir,
+  type Lang,
+  type MotionSample,
+  type Reading,
+  type SignalSnapshot,
+  type Source,
+  type Trust,
+  type VehicleKind,
+  type VehiclePosition,
+} from "@roadsetu/brain";
+
+/** The server decides trust from the source. A client can never claim its own trust level. */
+export const TRUST_BY_SOURCE: Record<Source, Trust> = {
+  patrol: "high",
+  toll: "high",
+  camera: "high",
+  driver_voice: "medium",
+  phone_line: "medium",
+  auto_flare: "medium",
+  probe: "medium",
+  nowcast: "low",
+};
+
+export interface AuditEntry {
+  at: number;
+  kind: "signal" | "report" | "voice" | "policy" | "system";
+  text: string;
+}
+
+export interface CabState {
+  vehicleId: string;
+  kind: VehicleKind;
+  km: number;
+  dir: Dir;
+  signal: BlockSignal | null;
+  message: CabMessage;
+  /** Age of the newest evidence behind this signal, ms. */
+  dataAgeMs: number | null;
+  simulatedFleet: boolean;
+}
+
+export interface Ack {
+  vehicleId: string;
+  blockId: string;
+  at: number;
+}
+
+let idSeq = 0;
+const newId = (p: string) => `${p}-${Date.now().toString(36)}-${(++idSeq).toString(36)}`;
+
+/**
+ * One isolated world: a corridor, its readings, vehicles and signals. Each judge-mode visitor gets
+ * their own world, so nobody's demo disturbs anybody else's.
+ */
+export class World {
+  readonly corridor: Corridor;
+  readings: Reading[] = [];
+  positions = new Map<string, VehiclePosition>();
+  motion = new Map<string, MotionSample[]>();
+  snapshot: SignalSnapshot;
+  audit: AuditEntry[] = [];
+  acks: Ack[] = [];
+  fogWatchActive = true;
+  langByVehicle = new Map<string, Lang>();
+  lastTouched = Date.now();
+  private listeners = new Set<() => void>();
+
+  constructor(readonly id: string, corridorId: string, readonly clock: () => number = Date.now) {
+    const c = CORRIDORS[corridorId];
+    if (!c) throw new Error(`Unknown corridor ${corridorId}`);
+    this.corridor = c;
+    this.snapshot = computeSignals(c, [], clock(), undefined, { fogWatchActive: this.fogWatchActive });
+    this.log("system", `World ${id} started on ${c.name}`);
+  }
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  log(kind: AuditEntry["kind"], text: string) {
+    this.audit.push({ at: this.clock(), kind, text });
+    if (this.audit.length > 300) this.audit.splice(0, this.audit.length - 300);
+  }
+
+  addReading(input: { kind: Reading["kind"]; source: Source; senderId: string; km: number; dir: Dir; visM?: number; at?: number }): Reading {
+    const r: Reading = { ...input, id: newId("r"), trust: TRUST_BY_SOURCE[input.source], at: input.at ?? this.clock() };
+    this.readings.push(r);
+    const what = r.kind === "visibility" ? `visibility ~${r.visM} m` : r.kind;
+    this.log("report", `${r.source} (${r.trust} trust) · ${what} · km ${r.km.toFixed(1)} ${r.dir === "up" ? "→" : "←"}`);
+    this.recompute();
+    return r;
+  }
+
+  updateVehicle(p: Omit<VehiclePosition, "at"> & { at?: number; samples?: MotionSample[]; lang?: Lang }) {
+    const at = p.at ?? this.clock();
+    const pos: VehiclePosition = { vehicleId: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: p.speedKmh, at, simulated: p.simulated };
+    this.positions.set(p.vehicleId, pos);
+    if (p.lang) this.langByVehicle.set(p.vehicleId, p.lang);
+    if (p.samples?.length) {
+      const hist = [...(this.motion.get(p.vehicleId) ?? []), ...p.samples].filter((s) => s.t >= at - 10_000);
+      this.motion.set(p.vehicleId, hist);
+      const stop = detectSuddenStop(this.corridor, p.km, hist);
+      const alreadyFlared = this.readings.some((r) => r.source === "auto_flare" && r.senderId === p.vehicleId && at - r.at < 5 * 60_000);
+      if (stop && !alreadyFlared) {
+        this.log("report", `Auto-flare: ${p.vehicleId} stopped suddenly (${Math.round(stop.fromKmh)} → 0 km/h, ${stop.peakG.toFixed(1)} g)`);
+        this.addReading({ kind: "stopped", source: "auto_flare", senderId: p.vehicleId, km: p.km, dir: p.dir });
+      }
+    }
+  }
+
+  /** Recomputes all signals and notifies listeners if anything changed. */
+  recompute() {
+    const now = this.clock();
+    for (const [id, p] of this.positions) if (now - p.at > 2 * 60_000) this.positions.delete(id);
+    this.readings = this.readings.filter((r) => now - r.at <= 30 * 60_000);
+    const probes = probeReadings(this.corridor, [...this.positions.values()], now);
+    const before = new Map(this.snapshot.signals.map((s) => [s.blockId, s.state]));
+    this.snapshot = computeSignals(this.corridor, [...this.readings, ...probes], now, this.snapshot, {
+      fogWatchActive: this.fogWatchActive,
+    });
+    for (const s of this.snapshot.signals) {
+      const was = before.get(s.blockId);
+      if (was && was !== s.state && (s.state === "danger" || was === "danger" || s.state === "hold"))
+        this.log("signal", `${s.state.toUpperCase()} km ${s.kmStart}–${s.kmEnd} ${s.dir === "up" ? "→" : "←"} · ${s.reason}`);
+    }
+    this.lastTouched = Date.now();
+    for (const fn of this.listeners) fn();
+  }
+
+  signalAt(km: number, dir: Dir): BlockSignal | null {
+    const i = blockIndexAt(this.corridor, km);
+    return this.snapshot.signals.find((s) => s.dir === dir && s.index === i) ?? null;
+  }
+
+  /** What one vehicle's cab should show now: the block signal, or a tail-light warning if more urgent. */
+  cabState(vehicleId: string): CabState | null {
+    const me = this.positions.get(vehicleId);
+    if (!me) return null;
+    const lang = this.langByVehicle.get(vehicleId) ?? "hi";
+    const signal = this.signalAt(me.km, me.dir);
+    const now = this.clock();
+    let message = signal
+      ? cabMessage(signal, me.kind, me.km, lang)
+      : cabMessage({ state: "nodata" } as BlockSignal, me.kind, me.km, lang);
+    if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
+      const tail = virtualTailLight(me, [...this.positions.values()], signal?.visM ?? null, now);
+      if (tail) message = tailLightMessage(tail, lang);
+    }
+    return {
+      vehicleId,
+      kind: me.kind,
+      km: me.km,
+      dir: me.dir,
+      signal,
+      message,
+      dataAgeMs: signal?.dataAt ? now - signal.dataAt : null,
+      simulatedFleet: [...this.positions.values()].some((p) => p.simulated),
+    };
+  }
+
+  acknowledge(vehicleId: string) {
+    const me = this.positions.get(vehicleId);
+    const sig = me ? this.signalAt(me.km, me.dir) : null;
+    if (!sig) return;
+    this.acks.push({ vehicleId, blockId: sig.blockId, at: this.clock() });
+    this.log("voice", `"Theek hai" from ${vehicleId} at km ${me!.km.toFixed(1)} (${sig.state})`);
+    for (const fn of this.listeners) fn();
+  }
+
+  /** Readback summary for the control room: drivers in danger blocks who acknowledged. */
+  ackSummary() {
+    const now = this.clock();
+    const inDanger = [...this.positions.values()].filter((p) => this.signalAt(p.km, p.dir)?.state === "danger");
+    const acked = inDanger.filter((p) => this.acks.some((a) => a.vehicleId === p.vehicleId && now - a.at < 10 * 60_000));
+    return { inDanger: inDanger.length, acknowledged: acked.length };
+  }
+
+  /** Clears readings, acknowledgements and signal history (used by reset and by the scripted demo). */
+  reset() {
+    this.readings = [];
+    this.acks = [];
+    this.motion.clear();
+    this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
+    this.log("system", "World reset");
+    this.recompute();
+  }
+
+  setFogWatch(on: boolean) {
+    this.fogWatchActive = on;
+    this.log("system", `Fog watch ${on ? "ON: green now needs fresh evidence" : "OFF"}`);
+    this.recompute();
+  }
+
+  publicState() {
+    const sim = [...this.positions.values()];
+    return {
+      world: this.id,
+      corridor: this.corridor,
+      fogWatchActive: this.fogWatchActive,
+      snapshot: this.snapshot,
+      vehicles: sim.map((p) => ({ id: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: Math.round(p.speedKmh), simulated: !!p.simulated })),
+      audit: this.audit.slice(-60),
+      acks: this.ackSummary(),
+      readings: this.readings.slice(-40),
+      serverTime: this.clock(),
+    };
+  }
+}

@@ -20,6 +20,8 @@ export const SEVERITY: Record<SignalState, number> = { clear: 0, nodata: 1, slow
 /** Speed cap (km/h) inside danger blocks: pass the hazard very slowly. */
 export const DANGER_MAX_KMH = 20;
 
+const HOLDING_RE = / \(holding: better conditions must last [\d.]+ min\)/g;
+
 /** Radius within which two reports are treated as the same hazard. */
 const SAME_SPOT_M = 300;
 
@@ -265,7 +267,7 @@ export function computeSignals(
         if (now - since < opts.improveAfterMs) {
           improving[b.id] = since;
           state = p.state;
-          reason = `${p.reason} (holding: better conditions must last ${opts.improveAfterMs / 60_000} min)`;
+          reason = `${p.reason.replace(HOLDING_RE, "")} (holding: better conditions must last ${opts.improveAfterMs / 60_000} min)`;
           evidence = p.evidence;
         }
       }

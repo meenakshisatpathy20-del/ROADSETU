@@ -1,0 +1,246 @@
+import type { Dir, VehicleKind } from "@roadsetu/brain";
+import type { World } from "./world.js";
+
+/**
+ * Fleet simulator (🎭 simulated). Vehicles drive along both carriageways. A share of drivers
+ * follow RoadSetu's advice (compliance); the rest keep their own speed. Vehicles queue behind a
+ * stopped vehicle. Every simulated vehicle is flagged `simulated: true` and labelled in the UI.
+ */
+export interface SimVehicle {
+  id: string;
+  kind: VehicleKind;
+  km: number;
+  dir: Dir;
+  speedKmh: number;
+  desiredKmh: number;
+  complies: boolean;
+  stopped: boolean;
+  /** Driven by the scenario or a phone, not by the fleet logic. */
+  manual?: boolean;
+}
+
+const KIND_MIX: [VehicleKind, number][] = [
+  ["car", 0.5],
+  ["truck", 0.3],
+  ["bus", 0.1],
+  ["tractor", 0.05],
+  ["two_wheeler", 0.05],
+];
+
+function pickKind(rnd: () => number, rural: boolean): VehicleKind {
+  const mix: [VehicleKind, number][] = rural
+    ? [["car", 0.3], ["truck", 0.15], ["bus", 0.1], ["tractor", 0.3], ["two_wheeler", 0.15]]
+    : KIND_MIX;
+  let x = rnd();
+  for (const [k, p] of mix) {
+    if ((x -= p) <= 0) return k;
+  }
+  return "car";
+}
+
+/** Small seeded random generator so runs are repeatable. */
+export function seeded(seed: number) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+
+export class FleetSim {
+  vehicles: SimVehicle[] = [];
+  private timer?: NodeJS.Timeout;
+  private rnd: () => number;
+
+  constructor(private world: World, count: number, private compliance = 0.6, seed = 7) {
+    this.rnd = seeded(seed);
+    const c = world.corridor;
+    const rural = c.layout === "two_way";
+    for (let i = 0; i < count; i++) {
+      const kind = pickKind(this.rnd, rural);
+      const dir: Dir = this.rnd() < 0.5 ? "up" : "down";
+      const desired = c.postedKmh[kind] * (0.75 + this.rnd() * 0.25);
+      this.vehicles.push({
+        id: `sim-${kind}-${i}`,
+        kind,
+        km: c.kmStart + this.rnd() * (c.kmEnd - c.kmStart),
+        dir,
+        speedKmh: desired,
+        desiredKmh: desired,
+        complies: this.rnd() < compliance,
+        stopped: false,
+      });
+    }
+  }
+
+  add(v: SimVehicle) {
+    this.vehicles = this.vehicles.filter((x) => x.id !== v.id);
+    this.vehicles.push(v);
+  }
+
+  get(id: string) {
+    return this.vehicles.find((v) => v.id === id);
+  }
+
+  /** Advance the simulation by dt seconds. */
+  step(dt: number) {
+    const c = this.world.corridor;
+    for (const v of this.vehicles) {
+      if (v.stopped) {
+        v.speedKmh = 0;
+      } else if (!v.manual) {
+        let target = v.desiredKmh;
+        const sig = this.world.signalAt(v.km, v.dir);
+        if (sig && v.complies) {
+          const max = sig.maxKmh?.[v.kind];
+          if (sig.state === "hold") target = Math.min(target, 15);
+          else if (max != null) target = Math.min(target, max);
+        }
+        // Queue behind a slower or stopped vehicle in the same direction.
+        const ahead = this.vehicles
+          .filter((o) => o !== v && o.dir === v.dir)
+          .map((o) => ({ o, d: (o.km - v.km) * (v.dir === "up" ? 1 : -1) * 1000 }))
+          .filter((x) => x.d > 0 && x.d < 60)
+          .sort((a, b) => a.d - b.d)[0];
+        if (ahead) target = Math.min(target, ahead.o.speedKmh * (ahead.d < 25 ? 0 : 1));
+        // Smooth acceleration and braking.
+        const maxChange = (target < v.speedKmh ? 18 : 6) * dt;
+        v.speedKmh += Math.max(-maxChange, Math.min(maxChange, target - v.speedKmh));
+      }
+      const dKm = ((v.speedKmh / 3.6) * dt) / 1000;
+      v.km += v.dir === "up" ? dKm : -dKm;
+      if (v.km > c.kmEnd) v.km = c.kmStart + 0.05;
+      if (v.km < c.kmStart) v.km = c.kmEnd - 0.05;
+    }
+    for (const v of this.vehicles) {
+      if (v.manual && v.id.startsWith("phone-")) continue; // phones report their own position
+      this.world.updateVehicle({ vehicleId: v.id, kind: v.kind, km: v.km, dir: v.dir, speedKmh: v.speedKmh, simulated: !v.id.startsWith("phone-") });
+    }
+  }
+
+  start(intervalMs = 1000) {
+    this.stop();
+    this.timer = setInterval(() => {
+      this.step(intervalMs / 1000);
+      this.world.recompute();
+    }, intervalMs);
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+  }
+}
+
+export interface ScenarioStep {
+  atS: number;
+  label: string;
+  run: (w: World, sim: FleetSim) => void;
+}
+
+/**
+ * "Run the foggy morning": a scripted replay used by judge mode. Visibility follows the shape of
+ * the real Lucknow airport curve on Dec 16, 2025 (1.2 km → under 50 m), placed on this stretch
+ * and compressed in time. Labelled as a simulated replay in the UI.
+ */
+export function foggyMorning(heroKm = 140.6): ScenarioStep[] {
+  const hero = "sim-truck-HERO";
+  return [
+    { atS: 0, label: "05:30 · Fog watch on. Night-before briefing approved at 22:10.", run: (w) => w.setFogWatch(true) },
+    {
+      atS: 2,
+      label: "05:32 · Toll staff at Mathura: about 150 m",
+      run: (w) => w.addReading({ kind: "visibility", source: "toll", senderId: "toll-mathura-2", km: 127.2, dir: "up", visM: 150 }),
+    },
+    {
+      atS: 5,
+      label: "05:35 · Camera km 138 measures 90 m; camera km 145 measures 80 m",
+      run: (w) => {
+        w.addReading({ kind: "visibility", source: "camera", senderId: "cam-138", km: 138.2, dir: "up", visM: 90 });
+        w.addReading({ kind: "visibility", source: "camera", senderId: "cam-145", km: 145.1, dir: "down", visM: 80 });
+      },
+    },
+    {
+      atS: 6,
+      label: "05:36 · A loaded truck is heading towards Agra at 62 km/h",
+      run: (_w, sim) =>
+        sim.add({ id: hero, kind: "truck", km: heroKm - 0.15, dir: "up", speedKmh: 62, desiredKmh: 62, complies: true, stopped: false, manual: true }),
+    },
+    {
+      atS: 10,
+      label: "05:40 · The truck brakes hard and stops in the carriageway: auto-flare",
+      run: (w, sim) => {
+        const t = sim.get(hero);
+        if (!t) return;
+        t.stopped = true;
+        t.speedKmh = 0;
+        const now = w.clock();
+        w.updateVehicle({
+          vehicleId: hero,
+          kind: "truck",
+          km: t.km,
+          dir: "up",
+          speedKmh: 0,
+          simulated: true,
+          samples: [
+            { t: now - 2000, speedKmh: 62 },
+            { t: now - 1000, speedKmh: 30, accelG: 0.95 },
+            { t: now, speedKmh: 0, accelG: 0.4 },
+          ],
+        });
+      },
+    },
+    {
+      atS: 14,
+      label: "05:40 · The truck driver says “haan, accident”: confirmed, red sent back 2 blocks",
+      run: (w, sim) => {
+        const t = sim.get(hero);
+        if (t) w.addReading({ kind: "stopped", source: "driver_voice", senderId: hero, km: t.km, dir: "up" });
+      },
+    },
+    {
+      atS: 40,
+      label: "06:10 · Visibility under 50 m at km 150: no speed number, hold and convoy at the toll",
+      run: (w) => w.addReading({ kind: "visibility", source: "patrol", senderId: "patrol-3", km: 150.4, dir: "up", visM: 40 }),
+    },
+    {
+      atS: 70,
+      label: "06:22 · Highway patrol tows the truck and confirms the road is clear",
+      run: (w, sim) => {
+        const t = sim.get(hero);
+        if (t) {
+          t.stopped = false;
+          sim.vehicles = sim.vehicles.filter((v) => v.id !== hero);
+          w.positions.delete(hero);
+          w.addReading({ kind: "clear", source: "patrol", senderId: "patrol-3", km: t.km, dir: "up" });
+        }
+      },
+    },
+  ];
+}
+
+export class ScenarioRunner {
+  private timers: NodeJS.Timeout[] = [];
+  startedAt = 0;
+  steps: ScenarioStep[] = [];
+  done: string[] = [];
+
+  run(world: World, sim: FleetSim, steps: ScenarioStep[], speed = 1) {
+    this.cancel();
+    this.steps = steps;
+    this.done = [];
+    this.startedAt = Date.now();
+    for (const s of steps) {
+      this.timers.push(
+        setTimeout(() => {
+          s.run(world, sim);
+          this.done.push(s.label);
+          world.log("system", `▶ ${s.label}`);
+          world.recompute();
+        }, (s.atS * 1000) / speed),
+      );
+    }
+  }
+
+  cancel() {
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+  }
+}
