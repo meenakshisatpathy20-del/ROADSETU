@@ -102,7 +102,7 @@ export function Landing() {
               another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
             </div>
             <p className="sub">
-              Fog killed <b>15,115 people</b> on Indian roads in 2024 (MoRTH). Trains have block signals and Fog PASS devices; pilots have air
+              Fog killed <b>17,015 people</b> on Indian roads in 2025, up 12.6% in a year (MoRTH). Trains have block signals and Fog PASS devices; pilots have air
               traffic control. Drivers in fog have nothing. RoadSetu gives every 1 km of highway a trusted signal, speaks it in Hindi on the
               driver's phone, and, once a person approves, alerts <b>every phone near the crash</b> through the government's cell-broadcast
               system, even phones without the app. It never shows green without fresh evidence.
@@ -195,7 +195,7 @@ export function Landing() {
         <div className="truth">
           <div><b style={{ color: "var(--go)" }}>Real</b>Signal rules, trust checks, stopping-distance physics, live WebSocket updates, the cab, the reporter, the audit log. All tested.</div>
           <div><b style={{ color: "var(--hold)" }}>Simulated 🎭</b>The fleet of vehicles and the foggy morning. The fog curve is the real Lucknow airport record of 16 Dec 2025, placed on this stretch.</div>
-          <div><b style={{ color: "var(--blue)" }}>Evidence</b>MoRTH 2024: 15,115 fog deaths; rear-end crashes 37,404 deaths; over-speeding in 70.7% of deaths.</div>
+          <div><b style={{ color: "var(--blue)" }}>Evidence</b>MoRTH 2025: 17,015 fog deaths (+12.6%); rear-end crashes 44,114 deaths (+17.9%); over-speeding in 70.4% of deaths.</div>
           <div><b style={{ color: "var(--muted)" }}>Not yet</b>A pilot on a real road with NHAI or a state police control room. Chainage on this map is approximate.</div>
         </div>
         <p className="note" style={{ marginTop: 18 }}>
