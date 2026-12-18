@@ -1,0 +1,75 @@
+import type { VehicleKind } from "./types.js";
+
+/**
+ * Advised speed = min(physics, authority policy table, posted limit).
+ *
+ * Physics: stopping distance d = v·t + v² / (2·g·f), solved for v so that d fits inside
+ * the usable sight distance. Usable sight = 0.7 × measured visibility (our assumption; see
+ * docs/method.md for the sensitivity table).
+ */
+export const REACTION_S = 2.5;
+export const G = 9.81;
+export const SIGHT_FACTOR = 0.7;
+
+/** Tyre–road friction used for stopping. Trucks and buses brake worse than cars. */
+export const FRICTION: Record<VehicleKind, number> = {
+  car: 0.35,
+  two_wheeler: 0.3,
+  truck: 0.25,
+  bus: 0.25,
+  tractor: 0.25,
+};
+
+/** Stopping distance in metres at speed kmh. */
+export function stoppingDistanceM(kmh: number, kind: VehicleKind): number {
+  const v = kmh / 3.6;
+  return v * REACTION_S + (v * v) / (2 * G * FRICTION[kind]);
+}
+
+/** Highest speed (km/h) that lets the vehicle stop within the given sight distance. */
+export function physicsMaxKmh(sightM: number, kind: VehicleKind): number {
+  if (sightM <= 0) return 0;
+  const a = 1 / (2 * G * FRICTION[kind]);
+  const b = REACTION_S;
+  // a·v² + b·v − d = 0  →  v = (−b + √(b² + 4ad)) / 2a
+  const v = (-b + Math.sqrt(b * b + 4 * a * sightM)) / (2 * a);
+  return v * 3.6;
+}
+
+export type PolicyBand = "normal" | "moderate" | "dense" | "very_dense";
+
+/** The authority's policy bands. Below 50 m no number is given (the A16 lesson): hold and convoy. */
+export function policyBand(visM: number | null): PolicyBand {
+  if (visM == null || visM >= 200) return "normal";
+  if (visM >= 100) return "moderate";
+  if (visM >= 50) return "dense";
+  return "very_dense";
+}
+
+const POLICY: Record<Exclude<PolicyBand, "normal" | "very_dense">, { light: number; heavy: number }> = {
+  moderate: { light: 60, heavy: 50 },
+  dense: { light: 40, heavy: 30 },
+};
+
+const HEAVY: VehicleKind[] = ["truck", "bus", "tractor"];
+
+/** Round down to a multiple of 10, so advice is easy to read and never rounds up. */
+function floor10(x: number): number {
+  return Math.max(0, Math.floor(x / 10) * 10);
+}
+
+/**
+ * The maximum advised speed for one vehicle kind, or null where no number must be shown.
+ * Returned speeds are upper limits, never targets.
+ */
+export function advisedMaxKmh(visM: number | null, kind: VehicleKind, postedKmh: number): number | null {
+  const band = policyBand(visM);
+  if (band === "very_dense") return null;
+  if (band === "normal") {
+    if (visM == null) return postedKmh;
+    return Math.min(postedKmh, floor10(physicsMaxKmh(visM * SIGHT_FACTOR, kind)));
+  }
+  const policy = HEAVY.includes(kind) ? POLICY[band].heavy : POLICY[band].light;
+  const physics = floor10(physicsMaxKmh(visM! * SIGHT_FACTOR, kind));
+  return Math.min(policy, physics, postedKmh);
+}

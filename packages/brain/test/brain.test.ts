@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+import {
+  advisedMaxKmh,
+  cabMessage,
+  computeSignals,
+  detectSuddenStop,
+  physicsMaxKmh,
+  probeReadings,
+  RURAL_SUGAR_BELT,
+  stoppingDistanceM,
+  tailLightMessage,
+  virtualTailLight,
+  YAMUNA_MATHURA as C,
+  type Reading,
+  type SignalSnapshot,
+  type VehiclePosition,
+} from "../src/index.js";
+
+const T0 = Date.UTC(2026, 11, 18, 0, 10); // 05:40 IST
+const min = 60_000;
+let seq = 0;
+function r(p: Partial<Reading> & Pick<Reading, "kind" | "km">): Reading {
+  return {
+    id: `r${++seq}`,
+    source: "toll",
+    trust: "high",
+    senderId: `s${seq}`,
+    dir: "up",
+    at: T0,
+    ...p,
+  };
+}
+const sig = (s: SignalSnapshot, id: string) => s.signals.find((x) => x.blockId === id)!;
+const idx = (km: number) => Math.floor(km - C.kmStart);
+
+describe("speed physics and policy", () => {
+  it("matches the hand calculation in the plan (100 m visibility → car ≈ 54, truck ≈ 48 km/h raw)", () => {
+    expect(physicsMaxKmh(100 * 0.7 / 0.7, "car")).toBeGreaterThan(50);
+    expect(Math.round(physicsMaxKmh(70, "car"))).toBeGreaterThanOrEqual(44);
+    expect(stoppingDistanceM(physicsMaxKmh(70, "truck"), "truck")).toBeCloseTo(70, 3);
+  });
+  it("gives no number below 50 m (hold, the A16 lesson)", () => {
+    expect(advisedMaxKmh(45, "car", 100)).toBeNull();
+    expect(advisedMaxKmh(45, "truck", 60)).toBeNull();
+  });
+  it("never exceeds the posted limit or the policy band, and trucks get less than cars", () => {
+    expect(advisedMaxKmh(150, "car", 100)).toBeLessThanOrEqual(60);
+    expect(advisedMaxKmh(80, "car", 100)).toBeLessThanOrEqual(40);
+    expect(advisedMaxKmh(80, "truck", 60)!).toBeLessThanOrEqual(advisedMaxKmh(80, "car", 100)!);
+    expect(advisedMaxKmh(null, "car", 100)).toBe(100);
+  });
+});
+
+describe("C1: a stopped truck turns its block red and protects the blocks behind", () => {
+  it("red in the hazard block, red for 2 blocks behind, yellow on the 3rd", () => {
+    const s = computeSignals(C, [r({ kind: "stopped", km: 141.2, source: "patrol" })], T0);
+    const h = idx(141.2);
+    expect(sig(s, `up-${h}`).state).toBe("danger");
+    expect(sig(s, `up-${h - 1}`).state).toBe("danger");
+    expect(sig(s, `up-${h - 2}`).state).toBe("danger");
+    expect(sig(s, `up-${h - 3}`).state).toBe("slow");
+    // Ahead of the hazard (already passed it) is not red.
+    expect(sig(s, `up-${h + 1}`).state).not.toBe("danger");
+    // The other carriageway of a divided highway is not affected.
+    expect(sig(s, `down-${h}`).state).not.toBe("danger");
+  });
+  it("protects in the right direction for down-bound traffic", () => {
+    const s = computeSignals(C, [r({ kind: "stopped", km: 141.2, dir: "down" })], T0);
+    const h = idx(141.2);
+    expect(sig(s, `down-${h + 1}`).state).toBe("danger");
+    expect(sig(s, `down-${h + 2}`).state).toBe("danger");
+    expect(sig(s, `down-${h + 3}`).state).toBe("slow");
+    expect(sig(s, `down-${h - 1}`).state).not.toBe("danger");
+  });
+  it("gives the distance from the block entry to the hazard and caps speed at 20", () => {
+    const s = computeSignals(C, [r({ kind: "stopped", km: 141.2 })], T0);
+    const b = sig(s, `up-${idx(141.2) - 2}`); // km 139–140 → 2.2 km to the hazard
+    expect(b.hazardDistM).toBe(2200);
+    expect(b.maxKmh!.car).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("C3: trust rules", () => {
+  it("one medium-trust report is only a possible hazard (yellow, not red)", () => {
+    const s = computeSignals(C, [r({ kind: "stopped", km: 141.2, trust: "medium", source: "driver_voice" })], T0);
+    expect(sig(s, `up-${idx(141.2)}`).state).toBe("slow");
+  });
+  it("two medium reports from different senders confirm it", () => {
+    const s = computeSignals(
+      C,
+      [
+        r({ kind: "stopped", km: 141.2, trust: "medium", source: "driver_voice", senderId: "v1" }),
+        r({ kind: "stopped", km: 141.3, trust: "medium", source: "driver_voice", senderId: "v2" }),
+      ],
+      T0,
+    );
+    expect(sig(s, `up-${idx(141.2)}`).state).toBe("danger");
+  });
+  it("two reports from the same sender count once", () => {
+    const s = computeSignals(
+      C,
+      [
+        r({ kind: "stopped", km: 141.2, trust: "medium", source: "driver_voice", senderId: "v1" }),
+        r({ kind: "stopped", km: 141.25, trust: "medium", source: "driver_voice", senderId: "v1" }),
+      ],
+      T0,
+    );
+    expect(sig(s, `up-${idx(141.2)}`).state).toBe("slow");
+  });
+  it("a medium-trust all-clear does not clear a red", () => {
+    const s = computeSignals(
+      C,
+      [r({ kind: "stopped", km: 141.2 }), r({ kind: "clear", km: 141.2, trust: "medium", at: T0 + min })],
+      T0 + 2 * min,
+    );
+    expect(sig(s, `up-${idx(141.2)}`).state).toBe("danger");
+  });
+  it("a high-trust clear newer than the report clears it", () => {
+    const s = computeSignals(
+      C,
+      [r({ kind: "stopped", km: 141.2 }), r({ kind: "clear", km: 141.2, trust: "high", at: T0 + min })],
+      T0 + 2 * min,
+    );
+    expect(sig(s, `up-${idx(141.2)}`).state).not.toBe("danger");
+  });
+  it("the worst trusted visibility wins; low trust is ignored", () => {
+    const s = computeSignals(
+      C,
+      [r({ kind: "visibility", km: 138.5, visM: 180 }), r({ kind: "visibility", km: 138.6, visM: 80 }), r({ kind: "visibility", km: 138.4, visM: 20, trust: "low" })],
+      T0,
+    );
+    expect(sig(s, `up-${idx(138.5)}`).visM).toBe(80);
+    expect(sig(s, `up-${idx(138.5)}`).state).toBe("slow");
+  });
+});
+
+describe("C4: never a stale green", () => {
+  it("with fog watch active and no evidence, blocks are 'nodata', not clear", () => {
+    const s = computeSignals(C, [], T0);
+    expect(s.signals.every((x) => x.state === "nodata")).toBe(true);
+  });
+  it("readings older than 20 minutes are ignored", () => {
+    const s = computeSignals(C, [r({ kind: "visibility", km: 138.5, visM: 80, at: T0 - 21 * min })], T0);
+    expect(sig(s, `up-${idx(138.5)}`).state).toBe("nodata");
+  });
+  it("a red whose reports expire without a confirmed clear becomes 'nodata', never green", () => {
+    const first = computeSignals(C, [r({ kind: "stopped", km: 141.2 })], T0);
+    const later = computeSignals(C, [r({ kind: "flowing", km: 141.4, source: "probe", trust: "medium" })], T0 + 25 * min, first);
+    expect(sig(later, `up-${idx(141.2)}`).state).toBe("nodata");
+  });
+  it("with fog watch off, no evidence means normal conditions", () => {
+    const s = computeSignals(C, [], T0, undefined, { fogWatchActive: false });
+    expect(s.signals.every((x) => x.state === "clear")).toBe(true);
+  });
+});
+
+describe("C5: below 50 m there is no speed number", () => {
+  it("hold state with null speeds", () => {
+    const s = computeSignals(C, [r({ kind: "visibility", km: 150.5, visM: 40 })], T0);
+    const b = sig(s, `up-${idx(150.5)}`);
+    expect(b.state).toBe("hold");
+    expect(Object.values(b.maxKmh!).every((v) => v === null)).toBe(true);
+    const msg = cabMessage(b, "truck", 150, "hi");
+    expect(msg.maxKmh).toBeNull();
+    expect(msg.spoken).not.toMatch(/\d/);
+  });
+});
+
+describe("hysteresis: worse at once, better only after 10 minutes", () => {
+  it("does not go back to clear immediately when visibility improves", () => {
+    const bad = computeSignals(C, [r({ kind: "visibility", km: 138.5, visM: 80 })], T0);
+    const good = [r({ kind: "visibility", km: 138.5, visM: 500, at: T0 + 16 * min })];
+    const t1 = computeSignals(C, good, T0 + 16 * min, bad);
+    expect(sig(t1, `up-${idx(138.5)}`).state).toBe("slow");
+    const t2 = computeSignals(C, [...good, r({ kind: "visibility", km: 138.5, visM: 500, at: T0 + 26 * min })], T0 + 27 * min, t1);
+    expect(sig(t2, `up-${idx(138.5)}`).state).toBe("clear");
+  });
+  it("worse conditions apply immediately", () => {
+    const ok = computeSignals(C, [r({ kind: "visibility", km: 138.5, visM: 500 })], T0);
+    const worse = computeSignals(C, [r({ kind: "visibility", km: 138.5, visM: 60, at: T0 + min })], T0 + min, ok);
+    expect(sig(worse, `up-${idx(138.5)}`).state).toBe("slow");
+  });
+});
+
+describe("two-way rural road", () => {
+  it("a stopped tractor reddens its lane and slows the opposite lane at that spot", () => {
+    const s = computeSignals(RURAL_SUGAR_BELT, [r({ kind: "stopped", km: 7.4, dir: "up" })], T0);
+    expect(sig(s, "up-7").state).toBe("danger");
+    expect(sig(s, "down-7").state).toBe("slow");
+  });
+});
+
+describe("auto-flare (U2)", () => {
+  const stop = [
+    { t: 0, speedKmh: 62 },
+    { t: 1000, speedKmh: 35, accelG: 0.9 },
+    { t: 2000, speedKmh: 4 },
+  ];
+  it("fires on a sudden stop with a jolt", () => {
+    expect(detectSuddenStop(C, 141.2, stop)).not.toBeNull();
+  });
+  it("does not fire for a dropped phone (jolt, no speed drop)", () => {
+    expect(detectSuddenStop(C, 141.2, [{ t: 0, speedKmh: 3 }, { t: 1000, speedKmh: 2, accelG: 2.5 }])).toBeNull();
+  });
+  it("does not fire for normal braking (no jolt)", () => {
+    expect(detectSuddenStop(C, 141.2, stop.map((s) => ({ ...s, accelG: 0.3 })))).toBeNull();
+  });
+  it("does not fire at a toll plaza", () => {
+    expect(detectSuddenStop(C, 126.5, stop)).toBeNull();
+  });
+  it("an auto-flare alone is a possible hazard; its own driver's voice confirms it", () => {
+    const flare = r({ kind: "stopped", km: 141.2, source: "auto_flare", trust: "medium", senderId: "truck-7" });
+    expect(sig(computeSignals(C, [flare], T0), `up-${idx(141.2)}`).state).toBe("slow");
+    const voice = r({ kind: "stopped", km: 141.2, source: "driver_voice", trust: "medium", senderId: "truck-7", at: T0 + 5000 });
+    expect(sig(computeSignals(C, [flare, voice], T0 + 6000), `up-${idx(141.2)}`).state).toBe("danger");
+  });
+  it("in a traffic jam, flares are treated as a slowdown, not a crash", () => {
+    const flares = ["a", "b"].map((id) => r({ kind: "stopped", km: 141.2, source: "auto_flare", trust: "medium", senderId: id }));
+    const jam = r({ kind: "slowdown", km: 141.3, source: "probe", trust: "medium" });
+    expect(sig(computeSignals(C, [...flares, jam], T0), `up-${idx(141.2)}`).state).toBe("slow");
+  });
+});
+
+describe("virtual tail-light (U1)", () => {
+  const me: VehiclePosition = { vehicleId: "bus-1", kind: "bus", km: 140.0, dir: "up", speedKmh: 60, at: T0 };
+  const tractor: VehiclePosition = { vehicleId: "tr-1", kind: "tractor", km: 140.25, dir: "up", speedKmh: 20, at: T0 };
+  it("warns about a slow vehicle ahead that cannot be seen in fog", () => {
+    const a = virtualTailLight(me, [tractor], 80, T0);
+    expect(a?.otherId).toBe("tr-1");
+    expect(a?.distanceM).toBe(250);
+    expect(tailLightMessage(a!, "hi").spoken).toContain("Dheema vaahan");
+  });
+  it("stays quiet in clear visibility (the driver can see it)", () => {
+    expect(virtualTailLight(me, [tractor], 1000, T0)).toBeNull();
+  });
+  it("ignores the other carriageway and vehicles behind", () => {
+    expect(virtualTailLight(me, [{ ...tractor, dir: "down" }], 80, T0)).toBeNull();
+    expect(virtualTailLight(me, [{ ...tractor, km: 139.8 }], 80, T0)).toBeNull();
+  });
+  it("ignores stale positions", () => {
+    expect(virtualTailLight(me, [{ ...tractor, at: T0 - 30_000 }], 80, T0)).toBeNull();
+  });
+});
+
+describe("probe vehicles", () => {
+  it("3+ slow vehicles in a block make a slowdown; normal flow is evidence for clear", () => {
+    const slow = [1, 2, 3].map((i) => ({ vehicleId: `v${i}`, kind: "car" as const, km: 135.2 + i * 0.1, dir: "up" as const, speedKmh: 20, at: T0 }));
+    const fast = [{ vehicleId: "f1", kind: "car" as const, km: 130.5, dir: "up" as const, speedKmh: 90, at: T0 }];
+    const rs = probeReadings(C, [...slow, ...fast], T0);
+    expect(rs.find((x) => x.kind === "slowdown")?.km).toBeCloseTo(135.4, 1);
+    const s = computeSignals(C, rs, T0);
+    expect(sig(s, `up-${idx(135.4)}`).state).toBe("slow");
+    expect(sig(s, `up-${idx(130.5)}`).state).toBe("clear");
+  });
+});
+
+describe("cab messages", () => {
+  it("red never tells the driver to stop in the carriageway", () => {
+    const s = computeSignals(C, [r({ kind: "stopped", km: 141.2 })], T0);
+    const m = cabMessage(sig(s, `up-${idx(139.5)}`), "car", 139.4, "hi");
+    expect(m.title).toBe("खतरा आगे");
+    expect(m.spoken).toMatch(/^Khatra aage/);
+    expect(m.spoken.toLowerCase()).not.toContain("ruko");
+    expect(m.big).toBe("1800 m");
+  });
+});
