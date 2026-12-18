@@ -135,6 +135,8 @@ Every AWS piece is optional. The same code runs on a laptop with no AWS account,
 | **Amazon Bedrock** (Nova Lite) | Writes drafts for a person, never a signal: (1) the wording of a fog-risk proposal, where the rule, using Agra and Delhi airport weather, decides whether to propose; (2) a shift handover from the audit log; (3) mapping a driver's unmatched words to one of five fixed voice commands, or to none. |
 | **Amazon EC2 + CloudFront** | One small server in Mumbai behind CloudFront. CloudFront gives HTTPS (phones allow GPS and the microphone only on HTTPS) and carries the live WebSocket updates. |
 
+**Why one server and not Lambda functions and a database?** A block's signal depends on every report and every phone on that stretch *together*. That includes the trust rules (two senders), hysteresis and the protected blocks behind a hazard. So the whole stretch is recomputed in one place, in memory, within 150 ms of a change. Splitting it into functions would put a database round-trip between each phone and its warning. The load test shows one small instance is enough: 1,500 phones with every driver behind a stop warned within 0.11 s. When a state goes live, the scale-out is one process per stretch of road, not a redesign. **Why AI only for words:** a language model can be wrong, so it never sets a speed or a signal. Bedrock writes drafts that a person approves, and the rules in `packages/brain` decide everything a driver hears.
+
 ## 4. Set up and run
 
 ### On your laptop (no AWS account needed, about 2 minutes)
@@ -202,8 +204,8 @@ Every number in this project is one of four kinds, and is labelled as such.
 
 ## 6. Results: tests, numbers and where it fails
 
-**Tests:** 65 automated tests, all passing:
-- **47** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, village and school zones, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
+**Tests:** 71 automated tests, all passing:
+- **53** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, village and school zones, the over-speed reminder, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
 - **18** on the server: the 16 Dec replay, the convoy and public-alert approvals, the after-stop advice, the rural night, the fog-risk rule on real Indian METARs, and the impact simulation (no crashes without an incident; severe impacts fall when half the vehicles carry the app).
 
 A browser run also drives every screen end to end: Home, Cab (in Hindi and English, demo and GPS), Control approvals, Reporter (with and without a staff code), Feed, and the trip report.
