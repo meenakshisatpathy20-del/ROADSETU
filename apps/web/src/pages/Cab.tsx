@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
-import { haversineM } from "@roadsetu/brain";
+import type { Corridor } from "@roadsetu/brain";
+import { haversineM, nudgeDue, nudgePhrase, zoneMessage, zoneNear, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
@@ -34,6 +35,7 @@ const T = {
     report: "सफ़र रिपोर्ट",
     warnings: "चेतावनियाँ मिलीं",
     within: "समय सलाह की गति के अंदर",
+    nudges: "बार गति याद दिलाई",
     again: "नया सफ़र",
   },
   en: {
@@ -61,6 +63,7 @@ const T = {
     report: "Trip report",
     warnings: "warnings received",
     within: "of the time within the advised max",
+    nudges: "speed reminders",
     again: "New trip",
   },
 };
@@ -173,8 +176,11 @@ export function Cab() {
   const [gpsNote, setGpsNote] = useState("");
   const gpsWatch = useRef<number | null>(null);
   const motion = useRef<{ t: number; speedKmh: number; accelG?: number }[]>([]);
-  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number }>(null);
-  const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0 });
+  /** Live GPS speed (still known in a dead zone) and when the last cab state arrived. */
+  const gpsSpeed = useRef<number | null>(null);
+  const cabAt = useRef(0);
+  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number }>(null);
+  const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0, nudges: 0 });
   const { state: road } = useWorld(world);
   useTick(1000);
   const t = T[lang];
@@ -184,11 +190,11 @@ export function Cab() {
     earcon("info"); // unlocks audio on mobile browsers (needs a tap)
     speak(lang === "hi" ? "RoadSetu shuru. Surakshit safar." : "RoadSetu started. Safe journey.", lang);
     try {
-      const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode });
+      const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode, hurry: new URLSearchParams(location.search).has("hurry") });
       setVehicleId(r.vehicleId);
       if (mode === "gps") startGps(r.vehicleId);
       setEnded(null);
-      trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0 };
+      trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0, nudges: 0 };
       setCab(r.state);
       setLastBeat(Date.now());
       try {
@@ -237,6 +243,7 @@ export function Cab() {
           if (dt >= 1) speedNow = d < 5 ? 0 : Math.min(200, (d / dt) * 3.6);
         }
         lastFix = { t: p.timestamp, lat: p.coords.latitude, lon: p.coords.longitude };
+        gpsSpeed.current = speedNow;
         motion.current.push({ t: Date.now(), speedKmh: Math.round(speedNow) });
         if (Date.now() - lastSent < 1500) return;
         lastSent = Date.now();
@@ -255,6 +262,7 @@ export function Cab() {
           else if (!r.inPilot) setGpsNote(lang === "hi" ? "पायलट हिस्सा km 95–155 है। अभी आपके लिए डेटा नहीं।" : "The pilot stretch is km 95–155. No data for your km yet.");
           else setGpsNote("");
           if (r.state) {
+            cabAt.current = Date.now();
             setCab(r.state);
             setLastBeat(Date.now());
           }
@@ -276,13 +284,28 @@ export function Cab() {
 
   useEffect(() => {
     if (!vehicleId) return;
-    return liveSocket({ world, role: "cab", vehicleId }, (m) => m.type === "cab" && m.state && setCab(m.state), setLastBeat);
+    return liveSocket({ world, role: "cab", vehicleId }, (m) => { if (m.type === "cab" && m.state) { cabAt.current = Date.now(); setCab(m.state); } }, setLastBeat);
   }, [vehicleId, world]);
 
   const lost = vehicleId != null && Date.now() - lastBeat > LOST_AFTER_MS;
+  const offline = lost && cab ? offlineView(cab, road?.corridor ?? savedCorridor(world), gpsSpeed.current, cabAt.current, lang) : null;
   const msg: CabMessage | null = lost
-    ? { state: "nodata", title: t.lost, line: t.lostLine, big: null, maxKmh: null, spoken: lang === "hi" ? "RoadSetu ka signal nahin mil raha. Dhyaan se chalein." : "RoadSetu signal lost. Drive carefully." }
+    ? offline?.msg ?? { state: "nodata", title: t.lost, line: t.lostLine, big: null, maxKmh: null, spoken: "" }
     : cab?.message ?? null;
+
+  // Keep the road's fixed zones for dead zones and reloads without network.
+  useEffect(() => {
+    if (road?.corridor) try { localStorage.setItem(`roadsetu:corridor:${world}`, JSON.stringify(road.corridor)); } catch { /* storage full or blocked */ }
+  }, [road?.corridor, world]);
+
+  // Losing the signal is said once, plainly: silence must never sound like "all clear".
+  const lostSpoken = useRef(false);
+  useEffect(() => {
+    if (!lost) { lostSpoken.current = false; return; }
+    if (lostSpoken.current || !vehicleId) return;
+    lostSpoken.current = true;
+    announce("caution", lang === "hi" ? "RoadSetu ka signal nahin mil raha. Live chetavani band hai. Dhyaan se chalein." : "RoadSetu signal lost. Live warnings are off. Drive carefully.", lang, false);
+  });
 
   // Speak each new instruction once (fixed templates from the server; never generated text).
   useEffect(() => {
@@ -326,6 +349,28 @@ export function Cab() {
     announce("danger", s.speak, lang);
   });
 
+  // Over-speed nudge: above the advised max for 4 s → one short sentence, at most every 30 s.
+  const speedHist = useRef<SpeedSample[]>([]);
+  const lastNudge = useRef<number | null>(null);
+  const [nudging, setNudging] = useState(false);
+  useEffect(() => {
+    if (!cab || lost || ended || cab.stopped) { speedHist.current = []; return; }
+    const max = msg && (msg.state === "slow" || msg.state === "danger" || msg.state === "clear") && msg.maxKmh ? msg.maxKmh : cab.limit?.kmh;
+    if (!max) return;
+    const now = Date.now();
+    const h = speedHist.current;
+    if (h.length && now - h[h.length - 1].t < 900) return; // one sample a second is enough
+    h.push({ t: now, kmh: cab.speedKmh, maxKmh: max });
+    while (h.length && h[0].t < now - 10_000) h.shift();
+    const due = nudgeDue(h, lastNudge.current, now);
+    if (!due) return;
+    lastNudge.current = now;
+    trip.current.nudges++;
+    setNudging(true);
+    setTimeout(() => setNudging(false), 4000);
+    announce("caution", nudgePhrase(due.maxKmh, lang), lang, false);
+  });
+
   // Trip report: each second, is the driver at or under the advised max (5 km/h tolerance)?
   useEffect(() => {
     if (!cab || lost || ended) return;
@@ -340,7 +385,7 @@ export function Cab() {
 
   function endTrip() {
     const t0 = trip.current;
-    setEnded({ warnings: t0.warnings, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
+    setEnded({ warnings: t0.warnings, nudges: t0.nudges, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
     setVehicleId(null);
     window.speechSynthesis?.cancel();
     player?.pause();
@@ -435,6 +480,7 @@ export function Cab() {
             <div style={{ display: "flex", gap: 18, marginTop: 8, flexWrap: "wrap" }}>
               <span><b style={{ fontSize: 26 }}>{ended.warnings}</b> {t.warnings}</span>
               {ended.withinPct != null && <span><b style={{ fontSize: 26 }}>{ended.withinPct}%</b> {t.within}</span>}
+              <span><b style={{ fontSize: 26 }}>{ended.nudges}</b> {t.nudges}</span>
               <span><b style={{ fontSize: 26 }}>{ended.minutes}</b> min</span>
             </div>
           </div>
@@ -495,7 +541,7 @@ export function Cab() {
           📍 <span className="deva">{gpsNote}</span>
         </div>
       )}
-      <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} />
+      <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} nudging={nudging} offlineNote={offline?.note ?? null} />
       {reply && (
         <div className="note deva" role="status" style={{ margin: "0 12px 8px", padding: 10, borderRadius: 10, background: night ? "#12203a" : "var(--ice)", color: night ? "#dbe6f7" : "var(--navy)", fontSize: 15 }}>
           🔊 {reply}
@@ -552,4 +598,40 @@ function RouteCheck({ road, lang, t }: { road: import("../api").WorldState; lang
       </div>
     </div>
   );
+}
+
+function savedCorridor(world: string): Corridor | null {
+  try {
+    const raw = localStorage.getItem(`roadsetu:corridor:${world}`);
+    return raw ? (JSON.parse(raw) as Corridor) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * In a dead zone: the live signals are gone, but the road is not. From the last known km and the
+ * speed (live from GPS, or the last one known), keep the fixed village, school and bend limits,
+ * and keep a danger that was reported before the signal dropped, with its age. Never a stale green.
+ */
+function offlineView(cab: CabState, corridor: Corridor | null, gpsKmh: number | null, at: number, lang: Lang): { msg: CabMessage | null; note: string } {
+  const hi = lang === "hi";
+  const minutes = Math.max(1, Math.round((Date.now() - at) / 60000));
+  const elapsedS = Math.min(600, (Date.now() - at) / 1000);
+  const kmh = gpsKmh ?? cab.speedKmh;
+  const travelledM = (kmh / 3.6) * elapsedS;
+  const km = cab.km + ((cab.dir === "up" ? 1 : -1) * travelledM) / 1000;
+  const was = cab.message;
+  const notes: string[] = [hi ? `सिग्नल नहीं · ${minutes} मिनट` : `No signal · ${minutes} min`];
+  if (cab.ahead && cab.ahead.distanceM - travelledM > 0)
+    notes.push(hi ? `पिछली ख़बर: लगभग ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km आगे खतरा` : `Last known: danger about ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km ahead`);
+  const note = notes.join(" · ");
+  // A red or hold from before the dropout stays until we know better.
+  if (was.state === "danger" || was.state === "hold") return { msg: { ...was, line: `${was.line} · ${hi ? "पिछली ख़बर" : "last known"}`, spoken: "" }, note };
+  const z = corridor ? zoneNear(corridor, km, cab.dir, cab.kind, Date.now()) : null;
+  if (z) {
+    const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
+    return { msg: { ...m, line: `${m.line} · ${hi ? "सहेजा नक्शा" : "saved map"}` }, note };
+  }
+  return { msg: null, note };
 }

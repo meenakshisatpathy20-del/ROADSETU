@@ -271,8 +271,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart + (c.kmEnd - c.kmStart) * 0.5;
     const dir: Dir = isDir(body.dir) ? body.dir : c.demoDir ?? "up";
     // Demo mode: the phone's drive is simulated along the corridor. GPS mode: the phone posts its own positions.
+    // ?hurry: the demo driver ignores the advice and keeps near the posted limit (shows the over-speed nudge).
+    const hurry = body.hurry === true;
     const demo = body.mode !== "gps";
-    e.sim.add({ id: vehicleId, kind, km, dir, speedKmh: 50, desiredKmh: postedNow(c, Date.now())[kind] * 0.8, complies: true, stopped: false, manual: !demo, timeScale: demo ? DEMO_TIME_SCALE : 1 });
+    e.sim.add({ id: vehicleId, kind, km, dir, speedKmh: 50, desiredKmh: postedNow(c, Date.now())[kind] * (hurry ? 0.95 : 0.8), complies: !hurry, stopped: false, manual: !demo, timeScale: demo ? DEMO_TIME_SCALE : 1 });
     e.world.updateVehicle({ vehicleId, kind, km, dir, speedKmh: 50, lang });
     e.world.recompute();
     return json(res, 201, { vehicleId, demo, timeScale: demo ? DEMO_TIME_SCALE : 1, state: e.world.cabState(vehicleId) });

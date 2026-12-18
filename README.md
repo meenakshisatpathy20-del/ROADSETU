@@ -8,7 +8,9 @@
 
 > Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**. It protects drivers of trucks, buses, cars, two-wheelers and tractors on high-speed rural roads and expressways, and the people in vehicles stopped on them. Advisory only: road signs and police instructions always come first.
 
-![RoadSetu home: the foggy-morning replay on the Yamuna Expressway, with a live driver's phone](docs/img/home.png)
+![The foggy-morning replay: grey, then the distant warning in Hindi, then red, with a live driver's phone beside the road](docs/img/replay.gif)
+
+<sub>The 16 Dec 2025 replay at 4× speed. The phone on the right is a real client of the live server.</sub>
 
 ---
 
@@ -38,6 +40,8 @@ This is not rare. According to MoRTH, *Road Accidents in India 2025*, published 
 
 ## 2. Solution overview: what RoadSetu does
 
+**One loop, not a list of features.** Someone sees trouble: a toll clerk, a patrol, a camera, a driver's voice, a phone that stops hard. RoadSetu decides how far to trust it. The 1 km block signal changes. Every driver behind hears it in time, in Hindi, without looking. The next report, or the absence of one, keeps the signal honest. Everything below is one part of that loop.
+
 RoadSetu has four screens, all live on the same signals:
 
 | Screen | For | What it does |
@@ -62,7 +66,20 @@ RoadSetu has four screens, all live on the same signals:
 
 **It is also for every day, not only for fog.** The same red protects against a truck broken down in the lane at night, all year round. On rural roads the road authority also enters its villages, schools, markets and sharp bends once. Their lower limits (lower still for trucks, and after dark) reach the cab 500 m before each one. That is the moment a driver must come down from highway speed.
 
+**It watches your speed, not your screen.** If the driver stays above the advised maximum for 4 seconds (block, village, fog or posted limit, with a small margin), the cab says one short sentence: *"Speed zyada hai. Yahan tees tak."* It speaks at most once every 30 seconds, and never while the driver is already braking. **In a dead zone it keeps working.** The app opens without network. Villages and bends still come from the saved map, using the last known position and speed. A danger heard before the signal dropped stays on screen with its age. Silence never means "all clear".
+
 Before a trip, the cab shows the road ahead. After it, a trip report shows the warnings received and the share of time spent within the advised maximum. The fog-season limits are built in: on the Yamuna Expressway, from 25 Nov to 15 Feb (the 2026–27 order), light vehicles drop from 100 to 75 km/h and heavy vehicles from 80 to 60. A green block in January therefore says 75, not 100.
+
+### How it compares to what exists today
+
+| What exists | What it does well | What it misses | RoadSetu |
+|---|---|---|---|
+| **Fixed signs, VMS gantries, toll-plaza announcements, the fog-season speed cut** (NHAI, YEIDA) | Official, seen by everyone | Fixed places (a gantry about every 20 km), one message for the whole road, nothing between plazas | Gives every kilometre its own live signal, and feeds the same signal to the gantries (Setu Feed) |
+| **Highway traffic management systems** (cameras about every km on equipped corridors) | Sees incidents | The picture goes to a control room, not into the vehicles behind | Cameras and patrols are its high-trust senders; their report reaches the cab in under a second |
+| **Map apps** (fog warnings on some routes, accident-prone-spot alerts in some cities) | Huge reach | No confirmed, carriageway-level "vehicle stopped 2 km ahead"; nothing for people already stopped; no human approval; smartphones only | Trust rules, step-down speeds, after-stop advice, approved public alerts to every phone |
+| **Phone-to-phone hard-brake warning apps** (several student and research projects) | Very fast relay between app users | Anyone can trigger them; only app users benefit; no human approval; nothing after the stop; mostly expressways | Same speed of relay, plus trust, plus a person, plus alerts to phones without the app, plus village and bend limits on rural roads |
+| **Collision-warning sensors in new cars** (radar, automatic braking) | Works in fog for that one car | Rare on India's trucks, buses, two-wheelers and older cars | Works on any phone, today |
+| **Roadside fog sensors and warning lights** | Measures fog on the spot | Cost and upkeep at every site, so few sites | Uses those readings where they exist; phones and staff cover the rest |
 
 ## 3. How it works
 
@@ -214,6 +231,19 @@ What it found, and what changed because of it:
 - **A gap in the trust rule.** Hard stops inside slow traffic were treated as an ordinary jam, so a forming pile-up was never confirmed. In fog, two hard stops at a queue tail now confirm danger; in clear weather the jam rule still filters false alarms.
 - **A gap in the auto-alert.** It needed a 0.6 g jolt, but a loaded truck or bus cannot brake past about 0.45 g, so a truck's emergency stop never raised it. Thresholds are now 0.5 g for light vehicles and 0.35 g for heavy ones.
 - **Advice we tested and dropped.** Also telling app drivers, at the moment of the red warning, to open a 2-second gap at once and flash their hazard lights made things worse: severe impacts rose from 18 to 24 at 25% of vehicles with the app. Drivers who brake to open a gap get hit from behind. The cab does not say it.
+- **It holds when the assumptions change** (`npm run impact -w @roadsetu/server -- --robust`; severe impacts, no app → a quarter of vehicles with it):
+
+  | Condition | No app | 25% with app | Change |
+  |---|---|---|---|
+  | Base case, 40 m fog | 48 | 18 | **−63%** |
+  | Only half of app drivers follow the advice | 48 | 27 | **−45%** |
+  | Heavy traffic, 1,200 vehicles/h | 64 | 22 | **−65%** |
+  | Light traffic, 500 vehicles/h | 29 | 10 | **−66%** |
+  | Night, no fog, unlit road | 39 | 11 | **−72%** |
+  | Heavy rain, wet road | 71 | 33 | **−54%** |
+  | Slow reactions, 2.5 s for every driver | 129 | 105 | **−19%** |
+
+  The weakest case teaches the most. When every driver reacts slowly, the pile-up grows before any app phone reaches the queue. That is why a single staff, patrol or helpline report, which turns the block red at once, matters as much as the phones.
 - **The honest limits.** At 10% of vehicles with the app, minor bumps rise (79 against 72), because slowed app cars bunch the traffic behind them, even as severe impacts fall. With phones alone, the first warning waits until an app user reaches the queue, which took 4–7 minutes here. A toll or patrol report, or a helpline call entered in Reporter, turns the block red at once. This is a model, not a field trial: speeds, reaction times and braking are assumptions in `scripts/impact.ts`, and every one can be changed and re-run.
 
 **Load test** (one Node process; a script plays phones that each send a position every 2 s and listen on their own socket; a patrol then reports a stopped vehicle):
@@ -235,10 +265,10 @@ The first version recomputed every signal and pushed to every phone on each posi
 
 | Situation | What works | What doesn't, yet |
 |---|---|---|
-| Night | The cab turns dark after sunset, and every instruction is spoken. | Fewer people report at night, so more blocks show grey. Grey is honest, but it is not help. |
-| Rain and dust | The same visibility rules apply. | Friction values are for dry-to-damp roads; heavy rain is not modelled yet. |
+| Night | The cab turns dark after sunset, and every instruction is spoken. Village and school limits drop after dark. In the impact model (unlit road, headlights about 70 m), severe impacts fall 72% with a quarter of vehicles using the app. | Fewer people report at night, so more blocks show grey. Grey is honest, but it is not help. |
+| Rain and dust | Low visibility from any cause uses the same rules. Advised speeds already assume a wet road: 0.35 g braking with a 2.5 s reaction, the AASHTO design value that 90% of drivers exceed on wet pavement (Fambro et al., 2000). In the impact model with heavy rain (about 150 m visibility, wet braking), severe impacts fall 54%. | Waterlogging and aquaplaning are not reported as their own hazard yet; staff report them as a stopped-traffic hazard. |
 | Rural two-lane roads | Tested on a two-way corridor with a tractor (max 25 km/h). | Few cameras or patrols there; it depends on phones, and weak data slows updates. |
-| No network | The cab shows "signal lost" within 20 s instead of keeping an old green. An approved public alert still reaches phones by cell broadcast and SMS. | The cab itself needs data. |
+| No network | The app opens offline. It says "signal lost" once, within 20 s. It keeps a danger heard before the drop, with its age, and still gives village and bend limits from the saved map using the last speed. Tested by cutting the network mid-drive. An approved public alert still reaches phones by cell broadcast and SMS. | New hazards cannot reach a phone with no data; dead reckoning drifts after a few minutes. |
 | Wrong reports | Medium-trust reports need two senders; the server decides trust. | A determined group with several phones could fake a slowdown. Patrol confirmation limits the damage. |
 | Driver distraction | One big symbol, no map, tone first, no typing while moving. | **Not yet tested with real drivers in a moving vehicle.** That is the first pilot step. |
 | Locked screen | Audio-only mode keeps the page alive with a black screen; public alerts reach locked phones. | A web page cannot run with the screen locked on most phones; a native app is needed. |

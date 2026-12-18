@@ -270,9 +270,36 @@ export function runMany(a: Assumptions, seeds: number[]) {
   };
 }
 
+/** Hard conditions and changed assumptions: each row is the same traffic without and with 25% app users. */
+export const ROBUSTNESS: [string, Partial<Assumptions>][] = [
+  ["Base case (40 m fog)", {}],
+  ["Only half of app drivers follow the advice", { compliance: 0.5 }],
+  ["Slow reactions (2.5 s, the design value)", { reactionS: 2.5 }],
+  ["Heavy traffic (1,200 vehicles/h)", { flowPerHour: 1200 }],
+  ["Light traffic (500 vehicles/h)", { flowPerHour: 500 }],
+  ["Night, no fog: unlit road, headlights show a dark obstacle at ~70 m; light traffic", { visM: 70, flowPerHour: 400, desired: { car: [75, 10], truck: [60, 6], bus: [65, 6] } }],
+  ["Heavy rain: ~150 m visibility, wet-road braking", { visM: 150, desired: { car: [70, 10], truck: [55, 6], bus: [60, 6] }, brakeG: { car: 0.45, truck: 0.35, bus: 0.35 } }],
+];
+
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const seeds = Array.from({ length: Number(process.env.SEEDS ?? 20) }, (_, i) => 1000 + i);
+  if (process.argv.includes("--robust")) {
+    const lines = ["| Condition | Severe impacts, no app | Severe impacts, 25% app | Change |", "|---|---|---|---|"];
+    const out: Record<string, unknown>[] = [];
+    for (const [name, over] of ROBUSTNESS) {
+      const none = runMany({ ...BASE, ...over, adoption: 0 }, seeds);
+      const some = runMany({ ...BASE, ...over, adoption: 0.25 }, seeds);
+      const ch = none.severe ? Math.round((100 * (some.severe - none.severe)) / none.severe) : 0;
+      out.push({ name, none, some });
+      lines.push(`| ${name} | ${none.severe.toFixed(1)} | ${some.severe.toFixed(1)} | ${ch > 0 ? "+" : ""}${ch}% |`);
+      console.error(lines[lines.length - 1]);
+    }
+    const f = resolve(dirname(fileURLToPath(import.meta.url)), "../../../docs/impact-robustness.json");
+    writeFileSync(f, JSON.stringify({ seeds: seeds.length, rows: out }, null, 2));
+    console.log(lines.join("\n"));
+    process.exit(0);
+  }
   const rows: Record<string, unknown>[] = [];
   const table: string[] = ["| Visibility | App share | Cab advice | Rear-end impacts | Severe (≥30 km/h) | Mean impact km/h | Trucks/buses hit | First app warning |", "|---|---|---|---|---|---|---|---|"];
   const configs: [string, Partial<Assumptions>][] = [];
