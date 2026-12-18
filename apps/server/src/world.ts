@@ -143,6 +143,9 @@ export class World {
   langByVehicle = new Map<string, Lang>();
   lastTouched = Date.now();
   private listeners = new Set<() => void>();
+  /** Bumped on every change, so the server serialises each state once, not once per socket. */
+  version = 0;
+  private pendingRecompute: ReturnType<typeof setTimeout> | null = null;
 
   constructor(readonly id: string, corridorId: string, readonly clock: () => number = Date.now) {
     const c = CORRIDORS[corridorId];
@@ -150,6 +153,24 @@ export class World {
     this.corridor = c;
     this.snapshot = computeSignals(c, [], clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", `World ${id} started on ${c.name}`);
+  }
+
+  /**
+   * Phones post positions every 2 s. Recomputing all signals on each post is O(phones) per post,
+   * so posts only mark the world dirty and one recompute runs within 150 ms for all of them.
+   * Reports, approvals and resets still recompute at once.
+   */
+  scheduleRecompute(delayMs = 150) {
+    if (this.pendingRecompute) return;
+    this.pendingRecompute = setTimeout(() => {
+      this.pendingRecompute = null;
+      this.recompute();
+    }, delayMs);
+  }
+
+  private notify() {
+    this.version++;
+    for (const fn of this.listeners) fn();
   }
 
   onChange(fn: () => void): () => void {
@@ -193,6 +214,7 @@ export class World {
 
   /** Recomputes all signals and notifies listeners if anything changed. */
   recompute() {
+    if (this.pendingRecompute) { clearTimeout(this.pendingRecompute); this.pendingRecompute = null; }
     const now = this.clock();
     for (const [id, p] of this.positions) if (now - p.at > 2 * 60_000) this.positions.delete(id);
     this.readings = this.readings.filter((r) => now - r.at <= 30 * 60_000);
@@ -209,7 +231,7 @@ export class World {
     this.proposeConvoys(now);
     this.proposeBroadcasts(now);
     this.lastTouched = Date.now();
-    for (const fn of this.listeners) fn();
+    this.notify();
   }
 
   /**
@@ -280,7 +302,7 @@ export class World {
     const p: Proposal = { id: newId("p"), kind: "fogwatch", dir: "up", atKm: this.corridor.kmStart, place: "whole corridor", text, evidence, writtenBy, status: "open", createdAt: now };
     this.proposals.push(p);
     this.log("policy", `Proposed: turn fog watch on. ${evidence.join("; ")}. Waiting for a person to approve.`);
-    for (const fn of this.listeners) fn();
+    this.notify();
     return p;
   }
 
@@ -315,7 +337,7 @@ export class World {
         en: `Control room: convoy at the ${p.place}. Follow the patrol vehicle.`,
         until: now + 2 * 3600_000,
       });
-    for (const fn of this.listeners) fn();
+    this.notify();
     return p;
   }
 
@@ -404,7 +426,7 @@ export class World {
     if (!sig) return;
     this.acks.push({ vehicleId, blockId: sig.blockId, at: this.clock() });
     this.log("voice", `"Theek hai" from ${vehicleId} at km ${me!.km.toFixed(1)} (${sig.state})`);
-    for (const fn of this.listeners) fn();
+    this.notify();
   }
 
   /** Readback summary for the control room: drivers in danger blocks who acknowledged. */

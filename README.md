@@ -182,6 +182,16 @@ A browser run also drives every screen end to end: Home, Cab (in Hindi and Engli
 - In the queue it is told to get out.
 - Every phone near km 127–130 is sent the public alert seconds after the officer approves it.
 
+**Load test** (one Node process; a script plays phones that each send a position every 2 s and listen on their own socket; a patrol then reports a stopped vehicle):
+
+| Phones on the corridor | Position replies: 99% within | Time until every phone behind the stop hears it |
+|---|---|---|
+| 400 | 5 ms | 0.06 s |
+| 1,500 | 50 ms | 0.11 s |
+| 3,000 | 3.8 s (saturated) | 0.55 s |
+
+The first version recomputed every signal and pushed to every phone on each position. At 1,500 phones, 1 in 100 replies took up to 12 s. Now positions only mark the road "changed", one recompute runs within 150 ms for all of them, and a phone is sent a message only when its own picture changes. Messages fell from 5.5 to 0.2 per phone per second. At 60 km/h, 1,500 phones is one phone every 80 m on both carriageways of the 60 km pilot, all at the same moment. Past that, one process per stretch of road is the next step.
+
 **Security checked:**
 - A patrol report without the staff code is refused (403).
 - A citizen cannot report a road "clear".

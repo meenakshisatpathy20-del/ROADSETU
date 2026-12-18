@@ -293,7 +293,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const v = e.sim.get(id);
     if (v) Object.assign(v, { km, dir, speedKmh });
     e.world.updateVehicle({ vehicleId: id, kind, km, dir, speedKmh, samples: Array.isArray(body.samples) ? body.samples.slice(-20) : undefined });
-    e.world.recompute();
+    e.world.scheduleRecompute();
     const inPilot = km >= c.kmStart && km <= c.kmEnd;
     return json(res, 200, { onRoad: true, inPilot, km, dir, offsetM: Math.round(loc.offsetM), state: e.world.cabState(id) });
   }
@@ -312,7 +312,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const v = e.sim.get(id);
     if (v) Object.assign(v, { km: body.km, dir: body.dir, speedKmh: body.speedKmh });
     e.world.updateVehicle({ vehicleId: id, kind, km: body.km, dir: body.dir, speedKmh: body.speedKmh, samples: Array.isArray(body.samples) ? body.samples.slice(-20) : undefined });
-    e.world.recompute();
+    e.world.scheduleRecompute();
     return json(res, 200, e.world.cabState(id));
   }
 
@@ -442,6 +442,16 @@ const server = createServer(async (req, res) => {
   }
 });
 
+/** The control-room state is the same for every screen: serialise it once per change. */
+const publicCache = new WeakMap<Entry, { v: number; done: number; json: string }>();
+function publicJson(e: Entry): string {
+  const hit = publicCache.get(e);
+  if (hit && hit.v === e.world.version && hit.done === e.runner.done.length) return hit.json;
+  const json = JSON.stringify({ ...e.world.publicState(), scenario: e.runner.done });
+  publicCache.set(e, { v: e.world.version, done: e.runner.done.length, json });
+  return json;
+}
+
 const wss = new WebSocketServer({ server, path: "/ws" });
 wss.on("connection", (ws: WebSocket, req) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -450,14 +460,18 @@ wss.on("connection", (ws: WebSocket, req) => {
   const role = url.searchParams.get("role");
   const vehicleId = url.searchParams.get("vehicleId") ?? "";
   let pending = false;
+  let lastSent = "";
   const push = () => {
     if (pending || ws.readyState !== ws.OPEN) return;
     pending = true;
     setTimeout(() => {
       pending = false;
       if (ws.readyState !== ws.OPEN) return;
-      if (role === "cab") ws.send(JSON.stringify({ type: "cab", state: e.world.cabState(vehicleId), serverTime: Date.now() }));
-      else ws.send(JSON.stringify({ type: "state", state: { ...e.world.publicState(), scenario: e.runner.done } }));
+      // A phone gets a message only when its own picture changed; the beat below keeps "signal lost" honest.
+      const body = role === "cab" ? JSON.stringify(e.world.cabState(vehicleId)) : publicJson(e);
+      if (body === lastSent) return;
+      lastSent = body;
+      ws.send(`{"type":"${role === "cab" ? "cab" : "state"}","serverTime":${Date.now()},"state":${body}}`);
     }, role === "cab" ? 50 : 400);
   };
   const off = e.world.onChange(push);
