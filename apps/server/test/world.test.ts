@@ -38,6 +38,26 @@ describe("World (integration)", () => {
     expect(cab2.message.big).toBe("2200 m");
   });
 
+  it("a phone 4 km behind the crash gets a distant warning even though its own block has no data", () => {
+    const clock = fakeClock();
+    const w = new World("t", "yamuna-mathura", clock.now);
+    w.setFogWatch(true);
+    w.updateVehicle({ vehicleId: "phone-truck-far", kind: "truck", km: 136.4, dir: "up", speedKmh: 50, lang: "en" });
+    w.addReading({ kind: "stopped", source: "patrol", senderId: "p", km: 140.5, dir: "up" });
+    w.recompute();
+    const cab = w.cabState("phone-truck-far")!;
+    expect(cab.message.state).toBe("nodata");
+    expect(cab.ahead?.state).toBe("danger");
+    expect(cab.ahead?.distanceM).toBe(4100);
+    expect(cab.ahead?.text).toBe("Danger 4.1 km ahead · vehicle stopped");
+    // Other carriageway: no warning.
+    w.updateVehicle({ vehicleId: "phone-car-other", kind: "car", km: 136.4, dir: "down", speedKmh: 50 });
+    expect(w.cabState("phone-car-other")!.ahead).toBeNull();
+    // Beyond 5 km: no warning.
+    w.updateVehicle({ vehicleId: "phone-car-far", kind: "car", km: 134.0, dir: "up", speedKmh: 50 });
+    expect(w.cabState("phone-car-far")!.ahead).toBeNull();
+  });
+
   it("acknowledgements are counted for drivers in danger blocks", () => {
     const w = new World("t", "yamuna-mathura");
     w.addReading({ kind: "stopped", source: "patrol", senderId: "p", km: 141.2, dir: "up" });

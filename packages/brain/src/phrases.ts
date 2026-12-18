@@ -95,8 +95,8 @@ export function cabMessage(sig: BlockSignal, kind: VehicleKind, myKm: number, la
     case "nodata":
       return {
         state: "nodata",
-        title: hi ? "सिग्नल नहीं" : "No signal",
-        line: hi ? "ताज़ा जानकारी नहीं · ध्यान से चलें" : "No fresh data · drive carefully",
+        title: hi ? "ताज़ा जानकारी नहीं" : "No fresh data",
+        line: hi ? "जो दिखे उसी हिसाब से चलें · धीरे चलें" : "Drive by what you can see · go slow",
         big: null,
         maxKmh: null,
         spoken: hi ? "Taaza jaankari nahin hai. Dhyaan se chalein." : "No fresh information. Drive carefully.",
@@ -123,5 +123,35 @@ export function tailLightMessage(a: TailLightAlert, lang: Lang): CabMessage {
     big: `${d} m`,
     maxKmh: null,
     spoken: hi ? `Dheema vaahan, ${hiMetres(a.distanceM)} aage.` : `Slow ${KIND_EN[a.otherKind]}, ${d} metres ahead.`,
+  };
+}
+
+/** Upcoming danger or hold beyond the driver's own block (like a railway distant signal). */
+export interface AheadNote {
+  state: "danger" | "hold";
+  distanceM: number;
+  text: string;
+  spoken: string;
+}
+
+/** Look this far ahead for a distant warning. */
+export const DISTANT_SIGNAL_M = 5000;
+
+export function aheadNote(state: "danger" | "hold", distanceM: number, lang: Lang): AheadNote {
+  const d = roundDist(distanceM);
+  const km = d >= 1000 ? `${(d / 1000).toFixed(1).replace(".0", "")} km` : `${d} m`;
+  const hi = lang === "hi";
+  if (state === "danger")
+    return {
+      state,
+      distanceM: d,
+      text: hi ? `आगे ${km} पर खतरा · वाहन रुका है` : `Danger ${km} ahead · vehicle stopped`,
+      spoken: hi ? `Saavdhaan. ${hiMetres(distanceM)} aage vaahan ruka hai. Abhi se dheere ho jaayein.` : `Caution. A vehicle has stopped ${km} ahead. Start slowing down now.`,
+    };
+  return {
+    state,
+    distanceM: d,
+    text: hi ? `आगे ${km} पर बहुत कम दृश्यता` : `Very low visibility ${km} ahead`,
+    spoken: hi ? `Saavdhaan. ${hiMetres(distanceM)} aage dekhne ki doori bahut kam hai.` : `Caution. Very low visibility ${km} ahead.`,
   };
 }

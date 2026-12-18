@@ -81,6 +81,8 @@ function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
   const danger = ahead.find((x) => x.s.state === "danger" && x.s.hazardKm != null);
   if (danger) {
     const d = roundDist(distanceAheadM(me.dir, me.km, danger.s.hazardKm!));
+    if (d > 2500)
+      return lang === "hi" ? `Aage ${d} metre par vaahan ruka hai. Abhi se dheere ho jaayein.` : `A vehicle has stopped ${d} metres ahead. Start slowing down now.`;
     return lang === "hi" ? `Aage ${d} metre par vaahan ruka hai. Speed bees tak rakhein.` : `A vehicle has stopped ${d} metres ahead. Keep to 20.`;
   }
   const hold = ahead.find((x) => x.s.state === "hold");
@@ -104,6 +106,30 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const e = getWorld(url.searchParams.get("world"));
     if (!e) return json(res, 404, { error: "Unknown world" });
     return json(res, 200, { ...e.world.publicState(), scenario: e.runner.done });
+  }
+
+  if (req.method === "GET" && path === "/api/feed") {
+    const e = getWorld(url.searchParams.get("world"));
+    if (!e) return json(res, 404, { error: "Unknown world" });
+    const w = e.world;
+    return json(res, 200, {
+      feed: "roadsetu-block-signals",
+      version: 1,
+      corridor: w.corridor.id,
+      generatedAt: new Date(w.clock()).toISOString(),
+      advisory: "Advisory only. Never show a block as clear unless state is clear.",
+      blocks: w.snapshot.signals.map((s) => ({
+        id: s.blockId,
+        dir: s.dir,
+        kmFrom: s.kmStart,
+        kmTo: s.kmEnd,
+        state: s.state,
+        maxKmh: s.maxKmh,
+        visibilityM: s.visM,
+        hazardKm: s.hazardKm,
+        evidenceAt: s.dataAt ? new Date(s.dataAt).toISOString() : null,
+      })),
+    });
   }
 
   if (req.method !== "POST") return json(res, 404, { error: "Not found" });

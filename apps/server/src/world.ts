@@ -6,6 +6,10 @@ import {
   detectSuddenStop,
   probeReadings,
   tailLightMessage,
+  aheadNote,
+  distanceAheadM,
+  DISTANT_SIGNAL_M,
+  type AheadNote,
   virtualTailLight,
   type BlockSignal,
   type CabMessage,
@@ -44,8 +48,11 @@ export interface CabState {
   kind: VehicleKind;
   km: number;
   dir: Dir;
+  speedKmh: number;
   signal: BlockSignal | null;
   message: CabMessage;
+  /** Distant signal: the nearest danger or hold ahead beyond the current block, if any. */
+  ahead: AheadNote | null;
   /** Age of the newest evidence behind this signal, ms. */
   dataAgeMs: number | null;
   simulatedFleet: boolean;
@@ -159,13 +166,28 @@ export class World {
       const tail = virtualTailLight(me, [...this.positions.values()], signal?.visM ?? null, now);
       if (tail) message = tailLightMessage(tail, lang);
     }
+    // Distant signal: warn about red or hold ahead even while this block is grey, yellow or green.
+    let ahead: AheadNote | null = null;
+    if (!signal || signal.state !== "danger") {
+      let best: { state: "danger" | "hold"; d: number } | null = null;
+      for (const s of this.snapshot.signals) {
+        if (s.dir !== me.dir || (s.state !== "danger" && s.state !== "hold")) continue;
+        if (s.blockId === signal?.blockId) continue;
+        const target = s.state === "danger" && s.hazardKm != null ? s.hazardKm : me.dir === "up" ? s.kmStart : s.kmEnd;
+        const d = distanceAheadM(me.dir, me.km, target);
+        if (d > 0 && d <= DISTANT_SIGNAL_M && (!best || d < best.d)) best = { state: s.state, d };
+      }
+      if (best) ahead = aheadNote(best.state, best.d, lang);
+    }
     return {
       vehicleId,
       kind: me.kind,
       km: me.km,
       dir: me.dir,
+      speedKmh: Math.round(me.speedKmh),
       signal,
       message,
+      ahead,
       dataAgeMs: signal?.dataAt ? now - signal.dataAt : null,
       simulatedFleet: [...this.positions.values()].some((p) => p.simulated),
     };
