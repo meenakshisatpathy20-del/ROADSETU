@@ -56,11 +56,11 @@ RoadSetu has four screens, all live on the same signals:
 
    (Roughly: "Danger towards Noida at km 127–130: a vehicle has stopped. Keep to 20, keep your distance. If you have to stop, everyone behind the railing.")
 
-| Driver, approaching | Driver, stopped in the queue | Control room |
-|---|---|---|
-| ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) | ![Control: block strip, decisions for a person, public alert issued](docs/img/control.png) |
+| Driver, approaching | Driver, stopped in the queue | Rural road: a bazaar ahead | Control room |
+|---|---|---|---|
+| ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) | ![Cab on a rural road: a bazaar 400 m ahead, trucks keep to 30](docs/img/cab-village.png) | ![Control: block strip, decisions for a person, public alert issued](docs/img/control.png) |
 
-**It is also for every day, not only for fog.** The same red protects against a truck broken down in the lane at night, all year round.
+**It is also for every day, not only for fog.** The same red protects against a truck broken down in the lane at night, all year round. On rural roads the road authority also enters its villages, schools, markets and sharp bends once. Their lower limits (lower still for trucks, and after dark) reach the cab 500 m before each one. That is the moment a driver must come down from highway speed.
 
 Before a trip, the cab shows the road ahead. After it, a trip report shows the warnings received and the share of time spent within the advised maximum. The fog-season limits are built in: on the Yamuna Expressway, from 25 Nov to 15 Feb (the 2026–27 order), light vehicles drop from 100 to 75 km/h and heavy vehicles from 80 to 60. A green block in January therefore says 75, not 100.
 
@@ -152,7 +152,7 @@ Full steps, including costs and how to remove everything: [`infra/DEPLOY.md`](in
 1. On **Home**, press **▶ Run the foggy morning**. Watch the replay at milestone 127 with the phone beside it: grey, then yellow, then the distant warning, then red.
 2. Open **Setu Control**. **Approve the 📣 public alert**, then open **CAP 1.2 XML**.
 3. Open **Setu Cab** in Hindi as a bus driver and drive into the queue. After 10 s stopped, the cab tells you to get the passengers out, behind the barrier.
-4. On **Home**, choose **🚜 Rural road at night**: a tractor-trolley with no tail-lights, on a two-way road with no cameras.
+4. On **Home**, choose **🚜 Rural road at night**: a tractor-trolley with no tail-lights, on a two-way road with no cameras. Drive it as a truck: 500 m before the Jansath bazaar the cab says *"Aage bazaar. Speed tees tak rakhein"*. That is 30 km/h for trucks and, after dark, for everyone.
 5. Open **Setu Feed** to see the signboard, the JSON feed and a basic phone receiving the alert.
 
 ## 5. Data
@@ -165,6 +165,21 @@ Every number in this project is one of four kinds, and is labelled as such.
 | ✅ **Measured from public data** | Lucknow airport (VILK) visibility fell from 1,200 m to under 50 m between 00:00 and 03:30 on 16 Dec 2025, while Delhi airport read 1.2–1.5 km. **Airport weather misses road fog**, so RoadSetu signals from the road itself. | METAR archive, Iowa Environmental Mesonet |
 | 🧮 **Calculated** | Stopping-sight speeds and step-down speeds | Formulas in [`packages/brain/src/speed.ts`](packages/brain/src/speed.ts), unit-tested |
 | 🎭 **Simulated** | The 70-vehicle fleet, the replay, the compliance percentage | [`apps/server/src/sim.ts`](apps/server/src/sim.ts). Simulated vehicles obey the advice 60% of the time. Always labelled **simulated** on screen. |
+
+**What it costs to run.** RoadSetu adds no hardware to the road. It uses the phones already in vehicles, the reports that toll staff and patrols already make, and the public-alert channels that already exist.
+
+| Item | Cost | Note |
+|---|---|---|
+| One server for the 60 km pilot (EC2 t3.small, Mumbai) | about $16 a month (≈ ₹1,400), **≈ ₹23 per km per month** | Handles 1,500 phones at once (load test below). CloudFront, Polly and Bedrock add cents at pilot volume. |
+| Existing highway ATMS (cameras every km, sign gantries every 20 km) | NHAI's benchmark for operations and maintenance alone: **₹23,720 per km per month** | NHAI ATMS circular. RoadSetu does not replace ATMS: its cameras and patrols are RoadSetu's high-trust senders. |
+| SMS and cell broadcast to phones without the app | the partner's existing rates | Sent under the road authority's own DLT registration, or through SACHET. |
+| Phones, drivers, toll staff | ₹0 extra | No device to buy, no account, no login. |
+
+**Standards it follows, rather than inventing its own:**
+- The step-down speeds inside a red zone (40 → 30 → 20 km/h) follow work-zone practice in IRC:SP:55.
+- Public alerts are CAP 1.2, the format of NDMA's SACHET system.
+- Stopping-sight speeds use the reaction-time and friction approach of the IRC geometric design codes.
+- Under 50 m visibility no number is given, only "hold and convoy". Any number there would invite false confidence.
 
 **The replay is a reconstruction, not a recording.** It asks: *what if RoadSetu had been running that morning?* The crash time, place, carriageway and sequence follow the press reports. The cameras, patrol and phones in the replay are simulated.
 
@@ -198,7 +213,7 @@ A vehicle stops suddenly at km 125 on one carriageway, as the first car did on 1
 What it found, and what changed because of it:
 - **A gap in the trust rule.** Hard stops inside slow traffic were treated as an ordinary jam, so a forming pile-up was never confirmed. In fog, two hard stops at a queue tail now confirm danger; in clear weather the jam rule still filters false alarms.
 - **A gap in the auto-alert.** It needed a 0.6 g jolt, but a loaded truck or bus cannot brake past about 0.45 g, so a truck's emergency stop never raised it. Thresholds are now 0.5 g for light vehicles and 0.35 g for heavy ones.
-- **Advice we tested and dropped.** Also telling app drivers to "keep a gap and flash hazard lights" made things worse: severe impacts rose from 18 to 24 at 25% of vehicles with the app. Drivers who brake to open a gap get hit from behind. The cab does not say it.
+- **Advice we tested and dropped.** Also telling app drivers, at the moment of the red warning, to open a 2-second gap at once and flash their hazard lights made things worse: severe impacts rose from 18 to 24 at 25% of vehicles with the app. Drivers who brake to open a gap get hit from behind. The cab does not say it.
 - **The honest limits.** At 10% of vehicles with the app, minor bumps rise (79 against 72), because slowed app cars bunch the traffic behind them, even as severe impacts fall. With phones alone, the first warning waits until an app user reaches the queue, which took 4–7 minutes here. A toll or patrol report, or a helpline call entered in Reporter, turns the block red at once. This is a model, not a field trial: speeds, reaction times and braking are assumptions in `scripts/impact.ts`, and every one can be changed and re-run.
 
 **Load test** (one Node process; a script plays phones that each send a position every 2 s and listen on their own socket; a patrol then reports a stopped vehicle):

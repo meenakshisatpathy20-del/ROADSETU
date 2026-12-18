@@ -19,6 +19,7 @@ const RULES: [string, string][] = [
   ["Virtual tail-light", "If a vehicle ahead in your lane is slower and too close to stop for in this fog, your phone warns you, even when no one has reported anything (inspired by aircraft collision avoidance, TCAS)."],
   ["Auto-flare", "A phone that goes from 40+ km/h to a stop within 3 s with a hard jolt, away from a toll plaza, raises a possible hazard. A second phone or the driver saying “haan, accident” confirms it."],
   ["Every day, not only in fog", "The same red protects against a truck broken down or parked in the lane at night, the year round. In 2025, rear-end crashes killed 44,114 people in India (up 17.9%, the largest collision type) and crashes into parked vehicles 4,716 (MoRTH, Road Accidents in India 2025). Before each trip the cab shows the road ahead; after it, a trip report: warnings received and the share of time within the advised max."],
+  ["Villages, schools and bends", "On rural roads the road authority enters each village, school, market and sharp bend once, with its limit. The cab announces it 500 m before, lower for trucks and lower again after dark, when unlit villages have people and cattle on the road. This is where a 60–80 km/h road becomes a street."],
   ["Seasonal limits built in", "On the Yamuna Expressway the limit drops from 100 to 75 km/h for light vehicles and from 80 to 60 for heavy vehicles from 25 Nov to 15 Feb (YEIDA order, Nov 2026). RoadSetu applies these dates automatically, so a green block in January says 75, not 100."],
   ["A person decides", "Under 50 m there is no safe number. The rules propose a convoy at the nearest toll plaza upstream; a person in the control room approves or rejects it, and only then is it sent to drivers. Toll, patrol and camera reports need a staff code; a citizen's report is medium trust, and one network counts as one sender."],
   ["Every phone near the crash, not only app users", "A confirmed red zone becomes a proposed public alert: CAP 1.2, the format of India's SACHET integrated alert system, which can reach every phone in the area by cell broadcast and SMS, including basic phones and locked screens. A person approves it first. Text is fixed templates in Hindi and English; the SMS fits one 160-character message."],
@@ -78,7 +79,7 @@ export function Method() {
           </tbody>
         </table>
         <p className="note">
-          The simulation found two gaps, both now fixed. Hard stops inside slow traffic counted as a jam, so in fog they now confirm a pile-up. Trucks cannot brake at 0.6 g, so their hard-stop threshold is now 0.35 g. It also rejected an idea: telling drivers to "keep a gap" made severe impacts rise, so the cab does not say it.
+          The simulation found two gaps, both now fixed. Hard stops inside slow traffic counted as a jam, so in fog they now confirm a pile-up. Trucks cannot brake at 0.6 g, so their hard-stop threshold is now 0.35 g. It also rejected an idea: telling warned drivers to open a 2-second gap at once made severe impacts rise, so the cab does not say it.
           With phones alone the first warning waits for an app user to reach the queue; a toll, patrol or helpline report turns the block red at once.
         </p>
 

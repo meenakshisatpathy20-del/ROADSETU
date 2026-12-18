@@ -1,5 +1,5 @@
 import { distanceAheadM } from "./corridor.js";
-import type { BlockSignal, VehicleKind } from "./types.js";
+import type { BlockSignal, SpeedZone, VehicleKind } from "./types.js";
 import type { TailLightAlert } from "./vehicles.js";
 
 export type Lang = "hi" | "en";
@@ -20,6 +20,7 @@ export interface CabMessage {
 
 const HINDI_NUM: Record<number, string> = {
   20: "bees",
+  25: "pachchees",
   30: "tees",
   40: "chaalis",
   50: "pachaas",
@@ -111,6 +112,34 @@ export function cabMessage(sig: BlockSignal, kind: VehicleKind, myKm: number, la
         spoken: "",
       };
   }
+}
+
+const ZONE_WORD: Record<SpeedZone["kind"], { hi: string; hiSpoken: string; en: string }> = {
+  village: { hi: "गाँव", hiSpoken: "gaon", en: "Village" },
+  market: { hi: "बाज़ार", hiSpoken: "bazaar", en: "Market" },
+  school: { hi: "स्कूल", hiSpoken: "school", en: "School" },
+  curve: { hi: "तीखा मोड़", hiSpoken: "tez mod", en: "Sharp bend" },
+};
+
+/**
+ * A village, school, market or bend set by the road authority. Spoken once, 500 m before it:
+ * the moment a rural driver must come down from highway speed.
+ */
+export function zoneMessage(z: SpeedZone, kmh: number, distanceM: number, lang: Lang): CabMessage {
+  const w = ZONE_WORD[z.kind];
+  const hi = lang === "hi";
+  const where = distanceM > 0 ? (hi ? `${roundDist(distanceM)} m आगे` : `in ${roundDist(distanceM)} m`) : hi ? "आप इसमें हैं" : "you are in it";
+  const people = z.kind === "curve" ? "" : hi ? " Log aur jaanwar sadak par ho sakte hain." : " People and animals may be on the road.";
+  return {
+    state: "slow",
+    title: hi ? w.hi : w.en,
+    line: `${z.name} · ${where}`,
+    big: null,
+    maxKmh: kmh,
+    spoken: hi
+      ? `Aage ${w.hiSpoken}, ${z.name}. Speed ${hiNumber(kmh)} tak rakhein.${people}`
+      : `${w.en} ahead, ${z.name}. Keep to ${kmh}.${people}`,
+  };
 }
 
 export function tailLightMessage(a: TailLightAlert, lang: Lang): CabMessage {

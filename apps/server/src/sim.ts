@@ -1,4 +1,4 @@
-import type { Dir, VehicleKind } from "@roadsetu/brain";
+import { zoneNear, type Dir, type VehicleKind } from "@roadsetu/brain";
 import type { World } from "./world.js";
 
 /**
@@ -94,6 +94,9 @@ export class FleetSim {
           if (sig.state === "hold") target = Math.min(target, 15);
           else if (max != null) target = Math.min(target, max);
         }
+        // Village, school and bend limits (compliant drivers start slowing 500 m before).
+        const zone = v.complies ? zoneNear(this.world.corridor, v.km, v.dir, v.kind, this.world.clock()) : null;
+        if (zone) target = Math.min(target, zone.kmh);
         // Queue behind a slower or stopped vehicle in the same direction.
         const ahead = this.vehicles
           .filter((o) => o !== v && o.dir === v.dir)

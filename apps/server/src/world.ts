@@ -1,6 +1,8 @@
 import {
   blockIndexAt,
   cabMessage,
+  zoneMessage,
+  zoneNear,
   computeSignals,
   CORRIDORS,
   detectSuddenStop,
@@ -373,6 +375,11 @@ export class World {
     let message = signal
       ? cabMessage(signal, me.kind, me.km, lang)
       : cabMessage({ state: "nodata" } as BlockSignal, me.kind, me.km, lang);
+    // A village, school or bend ahead: its lower limit replaces a higher (or missing) block speed.
+    if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
+      const z = zoneNear(this.corridor, me.km, me.dir, me.kind, now);
+      if (z && (message.maxKmh == null || z.kmh < message.maxKmh)) message = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
+    }
     if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
       const tail = virtualTailLight(me, [...this.positions.values()], signal?.visM ?? null, now);
       if (tail) message = tailLightMessage(tail, lang);

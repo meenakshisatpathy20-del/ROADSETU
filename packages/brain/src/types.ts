@@ -51,6 +51,24 @@ export interface Block {
   kmEnd: number;
 }
 
+/**
+ * A fixed stretch where the road authority sets a lower speed: a village or market the road runs
+ * through, a school, a blind curve. On rural highways this is where speed kills most: a 60–80 km/h
+ * road becomes a street with people, cattle and tractors on it, often unlit.
+ */
+export interface SpeedZone {
+  kmStart: number;
+  kmEnd: number;
+  kind: "village" | "school" | "market" | "curve";
+  name: string;
+  /** Limit for light vehicles by day. */
+  kmh: number;
+  /** Limit for trucks, buses and tractors, if lower. */
+  heavyKmh?: number;
+  /** Limit after dark (18:00–06:00 India time), if lower: unlit villages. */
+  nightKmh?: number;
+}
+
 export interface Corridor {
   id: string;
   name: string;
@@ -78,6 +96,8 @@ export interface Corridor {
   dirNames?: { up: string; down: string };
   /** Short road name for SMS and alerts (e.g. "Yamuna Expwy"). */
   shortName?: string;
+  /** Fixed lower-speed stretches set by the road authority (villages, schools, curves). */
+  zones?: SpeedZone[];
 }
 
 export type SignalState =

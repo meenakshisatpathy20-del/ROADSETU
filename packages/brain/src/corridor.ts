@@ -1,4 +1,4 @@
-import type { VehicleKind, Block, Corridor, Dir } from "./types.js";
+import type { SpeedZone, VehicleKind, Block, Corridor, Dir } from "./types.js";
 
 /** All blocks of a corridor, for both directions. Block index 0 starts at kmStart. */
 export function buildBlocks(c: Corridor): Block[] {
@@ -84,6 +84,12 @@ export const RURAL_SUGAR_BELT: Corridor = {
   postedKmh: { car: 60, two_wheeler: 50, truck: 50, bus: 50, tractor: 25 },
   layout: "two_way",
   stopZonesKm: [],
+  // Illustrative zones of the kind every rural state highway has: the road authority enters them once.
+  zones: [
+    { kmStart: 3.2, kmEnd: 4.0, kind: "school", name: "Kheri school", kmh: 30 },
+    { kmStart: 9.6, kmEnd: 10.8, kind: "market", name: "Jansath bazaar", kmh: 40, heavyKmh: 30, nightKmh: 30 },
+    { kmStart: 14.4, kmEnd: 14.9, kind: "curve", name: "canal bridge bend", kmh: 40, heavyKmh: 30 },
+  ],
   demoStartKm: 6.5,
   dirNames: { up: "Shamli", down: "Muzaffarnagar" },
   shortName: "Rural road",
@@ -111,4 +117,32 @@ export function inSeason(c: Corridor, now: number): boolean {
 /** The posted limits in force at this moment. */
 export function postedNow(c: Corridor, now: number): Record<VehicleKind, number> {
   return inSeason(c, now) ? c.season!.postedKmh : c.postedKmh;
+}
+
+/** Announce a speed zone this far before it starts. */
+export const ZONE_WARN_M = 500;
+
+function istHour(now: number): number {
+  return new Date(now + 5.5 * 3600_000).getUTCHours();
+}
+
+/** The zone limit for one vehicle kind at this moment (night limits apply 18:00–06:00 IST). */
+export function zoneKmh(z: SpeedZone, kind: VehicleKind, now: number): number {
+  const heavy = kind === "truck" || kind === "bus" || kind === "tractor";
+  const h = istHour(now);
+  const night = h >= 18 || h < 6;
+  return Math.min(z.kmh, heavy ? z.heavyKmh ?? z.kmh : z.kmh, night ? z.nightKmh ?? z.kmh : z.kmh);
+}
+
+/** The zone the vehicle is in, or the next one within ZONE_WARN_M ahead in its direction. */
+export function zoneNear(c: Corridor, km: number, dir: Dir, kind: VehicleKind, now: number): { zone: SpeedZone; distanceM: number; kmh: number } | null {
+  let best: { zone: SpeedZone; distanceM: number; kmh: number } | null = null;
+  for (const z of c.zones ?? []) {
+    const inside = km >= z.kmStart && km <= z.kmEnd;
+    const d = inside ? 0 : distanceAheadM(dir, km, dir === "up" ? z.kmStart : z.kmEnd);
+    if (!inside && (d <= 0 || d > ZONE_WARN_M)) continue;
+    const kmh = zoneKmh(z, kind, now);
+    if (!best || d < best.distanceM) best = { zone: z, distanceM: d, kmh };
+  }
+  return best;
 }

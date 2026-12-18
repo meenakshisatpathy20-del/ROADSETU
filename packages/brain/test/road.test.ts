@@ -40,3 +40,27 @@ describe("GPS to km on the real road", () => {
     expect(directionOf(l, null, 3, 3.999)).toBeNull(); // too little movement
   });
 });
+
+import { CORRIDORS, zoneNear, zoneMessage } from "../src/index.js";
+
+describe("village, school and bend zones (rural roads)", () => {
+  const R = CORRIDORS["rural-sugar-belt"];
+  const day = Date.parse("2026-12-18T06:00:00Z"); // 11:30 IST
+  const night = Date.parse("2026-12-18T16:00:00Z"); // 21:30 IST
+  it("warns 500 m before a village in the direction of travel, not behind it", () => {
+    expect(zoneNear(R, 9.2, "up", "car", day)?.zone.name).toBe("Jansath bazaar");
+    expect(zoneNear(R, 9.2, "down", "car", day)).toBeNull(); // driving away from it
+    expect(zoneNear(R, 8.9, "up", "car", day)).toBeNull(); // still 700 m out
+  });
+  it("is lower for heavy vehicles and after dark", () => {
+    expect(zoneNear(R, 10, "up", "car", day)?.kmh).toBe(40);
+    expect(zoneNear(R, 10, "up", "truck", day)?.kmh).toBe(30);
+    expect(zoneNear(R, 10, "up", "car", night)?.kmh).toBe(30);
+  });
+  it("speaks a fixed sentence with the limit", () => {
+    const z = zoneNear(R, 9.2, "up", "car", day)!;
+    const m = zoneMessage(z.zone, z.kmh, z.distanceM, "en");
+    expect(m.maxKmh).toBe(40);
+    expect(m.spoken).toBe("Market ahead, Jansath bazaar. Keep to 40. People and animals may be on the road.");
+  });
+});
