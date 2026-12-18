@@ -1,9 +1,223 @@
 # RoadSetu
 
-**जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu watches.*
+**जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu sees for you.*
 
-Railway-style block signals for India's foggy highways. When a vehicle stops in fog, every vehicle in the blocks behind it hears about it before it can see it.
+**Trusted signals for India's foggy highways.** Trains in fog run on block signals. Pilots have air traffic control. Drivers in fog have nothing. RoadSetu gives every kilometre of highway a trusted signal. It speaks that signal in Hindi on the driver's phone, without the driver looking at the screen. And once a person approves, it alerts every phone near the crash, even phones without the app.
 
-> Research prototype. Advisory only, not an official traffic order.
+**Live demo:** _link after AWS deploy_ · **Video (3 min):** _YouTube link_ · **Video (2 min, IIT Madras):** _Drive link_ · **Deck:** _link_
 
-Work in progress during Winter Hacks (Dec 17–20, 2026). Full README coming as the build lands.
+> Research prototype for Winter Hacks 2026 (WeMakeDevs × AWS) and the IIT Madras Road Safety Hackathon 2027, Theme 1: *Safer Speeds on Rural Roads and Highways*. Advisory only: road signs and police instructions always come first.
+
+![RoadSetu home: the foggy-morning replay on the Yamuna Expressway, with a live driver's phone](docs/img/home.png)
+
+---
+
+## 1. The morning this is built for
+
+**16 December 2025, about 4:30 am. Yamuna Expressway, milestone 127, near Mathura, on the carriageway towards Noida.**
+
+In dense fog, three cars collided. Then buses drove into them, one after another, unable to see what was in front of them. Eight buses caught fire. Thirteen people died, most of them of burns (as reported by PTI and others).
+
+Two failures killed people that morning:
+
+1. **Nobody behind the first crash was told.** Each driver found the wreck only when they were already too close to stop.
+2. **Nobody in the stopped queue was told to get out.** The people in stopped vehicles are the next ones to be hit, and a bus full of sleeping passengers is a trap.
+
+This is not rare. According to MoRTH, *Road Accidents in India 2025*, published December 2026:
+
+| Figure | 2025 |
+|---|---|
+| Deaths in fog and mist | **17,015**, up 12.6% from 2024 |
+| Deaths in rear-end crashes | **44,114**, the largest collision type, up 17.9% |
+| Deaths in crashes into parked vehicles | **4,716** |
+| Share of road deaths linked to over-speeding | **70.4%** |
+
+**Fog turns a legal speed into over-speeding.** At 50 m visibility, even 60 km/h is faster than a driver can stop within what they can see.
+
+The brief for Winter Hacks asks us to *"help someone get home through the fog"*. This is that.
+
+## 2. What RoadSetu does
+
+RoadSetu has four screens, all live on the same signals:
+
+| Screen | For | What it does |
+|---|---|---|
+| **Setu Cab** | Drivers of a truck, bus, car, two-wheeler or tractor | One big signal and a spoken sentence. A tone comes before every instruction, so the driver knows how serious it is without looking. Voice-first while moving. |
+| **Setu Control** | Highway control room (NHAI, UP police, 1033) | Block signals for both carriageways. Proposals that wait for a person's decision. Live speed compliance. A full audit log. |
+| **Setu Reporter** | Toll staff, patrol, citizens | A report in two taps. Staff reports need a code; citizens' reports are medium trust. |
+| **Setu Feed** | Signboards, map apps, alert systems | An open JSON feed, a variable-message-sign preview, and the public alert as CAP 1.2 XML plus SMS. |
+
+**The three things that matter most:**
+
+1. **The truck you can't see, announced before you see it.** A stopped vehicle turns its own 1 km block and the two blocks behind it red, and the block before that yellow. Every phone behind hears *"खतरा आगे"* ("danger ahead"). It also hears a distant warning up to 5 km out: *"Danger 3.3 km ahead · vehicle stopped"*. Inside the red zone, the speed steps down 40 → 30 → 20 km/h towards the hazard, as in work-zone practice (IRC:SP:55), instead of one sudden drop.
+2. **After the stop: get out, behind the barrier.** If a phone has been stopped for 10 s in fog, or creeping in a stop-and-go queue, the cab drops everything else and says one thing. Hazard lights on. Everyone out by the left door. Go behind the crash barrier, never stand behind the vehicle. For a bus: get the passengers out. 112 is one tap. Almost every fog project warns the vehicle that is still moving. This one also protects the people who have already stopped.
+3. **Every phone near the crash, not only app users.** A confirmed red zone becomes a **proposed** public alert in the format of India's SACHET alert system (CAP 1.2). SACHET can send it by cell broadcast and SMS to every phone in the area, including basic phones and locked screens. A person approves it first. Example SMS, 152 characters, one message:
+   > RoadSetu ALERT: Yamuna Expwy km 127-130 Noida ki taraf: KHATRA, vahan ruka hai. Speed 20 tak, doori rakhein. Rukna pade to sab railing ke peeche jayein.
+
+   (Roughly: "Danger towards Noida at km 127–130: a vehicle has stopped. Keep to 20, keep your distance. If you have to stop, everyone behind the railing.")
+
+| Driver, approaching | Driver, stopped in the queue | Control room |
+|---|---|---|
+| ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) | ![Control: block strip, decisions for a person, public alert issued](docs/img/control.png) |
+
+**It is also for every day, not only for fog.** The same red protects against a truck broken down in the lane at night, all year round.
+
+Before a trip, the cab shows the road ahead. After it, a trip report shows the warnings received and the share of time spent within the advised maximum. The fog-season limits are built in: on the Yamuna Expressway, from 15 Dec to 15 Feb, light vehicles drop from 100 to 75 km/h and heavy vehicles from 80 to 60. A green block in January therefore says 75, not 100.
+
+## 3. How it works
+
+### The rules (code decides, AI only words)
+
+Every signal comes from fixed, unit-tested rules in [`packages/brain`](packages/brain). No AI model ever sets a signal or a speed.
+
+| Rule | What it does |
+|---|---|
+| **Blocks, like a railway** | Each carriageway is cut into 1 km blocks. Each block has one state: 🟢 clear, 🟡 slow, 🔴 danger, 🟣 hold, or ⚪ no data. |
+| **Speed from physics and policy** | Max speed = the lowest of three: (a) the speed at which you can stop within 70% of the visibility (reaction time 2.5 s; road friction 0.35 for cars, 0.30 for two-wheelers, 0.25 for heavy vehicles); (b) the fog policy band (100–200 m: 60 light / 50 heavy; 50–100 m: 40 / 30); (c) the posted limit for the season. |
+| **Under 50 m, no number** | No safe speed exists, so the block goes to 🟣 hold. A convoy at the nearest toll plaza upstream is proposed, and a person approves it. |
+| **Trust, not crowds** | Toll staff, patrol and cameras are high trust. Driver voice, helpline calls, auto-flare (a phone's hard stop) and slowdowns from probe phones are medium trust: they need two different senders. Weather models are low trust and never change a signal on their own. |
+| **Never a stale green** | Evidence expires after 20 minutes. In fog watch, a block with no fresh evidence is grey, never green. Danger clears only when toll staff or patrol report the spot clear. |
+| **Slow to relax** | A worse state applies at once. A better state must hold for 10 minutes first, so the signal does not flicker. |
+| **Virtual tail-light** | If a slower vehicle ahead in your lane is too close to stop for in this fog, your phone warns you, even if no one has reported anything. The idea comes from aircraft collision avoidance (TCAS). |
+| **A person decides** | Convoys, public alerts and fog watch are only proposed by the rules. Nothing reaches drivers until an officer approves it. |
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    T[Toll staff / patrol<br/>staff code]:::hi
+    C[Cameras]:::hi
+    V[Driver voice<br/>auto-flare · probes]:::mid
+    P[Citizen / helpline]:::mid
+    W[Airport weather<br/>METAR]:::lo
+  end
+  T & C & V & P --> B[Signal brain<br/>blocks · trust · expiry]
+  W -->|rule: fog risk| Q
+  B --> Q[Proposals<br/>convoy · public alert · fog watch]
+  Q -->|officer approves| O((Setu Control))
+  B -->|WebSocket| Cab[Setu Cab<br/>tone + Polly voice]
+  O -->|approved| SNS[Amazon SNS] --> SMS[SMS · email · CAP 1.2<br/>to SACHET gateway]
+  B --> F[Setu Feed<br/>JSON · VMS · CAP]
+  GPS[Phone GPS] -->|Amazon Location<br/>road line| B
+  Bed[Amazon Bedrock] -.drafts only.-> O
+  classDef hi fill:#e6f4ea,stroke:#1e7e34;
+  classDef mid fill:#fff4d6,stroke:#b8860b;
+  classDef lo fill:#eee,stroke:#888;
+```
+
+### Where AWS fits (Mumbai, ap-south-1)
+
+Every AWS piece is optional. The same code runs on a laptop with no AWS account, using the phone's own voice and rule-written text. One CloudFormation template, [`infra/roadsetu.yaml`](infra/roadsetu.yaml), deploys everything; see [`infra/DEPLOY.md`](infra/DEPLOY.md).
+
+| Service | Why it is here |
+|---|---|
+| **Amazon Polly** (Kajal, neural) | Speaks every fixed instruction in natural Hindi and Indian English. Many low-cost Android phones have no usable Hindi voice of their own. If Polly fails, the phone's voice takes over. |
+| **Amazon Location Service** (Routes v2) | Gives the real centreline of the expressway. A phone's GPS fix is placed on it to find its km and carriageway, so a real drive works, not only the demo. |
+| **Amazon SNS** | When an officer approves a public alert, it is published once to every subscriber type. SMS subscribers get the 160-character text, email subscribers get the text and a CAP link, and HTTPS or SQS subscribers (an alert gateway, a state control room) get the CAP 1.2 XML. |
+| **Amazon Bedrock** (Nova Lite) | Writes drafts for a person, never a signal: (1) the wording of a fog-risk proposal, where the rule, using Agra and Delhi airport weather, decides whether to propose; (2) a shift handover from the audit log; (3) mapping a driver's unmatched words to one of five fixed voice commands, or to none. |
+| **Amazon EC2 + CloudFront** | One small server in Mumbai behind CloudFront. CloudFront gives HTTPS (phones allow GPS and the microphone only on HTTPS) and carries the live WebSocket updates. |
+
+## 4. Set up and run
+
+### On your laptop (no AWS account needed, about 2 minutes)
+
+```bash
+git clone https://github.com/meenakshisatpathy20-del/ROADSETU-WINTER-HACKS.git
+cd ROADSETU-WINTER-HACKS
+npm install
+npm run local
+```
+
+This needs Node 20 or later. Open <http://localhost:8080> and press **▶ Run the foggy morning**. To be a driver, scan the QR code with a phone on the same Wi-Fi, or open <http://localhost:8080/cab>. Each visitor gets a private sandbox with its own staff code.
+
+To run the tests:
+
+```bash
+npm test
+```
+
+### On AWS
+
+```bash
+aws cloudformation deploy --region ap-south-1 --stack-name roadsetu \
+  --template-file infra/roadsetu.yaml --capabilities CAPABILITY_IAM \
+  --parameter-overrides StaffCode=CHOOSE-A-CODE AlertEmail=you@example.com
+```
+
+Full steps, including costs and how to remove everything: [`infra/DEPLOY.md`](infra/DEPLOY.md).
+
+### What to try (about 3 minutes)
+
+1. On **Home**, press **▶ Run the foggy morning**. Watch the replay at milestone 127 with the phone beside it: grey, then yellow, then the distant warning, then red.
+2. Open **Setu Control**. **Approve the 📣 public alert**, then open **CAP 1.2 XML**.
+3. Open **Setu Cab** in Hindi as a bus driver and drive into the queue. After 10 s stopped, the cab tells you to get the passengers out, behind the barrier.
+4. On **Home**, choose **🚜 Rural road at night**: a tractor-trolley with no tail-lights, on a two-way road with no cameras.
+5. Open **Setu Feed** to see the signboard, the JSON feed and a basic phone receiving the alert.
+
+## 5. Data
+
+Every number in this project is one of four kinds, and is labelled as such.
+
+| Kind | Examples | Source |
+|---|---|---|
+| ✅ **Official** | Fog deaths 17,015 (2025); rear-end deaths 44,114; over-speeding 70.4%; expressway 165.5 km with toll plazas at km 38, 95 and 150; fog-season limits 75/60 | MoRTH, *Road Accidents in India 2025* (Tables 1.5, 3.8); YEIDA; Gautam Buddh Nagar traffic police (as reported) |
+| ✅ **Measured from public data** | Lucknow airport (VILK) visibility fell from 1,200 m to under 50 m between 00:00 and 03:30 on 16 Dec 2025, while Delhi airport read 1.2–1.5 km. **Airport weather misses road fog**, so RoadSetu signals from the road itself. | METAR archive, Iowa Environmental Mesonet |
+| 🧮 **Calculated** | Stopping-sight speeds and step-down speeds | Formulas in [`packages/brain/src/speed.ts`](packages/brain/src/speed.ts), unit-tested |
+| 🎭 **Simulated** | The 70-vehicle fleet, the replay, the compliance percentage | [`apps/server/src/sim.ts`](apps/server/src/sim.ts). Simulated vehicles obey the advice 60% of the time. Always labelled **simulated** on screen. |
+
+**The replay is a reconstruction, not a recording.** It asks: *what if RoadSetu had been running that morning?* The crash time, place, carriageway and sequence follow the press reports. The cameras, patrol and phones in the replay are simulated.
+
+## 6. Results: tests, numbers and where it fails
+
+**Tests:** 57 automated tests, all passing:
+- **42** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, CAP and SMS format, GPS-to-km.
+- **15** on the server: the 16 Dec replay, the convoy and public-alert approvals, the after-stop advice, the rural night, and the fog-risk rule on real Indian METARs.
+
+A browser run also drives every screen end to end: Home, Cab (in Hindi and English, demo and GPS), Control approvals, Reporter (with and without a staff code), Feed, and the trip report.
+
+**What the replay shows** (simulated):
+- A phone 4 km behind the crash is warned at once, from a grey block: *"Danger 4.1 km ahead"*.
+- In the red zone it is told 40 → 30 → 20 km/h.
+- In the queue it is told to get out.
+- Every phone near km 127–130 is sent the public alert seconds after the officer approves it.
+
+**Security checked:**
+- A patrol report without the staff code is refused (403).
+- A citizen cannot report a road "clear".
+- Two fake citizen ids from one network count as one sender, so they produce only 🟡, never 🔴.
+
+**Where it fails (honestly):**
+
+| Situation | What works | What doesn't, yet |
+|---|---|---|
+| Night | The cab turns dark after sunset, and every instruction is spoken. | Fewer people report at night, so more blocks show grey. Grey is honest, but it is not help. |
+| Rain and dust | The same visibility rules apply. | Friction values are for dry-to-damp roads; heavy rain is not modelled yet. |
+| Rural two-lane roads | Tested on a two-way corridor with a tractor (max 25 km/h). | Few cameras or patrols there; it depends on phones, and weak data slows updates. |
+| No network | The cab shows "signal lost" within 20 s instead of keeping an old green. An approved public alert still reaches phones by cell broadcast and SMS. | The cab itself needs data. |
+| Wrong reports | Medium-trust reports need two senders; the server decides trust. | A determined group with several phones could fake a slowdown. Patrol confirmation limits the damage. |
+| Driver distraction | One big symbol, no map, tone first, no typing while moving. | **Not yet tested with real drivers in a moving vehicle.** That is the first pilot step. |
+| Locked screen | Audio-only mode keeps the page alive with a black screen; public alerts reach locked phones. | A web page cannot run with the screen locked on most phones; a native app is needed. |
+| SMS in India | SNS publishes the approved SMS. | Business SMS to Indian numbers needs DLT registration. In a pilot, the partner (NHAI, a state transport body) sends it under their registration. |
+
+## 7. Demo, video and deck
+
+- Live demo: _link after AWS deploy_
+- Winter Hacks video (≤ 3 min): _YouTube link_
+- IIT Madras video (≤ 2 min): _Drive link_
+- Deck (≤ 10 slides): _link_
+- Write-up: _link_
+
+## 8. Team
+
+**Meenakshi Satpathy**, solo: research, rules, server, web app, AWS and documents.
+
+Built during Winter Hacks, 17–20 December 2026. All code in this repository was written in the event window; see the commit history.
+
+## Credits and licence
+
+- Fonts: Noto Sans and Noto Sans Devanagari (SIL OFL). 3D: three.js (MIT). QR codes: qrcode (MIT).
+- Data: MoRTH, YEIDA, Iowa Environmental Mesonet (METAR archive), aviationweather.gov.
+- Alert format: OASIS CAP 1.2, as used by India's SACHET integrated alert system (NDMA, C-DOT).
+
+MIT licence: see [LICENSE](LICENSE).

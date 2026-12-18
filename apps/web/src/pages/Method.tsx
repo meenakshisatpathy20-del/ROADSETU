@@ -31,7 +31,7 @@ const FAILS: [string, string, string][] = [
   ["Night", "Works: the cab turns dark after sunset and every instruction is spoken.", "Fewer reporters at night; more blocks show grey (no data). Grey is honest, but it is not help."],
   ["Rain and dust", "The same visibility rules apply to any low visibility.", "Friction values are for dry-to-damp roads. Heavy rain needs lower friction; not yet modelled."],
   ["Rural two-lane roads", "Tested on a two-way rural corridor with tractors (max 25 km/h).", "Few cameras or patrols; depends on phones. Weak mobile data delays updates."],
-  ["No network", "The cab shows “signal lost” within 20 s instead of keeping an old green.", "No offline warnings yet. SMS or FM fallback is future work."],
+  ["No network", "The cab shows “signal lost” within 20 s instead of keeping an old green.", "An approved public alert reaches phones with no data by cell broadcast and SMS, but the cab itself needs data. Offline in-app warnings are future work."],
   ["Wrong reports", "Medium-trust reports need two senders; trust is decided by the server.", "A determined group with several phones could fake a slowdown. Patrol confirmation limits the damage."],
   ["Driver distraction", "One big symbol, no map, tones and voice first, no typing while moving.", "Not yet tested with real drivers. Needs a study before any rollout."],
   ["Locked screen", "Audio-only mode keeps the page alive with a dark screen; public alerts reach locked phones by cell broadcast.", "A web page cannot run with the screen locked on most phones. A native app or the SACHET link is needed for that."],
