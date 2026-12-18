@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
 import type { Corridor } from "@roadsetu/brain";
-import { haversineM, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneMessage, zoneNear, type SpeedSample } from "@roadsetu/brain";
+import { deadReckon, haversineM, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneInWindow, zoneMessage, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
@@ -26,6 +26,10 @@ const T = {
     stop: "गाड़ी रुकी है",
     help: "मदद",
     mic: "🎤 बोलें",
+    listening: "🎤 सुन रहा है…",
+    notHeard: "Sunai nahin diya. Neeche ka button dabaiye.",
+    notHeardLine: "सुनाई नहीं दिया · नीचे का बटन दबाएँ",
+    install: "📲 होम स्क्रीन पर जोड़ें",
     askVis: "कितनी दूर तक दिख रहा है?",
     askVisSay: "Kitni door tak dikh raha hai? Boliye: pachaas, sau, ya do sau.",
     askVisHint: "बोलें: “पचास”, “सौ”, “दो सौ” · या साथी बटन दबाएँ",
@@ -37,6 +41,12 @@ const T = {
     co: "सहयात्री के लिए बटन",
     end: "सफ़र खत्म",
     report: "सफ़र रिपोर्ट",
+    useful: "क्या इस सफ़र में RoadSetu काम आया?",
+    yes: "👍 हाँ",
+    no: "👎 नहीं",
+    whatWrong: "क्या गड़बड़ हुई?",
+    issues: { too_many: "बहुत ज़्यादा चेतावनी", wrong_place: "गलत जगह बताया", could_not_hear: "सुनाई नहीं दिया", too_late: "देर से बताया" },
+    thanks: "धन्यवाद! आपका जवाब पायलट की असली रिपोर्ट में गिना जाएगा।",
     warnings: "चेतावनियाँ मिलीं",
     within: "समय सलाह की गति के अंदर",
     nudges: "बार गति याद दिलाई",
@@ -58,6 +68,10 @@ const T = {
     stop: "Vehicle stopped",
     help: "Help",
     mic: "🎤 Speak",
+    listening: "🎤 Listening…",
+    notHeard: "I didn't catch that. Please tap a button below.",
+    notHeardLine: "Didn't catch that · tap a button below",
+    install: "📲 Add to home screen",
     askVis: "How far can you see?",
     askVisSay: "How far can you see? Say fifty, a hundred, or two hundred.",
     askVisHint: "Say “fifty”, “a hundred”, “two hundred” · or a co-passenger taps",
@@ -69,6 +83,12 @@ const T = {
     co: "Buttons for a co-passenger",
     end: "End trip",
     report: "Trip report",
+    useful: "Was RoadSetu useful on this trip?",
+    yes: "👍 Yes",
+    no: "👎 No",
+    whatWrong: "What went wrong?",
+    issues: { too_many: "Too many alerts", wrong_place: "Wrong place", could_not_hear: "Couldn't hear it", too_late: "Came too late" },
+    thanks: "Thank you! Your answer counts in the pilot's real-use report.",
     warnings: "warnings received",
     within: "of the time within the advised max",
     nudges: "speed reminders",
@@ -183,12 +203,21 @@ export function Cab() {
   const [audioOnly, setAudioOnly] = useState(false);
   const [mode, setMode] = useState<"demo" | "gps">("demo");
   const [gpsNote, setGpsNote] = useState("");
+  /** Off the road in GPS mode: the last signal is not about where you are, so it is not shown. */
+  const [offRoad, setOffRoad] = useState(false);
   const gpsWatch = useRef<number | null>(null);
   const motion = useRef<{ t: number; speedKmh: number; accelG?: number }[]>([]);
   /** Live GPS speed (still known in a dead zone) and when the last cab state arrived. */
   const gpsSpeed = useRef<number | null>(null);
   const cabAt = useRef(0);
-  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number; vis: number }>(null);
+  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number; vis: number; mode: "demo" | "gps"; kind: VehicleKind }>(null);
+  /** After the trip: null = not asked yet, "no" = waiting for what went wrong, "sent" = done. */
+  const [fb, setFb] = useState<null | "no" | "sent">(null);
+  async function sendFeedback(useful: boolean, issue: string | null = null) {
+    if (!ended) return;
+    setFb("sent");
+    try { await post("/api/feedback", { world, mode: ended.mode, kind: ended.kind, useful, issue, warnings: ended.warnings, withinPct: ended.withinPct, minutes: ended.minutes }); } catch { /* best effort */ }
+  }
   const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0, nudges: 0, vis: 0 });
   const { state: road } = useWorld(world);
   useTick(1000);
@@ -206,11 +235,7 @@ export function Cab() {
       trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0, nudges: 0, vis: 0 };
       setCab(r.state);
       setLastBeat(Date.now());
-      try {
-        await (navigator as any).wakeLock?.request("screen");
-      } catch {
-        /* wake lock not available: fine */
-      }
+      await keepAwake();
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -267,8 +292,11 @@ export function Cab() {
             heading: p.coords.heading ?? undefined,
             samples: motion.current.slice(-20),
           });
-          if (!r.onRoad) setGpsNote(lang === "hi" ? "आप यमुना एक्सप्रेसवे पर नहीं हैं। एक्सप्रेसवे पर आते ही संकेत शुरू होंगे।" : "You are not on the Yamuna Expressway. Signals start once you are on it.");
-          else if (!r.inPilot) setGpsNote(lang === "hi" ? "पायलट हिस्सा km 95–155 है। अभी आपके लिए डेटा नहीं।" : "The pilot stretch is km 95–155. No data for your km yet.");
+          const roadName = road?.corridor.shortName ?? road?.corridor.name ?? "";
+          const span = road ? `km ${road.corridor.kmStart}–${road.corridor.kmEnd}` : "";
+          setOffRoad(!r.onRoad);
+          if (!r.onRoad) setGpsNote(lang === "hi" ? `आप ${roadName} पर नहीं हैं। सड़क पर आते ही संकेत शुरू होंगे।` : `You are not on ${roadName}. Signals start once you are on it.`);
+          else if (!r.inPilot) setGpsNote(lang === "hi" ? `पायलट हिस्सा ${span} है। अभी आपके लिए डेटा नहीं।` : `The pilot stretch is ${span}. No data for your km yet.`);
           else setGpsNote("");
           if (r.state) {
             cabAt.current = Date.now();
@@ -298,9 +326,11 @@ export function Cab() {
 
   const lost = vehicleId != null && Date.now() - lastBeat > LOST_AFTER_MS;
   const offline = lost && cab ? offlineView(cab, road?.corridor ?? savedCorridor(world), gpsSpeed.current, cabAt.current, lang) : null;
-  const msg: CabMessage | null = lost
-    ? offline?.msg ?? { state: "nodata", title: t.lost, line: t.lostLine, big: null, maxKmh: null, spoken: "" }
-    : cab?.message ?? null;
+  const msg: CabMessage | null = offRoad
+    ? { state: "nodata", title: lang === "hi" ? "इस सड़क पर नहीं" : "Not on this road", line: gpsNote, big: null, maxKmh: null, spoken: "" }
+    : lost
+      ? offline?.msg ?? { state: "nodata", title: t.lost, line: t.lostLine, big: null, maxKmh: null, spoken: "" }
+      : cab?.message ?? null;
 
   // Keep the road's fixed zones for dead zones and reloads without network.
   useEffect(() => {
@@ -383,7 +413,7 @@ export function Cab() {
   // Pilot-report style: on a grey block in fog the server asks this driver, rarely, how far they
   // can see. The question is spoken, the phone listens for one word, and big buttons serve a co-passenger.
   const [asking, setAsking] = useState(false);
-  const askOpen = !!cab?.askVisibility && !lost && !ended && !cab?.stopped;
+  const askOpen = !!cab?.askVisibility && !lost && !ended && !cab?.stopped && !offRoad;
   useEffect(() => {
     if (!askOpen) { setAsking(false); return; }
     if (asking) return;
@@ -408,13 +438,15 @@ export function Cab() {
 
   function endTrip() {
     const t0 = trip.current;
-    setEnded({ warnings: t0.warnings, nudges: t0.nudges, vis: t0.vis, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
+    setFb(null);
+    setEnded({ mode, kind, warnings: t0.warnings, nudges: t0.nudges, vis: t0.vis, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
     setVehicleId(null);
     window.speechSynthesis?.cancel();
     player?.pause();
     if (gpsWatch.current != null) navigator.geolocation.clearWatch(gpsWatch.current);
     gpsWatch.current = null;
     setGpsNote("");
+    setOffRoad(false);
   }
 
   async function intent(name: string, extra: Record<string, unknown> = {}) {
@@ -435,6 +467,30 @@ export function Cab() {
     intent("visibility", { visM });
   }
 
+  /** The screen must stay on while driving; the browser drops the lock whenever the page is hidden. */
+  const wake = useRef<any>(null);
+  async function keepAwake() {
+    try {
+      if (!wake.current || wake.current.released) wake.current = await (navigator as any).wakeLock?.request("screen");
+    } catch {
+      /* wake lock not available (old browser, battery saver): audio still works */
+    }
+  }
+  useEffect(() => {
+    if (!vehicleId) { wake.current?.release?.(); wake.current = null; return; }
+    const back = () => { if (document.visibilityState === "visible") keepAwake(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [vehicleId]);
+
+  /** Install as an app (Android Chrome offers this once the page qualifies). */
+  const [installEvt, setInstallEvt] = useState<any>(null);
+  useEffect(() => {
+    const on = (e: Event) => { e.preventDefault(); setInstallEvt(e); };
+    window.addEventListener("beforeinstallprompt", on);
+    return () => window.removeEventListener("beforeinstallprompt", on);
+  }, []);
+
   function listen(answerMode = false) {
     const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!SR) {
@@ -446,10 +502,18 @@ export function Cab() {
     rec.interimResults = false;
     rec.maxAlternatives = 3;
     setListening(true);
+    let heard = false;
+    // Road noise often beats the microphone: say so once, out loud, and point to the big buttons.
+    const notHeard = () => {
+      announce("info", t.notHeard, lang, false);
+      setReply(t.notHeardLine);
+    };
     rec.onresult = (e: any) => {
+      heard = true;
       const texts: string[] = Array.from(e.results[0]).map((a: any) => a.transcript);
       const vis = texts.map((x) => (answerMode || isVisibilityReport(x) ? visibilityFromWords(x) : null)).find((x) => x != null);
       if (vis != null) return answerVisibility(vis);
+      if (answerMode) return notHeard();
       const hit = texts.map(matchIntent).find(Boolean);
       if (hit) intent(hit);
       else if (aws.bedrock)
@@ -458,7 +522,10 @@ export function Cab() {
           .catch(() => setReply(texts[0]));
       else setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`);
     };
-    rec.onend = () => setListening(false);
+    rec.onend = () => {
+      setListening(false);
+      if (!heard && answerMode) notHeard();
+    };
     rec.onerror = () => setListening(false);
     rec.start();
   }
@@ -516,11 +583,33 @@ export function Cab() {
               {ended.vis > 0 && <span><b style={{ fontSize: 26 }}>{ended.vis}</b> {t.visGiven}</span>}
               <span><b style={{ fontSize: 26 }}>{ended.minutes}</b> min</span>
             </div>
+            <div className="trip-fb" aria-live="polite">
+              {fb === null && (
+                <>
+                  <p>{t.useful}</p>
+                  <div className="chips">
+                    <button className="btn small" onClick={() => sendFeedback(true)}>{t.yes}</button>
+                    <button className="btn small ghost" onClick={() => setFb("no")}>{t.no}</button>
+                  </div>
+                </>
+              )}
+              {fb === "no" && (
+                <>
+                  <p>{t.whatWrong}</p>
+                  <div className="chips">
+                    {(Object.keys(t.issues) as (keyof typeof t.issues)[]).map((k) => (
+                      <button key={k} className="btn small ghost" onClick={() => sendFeedback(false, k)}>{t.issues[k]}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {fb === "sent" && <p>✓ {t.thanks}</p>}
+            </div>
           </div>
         )}
         {road && <RouteCheck road={road} lang={lang} t={t} />}
         <p className="note">{t.mount}</p>
-        {aws.gps && road?.corridor.id === "yamuna-mathura" && (
+        {aws.gps && (
           <div className="chips" role="radiogroup" aria-label="Drive mode">
             <button className={`btn small ${mode === "demo" ? "" : "ghost"}`} aria-pressed={mode === "demo"} onClick={() => setMode("demo")}>🎭 {t.demoBtn}</button>
             <button className={`btn small ${mode === "gps" ? "" : "ghost"}`} aria-pressed={mode === "gps"} onClick={() => setMode("gps")}>📍 {t.gpsBtn}</button>
@@ -534,6 +623,11 @@ export function Cab() {
         <button className="btn" style={{ fontSize: 20, padding: 18 }} onClick={start}>
           {ended ? t.again : t.start} →
         </button>
+        {installEvt && (
+          <button className="btn ghost small" onClick={async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => null); setInstallEvt(null); }}>
+            {t.install}
+          </button>
+        )}
         {err && <p style={{ color: "var(--stop)" }}>{err}</p>}
         <p className="note">{t.advisory}</p>
       </div>
@@ -554,7 +648,7 @@ export function Cab() {
       )}
       <div className="cab-bar">
         <span>
-          RoadSetu · {KIND_LABEL[cab?.kind ?? kind].icon} {cab ? `km ${cab.km.toFixed(1)} → ${dirName(road?.corridor, cab.dir)}` : ""}
+          RoadSetu · {KIND_LABEL[cab?.kind ?? kind].icon} {cab && !offRoad ? `km ${cab.km.toFixed(1)} → ${dirName(road?.corridor, cab.dir)}` : ""}
         </span>
         <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
           {cab && <span aria-label="speed">{cab.speedKmh} km/h</span>}
@@ -569,7 +663,7 @@ export function Cab() {
           </button>
         </span>
       </div>
-      {gpsNote && (
+      {gpsNote && !offRoad && (
         <div className="ahead-banner nodata" role="status" style={{ animation: "none", background: "#5b6575" }}>
           📍 <span className="deva">{gpsNote}</span>
         </div>
@@ -597,7 +691,7 @@ export function Cab() {
         </div>
       )}
       <div className="cab-voice">
-        <button className="mic" onClick={() => listen()} aria-pressed={listening}>{listening ? "…" : t.mic}</button>
+        <button className="mic" onClick={() => listen()} aria-pressed={listening}>{listening ? t.listening : t.mic}</button>
         <button onClick={() => intent("ack")}>{t.ack}</button>
         {moving && !showCo ? (
           <button onClick={() => setShowCo(true)} style={{ flexBasis: "100%", fontWeight: 600, fontSize: 13 }}>
@@ -666,21 +760,25 @@ function savedCorridor(world: string): Corridor | null {
 function offlineView(cab: CabState, corridor: Corridor | null, gpsKmh: number | null, at: number, lang: Lang): { msg: CabMessage | null; note: string } {
   const hi = lang === "hi";
   const minutes = Math.max(1, Math.round((Date.now() - at) / 60000));
-  const elapsedS = Math.min(600, (Date.now() - at) / 1000);
-  const kmh = gpsKmh ?? cab.speedKmh;
-  const travelledM = (kmh / 3.6) * elapsedS;
-  const km = cab.km + ((cab.dir === "up" ? 1 : -1) * travelledM) / 1000;
-  const was = cab.message;
+  const elapsedS = (Date.now() - at) / 1000;
+  const r = deadReckon({ km: cab.km, dir: cab.dir, lastKmh: cab.speedKmh, gpsKmh, elapsedS });
+  const travelledM = r ? Math.abs(r.km - cab.km) * 1000 : 0;
   const notes: string[] = [hi ? `सिग्नल नहीं · ${minutes} मिनट` : `No signal · ${minutes} min`];
+  if (r) {
+    const pos = `km ${r.km.toFixed(1)} ± ${r.errM >= 1000 ? `${(r.errM / 1000).toFixed(1)} km` : `${Math.round(r.errM / 50) * 50} m`}`;
+    notes.push(r.unsure ? (hi ? `जगह पक्की नहीं (${pos}) · बोर्ड देखकर चलें` : `Position uncertain (${pos}) · go by the road signs`) : hi ? `अनुमान: ${pos}` : `Estimated ${pos}`);
+  }
   if (cab.ahead && cab.ahead.distanceM - travelledM > 0)
     notes.push(hi ? `पिछली ख़बर: लगभग ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km आगे खतरा` : `Last known: danger about ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km ahead`);
   const note = notes.join(" · ");
+  const was = cab.message;
   // A red or hold from before the dropout stays until we know better.
   if (was.state === "danger" || was.state === "hold") return { msg: { ...was, line: `${was.line} · ${hi ? "पिछली ख़बर" : "last known"}`, spoken: "" }, note };
-  const z = corridor ? zoneNear(corridor, km, cab.dir, cab.kind, Date.now()) : null;
-  if (z) {
-    const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
-    return { msg: { ...m, line: `${m.line} · ${hi ? "सहेजा नक्शा" : "saved map"}` }, note };
-  }
-  return { msg: null, note };
+  if (!r || !corridor) return { msg: null, note };
+  // Any zone inside the error window counts, so the warning comes early, never late.
+  const z = zoneInWindow(corridor, r, cab.dir, cab.kind, Date.now());
+  if (!z) return { msg: null, note };
+  const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
+  const line = r.unsure ? `${z.zone.name} · ${hi ? "आसपास हो सकता है" : "may be near"}` : m.line;
+  return { msg: { ...m, line: `${line} · ${hi ? "सहेजा नक्शा" : "saved map"}` }, note };
 }

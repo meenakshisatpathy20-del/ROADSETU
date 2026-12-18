@@ -280,3 +280,19 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .ask-vis-opts button { min-height: 52px; border-radius: 10px; border: 1px solid #d9b200; background: #fff; font-weight: 700; font-size: 15px; color: #2b2000; cursor: pointer; }
 .ask-vis .note { color: #4a3800; }
 @media (max-width: 380px) { .ask-vis-opts { grid-template-columns: repeat(2, 1fr); } }
+
+/* Trip-end question: real-use evidence for a pilot */
+.trip-fb { margin-top: 12px; border-top: 1px solid var(--line, #e3e7ee); padding-top: 10px; }
+.trip-fb p { margin: 0 0 8px; font-weight: 600; }
+.real-use table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.real-use th, .real-use td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, #e3e7ee); vertical-align: top; }
+.real-use thead th { font-size: 12px; color: var(--muted, #5b6575); font-weight: 600; }
+
+/* Home: three differences, then the four screens as one row of links */
+.screens.three { grid-template-columns: repeat(3, 1fr); }
+.screens.three .screen-card:hover { transform: none; }
+.screen-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.screen-link { display: inline-flex; gap: 6px; align-items: baseline; padding: 10px 14px; border: 1px solid var(--line, #dfe5ee); border-radius: 999px; background: #fff; color: var(--navy); text-decoration: none; font-size: 14px; }
+.screen-link span { color: var(--muted); font-size: 13px; }
+.screen-link:hover { border-color: var(--navy); }
+@media (max-width: 800px) { .screens.three { grid-template-columns: 1fr; } }

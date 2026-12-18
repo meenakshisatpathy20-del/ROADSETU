@@ -18,6 +18,7 @@ export interface WorldState {
   proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "bedrock"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
   compliance: { inScope: number; within: number };
   hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };
+  realUse?: { phonesNow: number; gps: RealUseMode; demo: RealUseMode };
   broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; revision: number; updatedAt: number; zone: { dir: Dir; kmFrom: number; kmTo: number }; delivered?: { via: string; ref: string } | null }[];
 }
 
@@ -124,4 +125,12 @@ export function saveStaffCode(world: string, code: string) {
 /** "Agra" / "Noida" on the expressway; the corridor's own names elsewhere. */
 export function dirName(c: Corridor | undefined, dir: Dir): string {
   return c?.dirNames?.[dir] ?? (dir === "up" ? "km ↑" : "km ↓");
+}
+
+export interface RealUseMode {
+  trips: number;
+  useful: number;
+  issues: Record<"too_many" | "wrong_place" | "could_not_hear" | "too_late", number>;
+  medianWithinPct: number | null;
+  minutes: number;
 }
