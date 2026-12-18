@@ -1,4 +1,4 @@
-import { zoneNear, type Dir, type VehicleKind } from "@roadsetu/brain";
+import { postedNow, zoneNear, type Dir, type VehicleKind } from "@roadsetu/brain";
 import type { World } from "./world.js";
 
 /**
@@ -88,6 +88,8 @@ export class FleetSim {
         v.speedKmh = 0;
       } else if (!v.manual) {
         let target = v.desiredKmh;
+        // Drivers who follow advice also keep the fog-season limit; the rest keep their usual speed.
+        if (v.complies) target = Math.min(target, postedNow(c, this.world.clock())[v.kind]);
         const sig = this.world.signalAt(v.km, v.dir);
         if (sig && v.complies) {
           const max = sig.maxKmh?.[v.kind];

@@ -33,6 +33,9 @@ import {
   type Trust,
   type VehicleKind,
   type VehiclePosition,
+  SpeedLog,
+  limitHere,
+  topHotspots,
 } from "@roadsetu/brain";
 
 /** The server decides trust from the source. A client can never claim its own trust level. */
@@ -143,6 +146,8 @@ export class World {
   notices: Notice[] = [];
   fogWatchActive = true;
   langByVehicle = new Map<string, Lang>();
+  /** Over-limit time per block over the last hour, for the authority's hotspot view. */
+  speedLog = new SpeedLog();
   lastTouched = Date.now();
   private listeners = new Set<() => void>();
   /** Bumped on every change, so the server serialises each state once, not once per socket. */
@@ -198,6 +203,7 @@ export class World {
     const at = p.at ?? this.clock();
     const pos: VehiclePosition = { vehicleId: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: p.speedKmh, at, simulated: p.simulated };
     this.positions.set(p.vehicleId, pos);
+    this.speedLog.add(this.corridor, p.vehicleId, p.km, p.dir, p.speedKmh, limitHere(this.corridor, this.signalAt(p.km, p.dir), p.km, p.kind, at), at);
     // A stop starts under 3 km/h; creeping in a stop-and-go queue (under 15 km/h) does not end it.
     if (p.speedKmh < 3) { if (!this.stoppedSince.has(p.vehicleId)) this.stoppedSince.set(p.vehicleId, at); }
     else if (p.speedKmh >= 15) this.stoppedSince.delete(p.vehicleId);
@@ -360,6 +366,12 @@ export class World {
     return { inScope, within };
   }
 
+  /** Where vehicles broke the limit that applied to them in the last hour, and the top places to act on. */
+  hotspots() {
+    const cells = this.speedLog.summary(this.corridor, this.clock());
+    return { windowMin: Math.round(this.speedLog.windowMs / 60_000), cells, top: topHotspots(cells) };
+  }
+
   signalAt(km: number, dir: Dir): BlockSignal | null {
     const i = blockIndexAt(this.corridor, km);
     return this.snapshot.signals.find((s) => s.dir === dir && s.index === i) ?? null;
@@ -453,6 +465,7 @@ export class World {
     this.broadcasts = [];
     this.motion.clear();
     this.stoppedSince.clear();
+    this.speedLog.clear();
     this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", "World reset");
     this.recompute();
@@ -477,6 +490,7 @@ export class World {
       proposals: this.proposals.slice(-10),
       broadcasts: this.broadcasts.slice(-5).map(({ xml: _x, ...b }) => b),
       compliance: this.compliance(),
+      hotspots: this.hotspots(),
       readings: this.readings.slice(-40),
       serverTime: this.clock(),
     };
