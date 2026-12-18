@@ -1,4 +1,4 @@
-import type { AheadNote, BlockSignal, CabMessage, Corridor, Dir, Reading, SignalSnapshot, VehicleKind } from "@roadsetu/brain";
+import type { AheadNote, StopAdvice, BlockSignal, CabMessage, Corridor, Dir, Reading, SignalSnapshot, VehicleKind } from "@roadsetu/brain";
 
 export type { BlockSignal, CabMessage, Corridor, Dir, Reading, SignalSnapshot, VehicleKind };
 
@@ -28,6 +28,8 @@ export interface CabState {
   message: CabMessage;
   ahead: AheadNote | null;
   notice: string | null;
+  /** Stopped in fog: get out to safety first. */
+  stopped: StopAdvice | null;
   limit: { kmh: number; label: string | null };
   dataAgeMs: number | null;
   simulatedFleet: boolean;

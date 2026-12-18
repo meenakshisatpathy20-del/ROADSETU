@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { post, worldFromUrl } from "../api";
+import { dirName, post, worldFromUrl } from "../api";
 import { ensureSandbox, useWorld } from "../hooks";
 import { Header, Link } from "../components/Header";
 import { Snow } from "../components/Snow";
@@ -67,7 +67,7 @@ export function Landing() {
     setErr("");
     try {
       const { world: id, code } = await sandbox();
-      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 131.4, dir: "up", senderId: "patrol-judge", staffCode: code });
+      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 123.2, dir: "down", senderId: "patrol-judge", staffCode: code });
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -98,8 +98,8 @@ export function Landing() {
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
             <p className="en">Trusted signals when you can't see the road.</p>
             <div className="story">
-              <b>16 Dec 2025, about 4:30 am · Yamuna Expressway, milestone 127, near Mathura.</b> In dense fog, buses and cars drove one after
-              another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told.
+              <b>16 Dec 2025, about 4:30 am · Yamuna Expressway, milestone 127, near Mathura, towards Noida.</b> In dense fog, buses and cars drove one after
+              another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
             </div>
             <p className="sub">
               Fog killed <b>15,115 people</b> on Indian roads in 2024 (MoRTH). Trains have block signals and Fog PASS devices; pilots have air
@@ -113,7 +113,7 @@ export function Landing() {
               </button>
               {!rural && (
                 <button className="btn ghost" onClick={dropTruck}>
-                  Report a second stop at km 131.4
+                  Report a second stop at km 123.2
                 </button>
               )}
               <button className="btn ghost" onClick={runRural} disabled={busy}>
@@ -133,10 +133,10 @@ export function Landing() {
             </div>
           </div>
           <div className="scene-wrap">
-            <WinterScene key={state?.corridor.id} state={state} kmFrom={SCENE_FROM} kmTo={SCENE_TO} />
+            <WinterScene key={state?.corridor.id} state={state} kmFrom={SCENE_FROM} kmTo={SCENE_TO} dir={state?.corridor.demoDir ?? "up"} />
             <LivePhone world={world} />
             <div className="scene-legend" style={{ right: "auto", left: 12 }}>
-              <b style={{ fontSize: 12 }}>Live · km {SCENE_FROM}–{SCENE_TO} towards {state?.corridor.dirNames?.up ?? "Agra"}</b>
+              <b style={{ fontSize: 12 }}>Live · km {SCENE_FROM}–{SCENE_TO} towards {dirName(state?.corridor, state?.corridor.demoDir ?? "up")}</b>
               <span><span className="dot" style={{ background: "var(--go)" }} />Clear</span>
               <span><span className="dot" style={{ background: "var(--slow)" }} />Slow</span>
               <span><span className="dot" style={{ background: "var(--stop)" }} />Danger ahead</span>

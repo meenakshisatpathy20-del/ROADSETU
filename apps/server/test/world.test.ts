@@ -15,27 +15,47 @@ describe("World (integration)", () => {
     expect(r.trust).toBe("medium");
   });
 
-  it("the scripted foggy morning turns the blocks behind the truck red and warns a phone behind", () => {
+  it("the scripted foggy morning (Noida-bound, as on 16 Dec 2025) turns the blocks behind the truck red and warns a phone behind", () => {
     const clock = fakeClock();
     const w = new World("t", "yamuna-mathura", clock.now);
     const sim = new FleetSim(w, 0);
-    sim.add({ id: "phone-car-me", kind: "car", km: 137.4, dir: "up", speedKmh: 50, desiredKmh: 50, complies: true, stopped: false, manual: true });
-    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 137.4, dir: "up", speedKmh: 50, lang: "hi" });
-    for (const step of foggyMorning(140.6).filter((s) => s.atS <= 14)) {
+    sim.add({ id: "phone-car-me", kind: "car", km: 130.6, dir: "down", speedKmh: 50, desiredKmh: 50, complies: true, stopped: false, manual: true });
+    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 130.6, dir: "down", speedKmh: 50, lang: "hi" });
+    for (const step of foggyMorning(127.3).filter((s) => s.atS <= 14)) {
       step.run(w, sim);
       clock.advance(1000);
     }
     w.recompute();
-    const red = w.snapshot.signals.filter((s) => s.dir === "up" && s.state === "danger").map((s) => s.kmStart);
-    expect(red).toEqual([138, 139, 140]);
+    const red = w.snapshot.signals.filter((s) => s.dir === "down" && s.state === "danger").map((s) => s.kmStart);
+    expect(red).toEqual([127, 128, 129]);
+    expect(w.snapshot.signals.filter((s) => s.dir === "up" && s.state === "danger")).toEqual([]);
     const cab = w.cabState("phone-car-me")!;
-    expect(cab.message.state).toBe("slow"); // km 137 is the yellow approach block
-    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 138.2, dir: "up", speedKmh: 40 });
+    expect(cab.message.state).toBe("slow"); // km 130–131 is the yellow approach block
+    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 129.6, dir: "down", speedKmh: 40 });
     w.recompute();
     const cab2 = w.cabState("phone-car-me")!;
     expect(cab2.message.state).toBe("danger");
     expect(cab2.message.spoken).toMatch(/^Khatra aage/);
-    expect(cab2.message.big).toBe("2200 m");
+    expect(cab2.message.big).toBe("2100 m");
+  });
+
+  it("a driver stopped in fog for 10 s is told to get everyone behind the crash barrier", () => {
+    const clock = fakeClock();
+    const w = new World("t", "yamuna-mathura", clock.now);
+    w.setFogWatch(true);
+    w.addReading({ kind: "stopped", source: "patrol", senderId: "p", km: 127.4, dir: "down" });
+    w.updateVehicle({ vehicleId: "bus-1", kind: "bus", km: 127.6, dir: "down", speedKmh: 0, lang: "hi" });
+    w.recompute();
+    expect(w.cabState("bus-1")!.stopped).toBeNull(); // not yet: a few seconds of stop-and-go is normal
+    clock.advance(11_000);
+    w.updateVehicle({ vehicleId: "bus-1", kind: "bus", km: 127.6, dir: "down", speedKmh: 0 });
+    w.recompute();
+    const s = w.cabState("bus-1")!.stopped!;
+    expect(s.steps[1]).toContain("यात्रियों");
+    expect(s.speak).toContain("रेलिंग के पीछे");
+    // Moving again: the advice goes away.
+    w.updateVehicle({ vehicleId: "bus-1", kind: "bus", km: 127.5, dir: "down", speedKmh: 20 });
+    expect(w.cabState("bus-1")!.stopped).toBeNull();
   });
 
   it("a phone 4 km behind the crash gets a distant warning even though its own block has no data", () => {
@@ -116,7 +136,8 @@ describe("World (integration)", () => {
     w.decide(prop.id, true);
     expect(w.broadcasts).toHaveLength(1);
     expect(w.broadcasts[0].xml).toContain("<status>Exercise</status>");
-    expect(w.broadcasts[0].sms).toContain("Yamuna Expwy km 125-128 Agra ki taraf: KHATRA");
+    expect(w.broadcasts[0].sms).toMatch(/Yamuna Expwy km \d+-\d+ (Agra|Noida) ki taraf: KHATRA/);
+    expect(w.broadcasts[0].sms).toContain("railing ke peeche");
   });
 
   it("acknowledgements are counted for drivers in danger blocks", () => {

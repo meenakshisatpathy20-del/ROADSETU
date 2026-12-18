@@ -198,6 +198,16 @@ export function Cab() {
     if (n) announce("info", n.replace(/^[^:]+: /, ""), lang, false);
   });
 
+  // Stopped in fog: the next danger is the vehicle behind. Spoken once per stop, with the danger tone.
+  const stopSpoken = useRef(false);
+  useEffect(() => {
+    const s = lost ? null : cab?.stopped ?? null;
+    if (!s) { stopSpoken.current = false; return; }
+    if (stopSpoken.current) return;
+    stopSpoken.current = true;
+    announce("danger", s.speak, lang);
+  });
+
   // Trip report: each second, is the driver at or under the advised max (5 km/h tolerance)?
   useEffect(() => {
     if (!cab || lost || ended) return;

@@ -60,8 +60,8 @@ export function Feed() {
   const world = worldFromUrl();
   const { state } = useWorld(world);
   const [feed, setFeed] = useState<any>(null);
-  const [km, setKm] = useState(126);
-  const [dir, setDir] = useState<Dir>("up");
+  const [km, setKm] = useState(129);
+  const [dir, setDir] = useState<Dir>("down");
   useEffect(() => {
     get(`/api/feed?world=${world}`).then(setFeed);
   }, [world, state?.snapshot.computedAt]);

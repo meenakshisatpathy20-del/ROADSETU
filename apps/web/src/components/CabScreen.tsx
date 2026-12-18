@@ -6,6 +6,20 @@ export function CabScreen({ msg, cab, lang, lost }: { msg: CabMessage | null; ca
   const state = msg?.state ?? "nodata";
   const ahead = lost ? null : cab?.ahead ?? null;
   const notice = lost ? null : cab?.notice ?? null;
+  const stopped = lost ? null : cab?.stopped ?? null;
+  if (stopped)
+    return (
+      <div className="cab-sig stop-advice" role="alert" aria-live="assertive" data-state="stopped">
+        <div className="t deva">{stopped.title}</div>
+        <ol className="deva">
+          {stopped.steps.map((s, i) => (
+            <li key={i}>{s}</li>
+          ))}
+        </ol>
+        <a className="call-112" href="tel:112">📞 112</a>
+        {msg?.state === "danger" && <div className="l deva" style={{ opacity: 0.85 }}>{msg.title}</div>}
+      </div>
+    );
   return (
     <>
       {ahead && (

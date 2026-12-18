@@ -72,6 +72,8 @@ export interface Corridor {
   stopZoneNames?: string[];
   /** Where a judge's demo drive starts (before the scripted hazard). */
   demoStartKm?: number;
+  /** Direction of the demo drive (the carriageway of the scripted hazard). */
+  demoDir?: Dir;
   /** Place names for the two directions (km increasing = "up"). */
   dirNames?: { up: string; down: string };
   /** Short road name for SMS and alerts (e.g. "Yamuna Expwy"). */

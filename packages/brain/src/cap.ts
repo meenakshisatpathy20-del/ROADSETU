@@ -50,8 +50,8 @@ export function alertSms(c: Corridor, z: AlertZone): string {
   const where = `${road} km ${z.kmFrom}-${z.kmTo} ${towards(c, z.dir)} ki taraf`;
   const text =
     z.state === "danger"
-      ? `RoadSetu ALERT: ${where}: KHATRA, vahan ruka hai. Speed ${z.maxKmh ?? 20} tak, hazard light jalayen, lane mein na rukein.`
-      : `RoadSetu ALERT: ${where}: dikhna 50m se kam. Hazard light jalayen, convoy ke saath chalein, lane mein na rukein.`;
+      ? `RoadSetu ALERT: ${where}: KHATRA, vahan ruka hai. Speed ${z.maxKmh ?? 20} tak, doori rakhein. Rukna pade to sab railing ke peeche jayein.`
+      : `RoadSetu ALERT: ${where}: dikhna 50m se kam. Convoy ke saath chalein. Rukna pade to sab railing ke peeche jayein.`;
   return text.length <= 160 ? text : text.slice(0, 157) + "...";
 }
 
@@ -81,11 +81,11 @@ export function capXml(
         : `Very low visibility (under 50 m), km ${z.kmFrom}–${z.kmTo}`;
     const instruction = danger
       ? hi
-        ? `गति ${z.maxKmh ?? 20} km/h तक कम करें। हैज़र्ड लाइट जलाएँ। लेन में न रुकें।`
-        : `Slow to ${z.maxKmh ?? 20} km/h. Hazard lights on. Do not stop in the lane.`
+        ? `गति ${z.maxKmh ?? 20} km/h तक कम करें, दूरी रखें। रुकना पड़े तो हैज़र्ड लाइट जलाएँ और सब लोग रेलिंग के पीछे जाएँ।`
+        : `Slow to ${z.maxKmh ?? 20} km/h and keep your distance. If you must stop: hazard lights on, everyone out and behind the crash barrier.`
       : hi
-        ? "हैज़र्ड लाइट जलाएँ। कॉन्वॉय के साथ चलें। लेन में न रुकें।"
-        : "Hazard lights on. Follow the convoy. Do not stop in the lane.";
+        ? "कॉन्वॉय के साथ चलें। रुकना पड़े तो हैज़र्ड लाइट जलाएँ और सब लोग रेलिंग के पीछे जाएँ।"
+        : "Follow the convoy. If you must stop: hazard lights on, everyone out and behind the crash barrier.";
     return `  <info>
     <language>${lang}</language>
     <category>Transport</category>

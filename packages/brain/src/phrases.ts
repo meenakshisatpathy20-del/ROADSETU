@@ -155,3 +155,33 @@ export function aheadNote(state: "danger" | "hold", distanceM: number, lang: Lan
     spoken: hi ? `Saavdhaan. ${hiMetres(distanceM)} aage dekhne ki doori bahut kam hai.` : `Caution. Very low visibility ${km} ahead.`,
   };
 }
+
+/**
+ * After the vehicle has stopped in fog. In a pile-up the stopped queue is what the next vehicle
+ * hits, and people die inside or standing behind their vehicles. Standard advice (MoRTH/NHAI fog
+ * advisories, UK Highway Code rule 275, US FHWA): hazard lights on, get everyone out on the side
+ * away from traffic, behind the crash barrier, never stand behind the vehicle or in the lane.
+ */
+export interface StopAdvice {
+  title: string;
+  steps: string[];
+  /** What is spoken once, in one breath. */
+  speak: string;
+}
+
+export function stopAdvice(kind: VehicleKind, lang: Lang): StopAdvice {
+  const bus = kind === "bus";
+  const two = kind === "two_wheeler";
+  if (lang === "hi") {
+    const out = bus
+      ? "यात्रियों को बाएँ दरवाज़े से उतारें"
+      : two
+        ? "बाइक किनारे लगाएँ, सड़क से हटें"
+        : "सब लोग बाएँ दरवाज़े से उतरें";
+    const steps = ["हैज़र्ड लाइट जलाएँ", out, "रेलिंग के पीछे जाएँ, गाड़ी के पीछे खड़े न हों", "मदद: 112 · हाईवे: 1033"];
+    return { title: "रुके हैं? पहले बाहर, सुरक्षित जगह", steps, speak: `रुके हैं तो ${steps[0]}। ${out}। रेलिंग के पीछे जाएँ। गाड़ी के पीछे खड़े न हों।` };
+  }
+  const out = bus ? "Get passengers out by the left door" : two ? "Move the bike to the edge, step off the road" : "Everyone out by the left door";
+  const steps = ["Hazard lights on", out, "Go behind the crash barrier; never stand behind a vehicle", "Help: 112 · Highway: 1033"];
+  return { title: "Stopped? Get out to safety first", steps, speak: `If you are stopped: ${steps[0]}. ${out}. Go behind the crash barrier. Do not stand behind the vehicle.` };
+}

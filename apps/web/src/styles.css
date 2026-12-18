@@ -179,3 +179,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .audio-only .edge.slow, .audio-only .edge.tail { background: var(--slow); }
 .audio-only .edge.hold { background: var(--hold); }
 .audio-only .edge.clear { background: var(--go); }
+
+/* Stopped in fog: get out first. Red-and-white, one list, read at a glance or heard. */
+.cab-sig.stop-advice { background: #b3121f; align-items: stretch; text-align: left; }
+.cab-sig.stop-advice .t { font-size: clamp(26px, 7vw, 40px); text-align: center; }
+.cab-sig.stop-advice ol { margin: 0; padding-left: 1.4em; font-size: clamp(20px, 5.4vw, 28px); font-weight: 600; line-height: 1.35; }
+.cab-sig.stop-advice li { margin: 6px 0; }
+.cab-sig.stop-advice .call-112 { align-self: center; background: #fff; color: #b3121f; font-weight: 800; font-size: 26px; padding: 10px 28px; border-radius: 999px; text-decoration: none; }

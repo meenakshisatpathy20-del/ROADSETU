@@ -18,7 +18,7 @@ export function Reporter() {
   const { state } = useWorld(world);
   const [source, setSource] = useState<Source>("toll");
   const [km, setKm] = useState(149.8);
-  const [dir, setDir] = useState<Dir>("up");
+  const [dir, setDir] = useState<Dir>("down");
   const [pending, setPending] = useState<{ label: string; body: any; left: number } | null>(null);
   const [sent, setSent] = useState<string[]>([]);
   const timer = useRef<number | null>(null);

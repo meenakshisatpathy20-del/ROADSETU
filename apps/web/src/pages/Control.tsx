@@ -75,7 +75,7 @@ export function Control() {
               <Strip state={state} kmFrom={state.corridor.kmStart} kmTo={state.corridor.kmEnd} onPick={(s) => setPicked(s.blockId)} highlight={picked ?? undefined} />
             ) : (
               <div className="scene-wrap" style={{ height: 420 }}>
-                <WinterScene state={state} kmFrom={state.corridor.layout === "two_way" ? 2 : 120} kmTo={state.corridor.layout === "two_way" ? 18 : 138} />
+                <WinterScene state={state} kmFrom={state.corridor.layout === "two_way" ? 2 : 120} kmTo={state.corridor.layout === "two_way" ? 18 : 138} dir={state.corridor.demoDir ?? "up"} />
               </div>
             )}
             <div className="chips" style={{ marginTop: 12, fontSize: 13 }}>

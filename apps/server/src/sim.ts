@@ -149,29 +149,31 @@ export interface ScenarioStep {
  * Lucknow airport record of that night.
  */
 export function foggyMorning(heroKm = 127.3): ScenarioStep[] {
-  const camA = Math.round((heroKm - 2.4) * 10) / 10;
-  const camB = Math.round((heroKm + 4.5) * 10) / 10;
+  // As on 16 Dec 2025: traffic towards Noida/Delhi ("down", km falling). Upstream is higher km.
+  const D = "down" as const;
+  const camA = Math.round((heroKm + 2.4) * 10) / 10; // behind the crash
+  const camB = Math.round((heroKm - 4.5) * 10) / 10; // ahead of it
   const hero = "sim-truck-HERO";
   return [
     { atS: 0, label: "04:10 · Control room turns fog watch on: green now needs fresh evidence", run: (w) => w.setFogWatch(true) },
     {
       atS: 2,
-      label: "04:12 · Staff at the Agra toll plaza (km 150): about 150 m",
-      run: (w) => w.addReading({ kind: "visibility", source: "toll", senderId: "toll-agra-2", km: 149.8, dir: "up", visM: 150 }),
+      label: "04:12 · Staff at the Agra toll plaza (km 150), where Noida-bound traffic enters: about 150 m",
+      run: (w) => w.addReading({ kind: "visibility", source: "toll", senderId: "toll-agra-2", km: 149.8, dir: D, visM: 150 }),
     },
     {
       atS: 5,
       label: `04:15 · Camera km ${Math.floor(camA)} measures 90 m; camera km ${Math.floor(camB)} measures 80 m`,
       run: (w) => {
-        w.addReading({ kind: "visibility", source: "camera", senderId: `cam-${Math.floor(camA)}`, km: camA, dir: "up", visM: 90 });
-        w.addReading({ kind: "visibility", source: "camera", senderId: `cam-${Math.floor(camB)}`, km: camB, dir: "down", visM: 80 });
+        w.addReading({ kind: "visibility", source: "camera", senderId: `cam-${Math.floor(camA)}`, km: camA, dir: D, visM: 90 });
+        w.addReading({ kind: "visibility", source: "camera", senderId: `cam-${Math.floor(camB)}`, km: camB, dir: "up", visM: 80 });
       },
     },
     {
       atS: 6,
-      label: "04:26 · A loaded truck is heading towards Agra at 62 km/h",
+      label: "04:26 · A loaded truck is heading towards Noida at 62 km/h; sleeper buses follow",
       run: (_w, sim) =>
-        sim.add({ id: hero, kind: "truck", km: heroKm - 0.15, dir: "up", speedKmh: 62, desiredKmh: 62, complies: true, stopped: false, manual: true }),
+        sim.add({ id: hero, kind: "truck", km: heroKm + 0.15, dir: D, speedKmh: 62, desiredKmh: 62, complies: true, stopped: false, manual: true }),
     },
     {
       atS: 10,
@@ -186,7 +188,7 @@ export function foggyMorning(heroKm = 127.3): ScenarioStep[] {
           vehicleId: hero,
           kind: "truck",
           km: t.km,
-          dir: "up",
+          dir: D,
           speedKmh: 0,
           simulated: true,
           samples: [
@@ -199,16 +201,16 @@ export function foggyMorning(heroKm = 127.3): ScenarioStep[] {
     },
     {
       atS: 14,
-      label: "04:28 · The driver says “haan, accident”: confirmed in seconds; red sent 2 km back, every phone behind warned",
+      label: "04:28 · The driver says “haan, accident”: confirmed in seconds; red sent 2 km back, every phone behind warned; the driver is told to get everyone behind the crash barrier",
       run: (w, sim) => {
         const t = sim.get(hero);
-        if (t) w.addReading({ kind: "stopped", source: "driver_voice", senderId: hero, km: t.km, dir: "up" });
+        if (t) w.addReading({ kind: "stopped", source: "driver_voice", senderId: hero, km: t.km, dir: D });
       },
     },
     {
       atS: 40,
       label: "04:58 · Patrol at the Agra toll: under 50 m. No speed number: hold, and a convoy is proposed",
-      run: (w) => w.addReading({ kind: "visibility", source: "patrol", senderId: "patrol-3", km: 150.4, dir: "up", visM: 40 }),
+      run: (w) => w.addReading({ kind: "visibility", source: "patrol", senderId: "patrol-3", km: 150.4, dir: D, visM: 40 }),
     },
     {
       atS: 70,
@@ -219,7 +221,7 @@ export function foggyMorning(heroKm = 127.3): ScenarioStep[] {
           t.stopped = false;
           sim.vehicles = sim.vehicles.filter((v) => v.id !== hero);
           w.positions.delete(hero);
-          w.addReading({ kind: "clear", source: "patrol", senderId: "patrol-3", km: t.km, dir: "up" });
+          w.addReading({ kind: "clear", source: "patrol", senderId: "patrol-3", km: t.km, dir: D });
         }
       },
     },

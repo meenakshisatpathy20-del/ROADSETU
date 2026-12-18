@@ -219,7 +219,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const lang: Lang = body.lang === "en" ? "en" : "hi";
     const vehicleId = `phone-${kind}-${Math.random().toString(36).slice(2, 7)}`;
     const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart + (c.kmEnd - c.kmStart) * 0.5;
-    const dir: Dir = isDir(body.dir) ? body.dir : "up";
+    const dir: Dir = isDir(body.dir) ? body.dir : c.demoDir ?? "up";
     // Demo mode: the phone's drive is simulated along the corridor. GPS mode: the phone posts its own positions.
     const demo = body.mode !== "gps";
     e.sim.add({ id: vehicleId, kind, km, dir, speedKmh: 50, desiredKmh: postedNow(c, Date.now())[kind] * 0.8, complies: true, stopped: false, manual: !demo, timeScale: demo ? DEMO_TIME_SCALE : 1 });
@@ -254,10 +254,16 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
         return json(res, 200, { reply: aheadSummary(e, id, lang) });
       case "report_stop":
         e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: id, km: Math.round((me.km + (me.dir === "up" ? 0.1 : -0.1)) * 10) / 10, dir: me.dir });
-        return json(res, 200, { reply: lang === "hi" ? "Dhanyavaad. Peeche ki gaadiyon ko bata diya jaayega." : "Thank you. Vehicles behind will be warned." });
+        return json(res, 200, { reply: lang === "hi" ? "Dhanyavaad. Peeche ki gaadiyon ko bata diya jaayega. Aap ruke hain to hazard light jalayen aur railing ke peeche jaayein." : "Thank you. Vehicles behind will be warned. If you stop, hazard lights on and get behind the barrier." });
       case "confirm_crash":
         e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: id, km: me.km, dir: me.dir });
-        return json(res, 200, { reply: lang === "hi" ? "Peeche ki gaadiyon ko khatra bataya ja raha hai. Zaroorat ho to 112 par call karein." : "Warning vehicles behind you. Call 112 if you need help." });
+        // First the warning behind, then what keeps this driver alive: out of the vehicle, behind the barrier.
+        return json(res, 200, {
+          reply:
+            lang === "hi"
+              ? `Peeche ki gaadiyon ko khatra bataya ja raha hai. ${me.kind === "bus" ? "Yatriyon ko" : "Sab log"} baayein darwaze se utar kar railing ke peeche jaayein. Gaadi ke peeche khade na hon. 112 par call karein.`
+              : `Warning vehicles behind you. ${me.kind === "bus" ? "Get passengers" : "Everyone"} out by the left door and behind the crash barrier. Do not stand behind the vehicle. Call 112.`,
+        });
       case "help":
         e.world.log("voice", `"Madad" from ${id} at km ${me.km.toFixed(1)}: control room alerted`);
         return json(res, 200, { reply: lang === "hi" ? "Control room ko bata diya hai. Emergency ke liye 112 par call karein." : "The control room has been told. For an emergency call 112." });

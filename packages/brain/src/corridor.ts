@@ -67,7 +67,9 @@ export const YAMUNA_MATHURA: Corridor = {
   layout: "divided",
   stopZonesKm: [95, 150],
   stopZoneNames: ["Mathura toll plaza", "Agra toll plaza"],
-  demoStartKm: 123.2,
+  // The 16 Dec 2025 crash was on the Agra → Noida carriageway: the demo drives that way.
+  demoStartKm: 131.4,
+  demoDir: "down",
   dirNames: { up: "Agra", down: "Noida" },
   shortName: "Yamuna Expwy",
 };

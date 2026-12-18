@@ -7,6 +7,7 @@ import {
   probeReadings,
   tailLightMessage,
   aheadNote,
+  stopAdvice,
   alertSms,
   alertZones,
   capXml,
@@ -16,6 +17,7 @@ import {
   distanceAheadM,
   DISTANT_SIGNAL_M,
   type AheadNote,
+  type StopAdvice,
   virtualTailLight,
   type BlockSignal,
   type CabMessage,
@@ -63,6 +65,8 @@ export interface CabState {
   limit: { kmh: number; label: string | null };
   /** Distant signal: the nearest danger or hold ahead beyond the current block, if any. */
   ahead: AheadNote | null;
+  /** Stopped in fog or in a warned zone for 10 s or more: what to do now, before anything else. */
+  stopped: StopAdvice | null;
   /** Age of the newest evidence behind this signal, ms. */
   dataAgeMs: number | null;
   simulatedFleet: boolean;
@@ -121,6 +125,8 @@ export class World {
   readonly corridor: Corridor;
   readings: Reading[] = [];
   positions = new Map<string, VehiclePosition>();
+  /** When each vehicle came to a stop (speed under 3 km/h). */
+  stoppedSince = new Map<string, number>();
   motion = new Map<string, MotionSample[]>();
   snapshot: SignalSnapshot;
   audit: AuditEntry[] = [];
@@ -164,6 +170,9 @@ export class World {
     const at = p.at ?? this.clock();
     const pos: VehiclePosition = { vehicleId: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: p.speedKmh, at, simulated: p.simulated };
     this.positions.set(p.vehicleId, pos);
+    // A stop starts under 3 km/h; creeping in a stop-and-go queue (under 15 km/h) does not end it.
+    if (p.speedKmh < 3) { if (!this.stoppedSince.has(p.vehicleId)) this.stoppedSince.set(p.vehicleId, at); }
+    else if (p.speedKmh >= 15) this.stoppedSince.delete(p.vehicleId);
     if (p.lang) this.langByVehicle.set(p.vehicleId, p.lang);
     if (p.samples?.length) {
       const hist = [...(this.motion.get(p.vehicleId) ?? []), ...p.samples].filter((s) => s.t >= at - 10_000);
@@ -222,7 +231,7 @@ export class World {
         dir: s.dir,
         atKm: z.km,
         place: z.name,
-        text: `Start a convoy at the ${z.name} (km ${z.km}) towards ${s.dir === "up" ? "Agra" : "Noida"}: visibility under 50 m at km ${s.kmStart}–${s.kmEnd}.`,
+        text: `Start a convoy at the ${z.name} (km ${z.km}) towards ${c.dirNames?.[s.dir] ?? s.dir}: visibility under 50 m at km ${s.kmStart}–${s.kmEnd}.`,
         status: "open",
         createdAt: now,
       };
@@ -351,10 +360,19 @@ export class World {
       message,
       ahead,
       notice: this.noticeFor(me, lang, now),
+      stopped: this.isStoppedInFog(me, signal, now) ? stopAdvice(me.kind, lang) : null,
       limit: { kmh: postedNow(this.corridor, now)[me.kind], label: inSeason(this.corridor, now) ? this.corridor.season!.label : null },
       dataAgeMs: signal?.dataAt ? now - signal.dataAt : null,
       simulatedFleet: [...this.positions.values()].some((p) => p.simulated),
     };
+  }
+
+  /** Stopped for 10 s or more where fog or a hazard is in play (not at a toll booth in clear air). */
+  private isStoppedInFog(me: VehiclePosition, signal: BlockSignal | null, now: number): boolean {
+    const since = this.stoppedSince.get(me.vehicleId);
+    if (since == null || now - since < 10_000) return false;
+    const st = signal?.state;
+    return st === "danger" || st === "hold" || st === "slow" || (this.fogWatchActive && st !== "clear");
   }
 
   private noticeFor(me: VehiclePosition, lang: Lang, now: number): string | null {
@@ -387,6 +405,7 @@ export class World {
     this.notices = [];
     this.broadcasts = [];
     this.motion.clear();
+    this.stoppedSince.clear();
     this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", "World reset");
     this.recompute();
