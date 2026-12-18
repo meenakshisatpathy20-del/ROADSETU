@@ -7,3 +7,4 @@ export * from "./phrases.js";
 export * from "./cap.js";
 export * from "./road.js";
 export * from "./nudge.js";
+export * from "./hotspots.js";

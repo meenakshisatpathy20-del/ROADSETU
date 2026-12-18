@@ -4,6 +4,7 @@ import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header } from "../components/Header";
 import { Legend, Strip } from "../components/Strip";
 import { WinterScene } from "../components/WinterScene";
+import { Hotspots } from "../components/Hotspots";
 
 const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_line: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
 
@@ -129,6 +130,7 @@ export function Control() {
                 </p>
               </div>
             </div>
+            <Hotspots state={state} onPick={setPicked} />
           </div>
 
           <div style={{ display: "grid", gap: 16, alignContent: "start" }}>

@@ -1,6 +1,6 @@
-import type { AheadNote, StopAdvice, BlockSignal, CabMessage, Corridor, Dir, Reading, SignalSnapshot, VehicleKind } from "@roadsetu/brain";
+import type { AheadNote, HotspotCell, StopAdvice, BlockSignal, CabMessage, Corridor, Dir, Reading, SignalSnapshot, VehicleKind } from "@roadsetu/brain";
 
-export type { BlockSignal, CabMessage, Corridor, Dir, Reading, SignalSnapshot, VehicleKind };
+export type { HotspotCell, BlockSignal, CabMessage, Corridor, Dir, Reading, SignalSnapshot, VehicleKind };
 
 export interface WorldState {
   world: string;
@@ -15,6 +15,7 @@ export interface WorldState {
   scenario: string[];
   proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "bedrock"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
   compliance: { inScope: number; within: number };
+  hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };
   broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; delivered?: { via: string; ref: string } | null }[];
 }
 

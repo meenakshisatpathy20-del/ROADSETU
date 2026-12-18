@@ -47,7 +47,7 @@ RoadSetu has four screens, all live on the same signals:
 | Screen | For | What it does |
 |---|---|---|
 | **Setu Cab** | Drivers of a truck, bus, car, two-wheeler or tractor | One big signal and a spoken sentence. A tone comes before every instruction, so the driver knows how serious it is without looking. Voice-first while moving. |
-| **Setu Control** | Highway control room (NHAI, UP police, 1033) | Block signals for both carriageways. Proposals that wait for a person's decision. Live speed compliance. A full audit log. |
+| **Setu Control** | Highway control room (NHAI, UP police, 1033) | Block signals for both carriageways. Proposals that wait for a person's decision. Live speed compliance and a **speed-hotspot map**: where to send the patrol or put the next camera. A full audit log. |
 | **Setu Reporter** | Toll staff, patrol, citizens | A report in two taps. Staff reports need a code; citizens' reports are medium trust. |
 | **Setu Feed** | Signboards, map apps, alert systems | An open JSON feed, a variable-message-sign preview, and the public alert as CAP 1.2 XML plus SMS. |
 
@@ -67,6 +67,10 @@ RoadSetu has four screens, all live on the same signals:
 **It is also for every day, not only for fog.** The same red protects against a truck broken down in the lane at night, all year round. On rural roads the road authority also enters its villages, schools, markets and sharp bends once. Their lower limits (lower still for trucks, and after dark) reach the cab 500 m before each one. That is the moment a driver must come down from highway speed.
 
 **It watches your speed, not your screen.** If the driver stays above the advised maximum for 4 seconds (block, village, fog or posted limit, with a small margin), the cab says one short sentence: *"Speed zyada hai. Yahan tees tak."* It speaks at most once every 30 seconds, and never while the driver is already braking. **In a dead zone it keeps working.** The app opens without network. Villages and bends still come from the saved map, using the last known position and speed. A danger heard before the signal dropped stays on screen with its age. Silence never means "all clear".
+
+**It tells the road authority where to act.** The same phones show where drivers break the limit that applied to them: the posted or fog-season limit, the fog advice, or a village, school or bend. Setu Control maps the share of moving time over the limit for each kilometre and direction over the last hour. It lists the stretches to act on first, each with a measure to match: rumble strips and a camera at a school, chevrons before a bend, a patrol where fog advice is ignored. An authority learns where its next camera should go **before buying it**. Only per-kilometre totals are kept, for one hour. Only app users are counted, so it guides patrols and engineering; it is not evidence for a fine.
+
+![Setu Control speed hotspots on the rural road: the Kheri school kilometre and the canal bridge bend stand out, with a suggested measure for each](docs/img/hotspots.png)
 
 Before a trip, the cab shows the road ahead. After it, a trip report shows the warnings received and the share of time spent within the advised maximum. The fog-season limits are built in: on the Yamuna Expressway, from 25 Nov to 15 Feb (the 2026–27 order), light vehicles drop from 100 to 75 km/h and heavy vehicles from 80 to 60. A green block in January therefore says 75, not 100.
 
@@ -204,9 +208,9 @@ Every number in this project is one of four kinds, and is labelled as such.
 
 ## 6. Results: tests, conditions, numbers and where it fails
 
-**Tests:** 71 automated tests, all passing:
-- **53** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, village and school zones, the over-speed reminder, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
-- **18** on the server: the 16 Dec replay, the convoy and public-alert approvals, the after-stop advice, the rural night, the fog-risk rule on real Indian METARs, and the impact simulation (no crashes without an incident; severe impacts fall when half the vehicles carry the app).
+**Tests:** 77 automated tests, all passing:
+- **58** on the signal rules: speed physics, trust, expiry, hysteresis, step-down speeds, the distant signal, seasonal limits, village and school zones, the over-speed reminder, speed hotspots, hard stops for heavy vehicles, CAP and SMS format, GPS-to-km.
+- **19** on the server: the 16 Dec replay, the convoy and public-alert approvals, the after-stop advice, the rural night, the hotspot map, the fog-risk rule on real Indian METARs, and the impact simulation (no crashes without an incident; severe impacts fall when half the vehicles carry the app).
 
 A browser run also drives every screen end to end: Home, Cab (in Hindi and English, demo and GPS), Control approvals, Reporter (with and without a staff code), Feed, and the trip report.
 
