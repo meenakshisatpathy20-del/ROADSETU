@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind } from "../api";
+import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
 import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
@@ -13,7 +13,7 @@ const T = {
     lang: "भाषा",
     start: "सफ़र शुरू करें",
     mount: "फ़ोन को होल्डर में लगाएँ। चलते समय स्क्रीन न छुएँ, बोलकर पूछें।",
-    demo: "डेमो: आपकी गाड़ी यमुना एक्सप्रेसवे पर km 136 से आगरा की ओर चलेगी (सिम्युलेटेड)।",
+    demo: "डेमो ड्राइव (सिम्युलेटेड): गाड़ी घटना से कुछ km पहले से चलेगी, असली समय से 4 गुना तेज़।",
     lost: "सिग्नल नहीं मिल रहा",
     lostLine: "जो दिखे उसी हिसाब से चलें · धुंध में धीरे चलें",
     ack: "ठीक है",
@@ -25,8 +25,6 @@ const T = {
     old: "पुराना",
     advisory: "सलाह मात्र · सड़क के संकेत और पुलिस के निर्देश सबसे ऊपर",
     route: "निकलने से पहले: अभी रास्ता कैसा है",
-    toAgra: "आगरा की ओर",
-    toNoida: "नोएडा की ओर",
     co: "सहयात्री के लिए बटन",
     end: "सफ़र खत्म",
     report: "सफ़र रिपोर्ट",
@@ -39,7 +37,7 @@ const T = {
     lang: "Language",
     start: "Start trip",
     mount: "Put the phone in a holder. Don't touch the screen while moving: ask by voice.",
-    demo: "Demo: your vehicle drives on the Yamuna Expressway from km 136 towards Agra (simulated).",
+    demo: "Demo drive (simulated): your vehicle starts a few km before the incident and moves at 4× real time.",
     lost: "Lost the RoadSetu signal",
     lostLine: "Drive by what you can see · slow down in fog",
     ack: "Theek hai (OK)",
@@ -51,8 +49,6 @@ const T = {
     old: "old",
     advisory: "Advisory only · road signs and police instructions come first",
     route: "Before you leave: the road right now",
-    toAgra: "Towards Agra",
-    toNoida: "Towards Noida",
     co: "Buttons for a co-passenger",
     end: "End trip",
     report: "Trip report",
@@ -242,13 +238,27 @@ export function Cab() {
           <p style={{ fontWeight: 700, margin: "0 0 8px" }}>{t.who}</p>
           <div className="choice">
             {(Object.keys(KIND_LABEL) as VehicleKind[]).map((k) => (
-              <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)} aria-pressed={kind === k}>
+              <button
+                key={k}
+                className={kind === k ? "on" : ""}
+                onClick={() => setKind(k)}
+                aria-pressed={kind === k}
+                disabled={k === "tractor" && road?.corridor.layout === "divided"}
+                title={k === "tractor" && road?.corridor.layout === "divided" ? "Tractors are not allowed on expressways" : undefined}
+              >
                 <span style={{ fontSize: 30 }}>{KIND_LABEL[k].icon}</span>
                 {KIND_LABEL[k][lang]}
               </button>
             ))}
           </div>
         </div>
+        {road?.corridor.layout === "divided" && (
+          <p className="note" style={{ marginTop: -8 }}>
+            🚜 {lang === "hi" ? "एक्सप्रेसवे पर ट्रैक्टर की अनुमति नहीं।" : "Tractors are not allowed on expressways."}{" "}
+            <a href="/?road=rural">{lang === "hi" ? "गाँव की सड़क आज़माएँ →" : "Try the rural road →"}</a>
+          </p>
+        )}
+        <p className="note" style={{ margin: 0 }}>{road?.corridor.name}</p>
         {ended && (
           <div className="card" style={{ padding: 14 }}>
             <b style={{ color: "var(--navy)" }}>{t.report}</b>
@@ -278,7 +288,7 @@ export function Cab() {
     <div className={`cab ${night ? "night" : ""}`}>
       <div className="cab-bar">
         <span>
-          RoadSetu · {KIND_LABEL[cab?.kind ?? kind].icon} {cab ? `km ${cab.km.toFixed(1)} → ${cab.dir === "up" ? "Agra" : "Noida"}` : ""}
+          RoadSetu · {KIND_LABEL[cab?.kind ?? kind].icon} {cab ? `km ${cab.km.toFixed(1)} → ${dirName(road?.corridor, cab.dir)}` : ""}
         </span>
         <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
           {cab && <span aria-label="speed">{cab.speedKmh} km/h</span>}
@@ -342,8 +352,8 @@ function RouteCheck({ road, lang, t }: { road: import("../api").WorldState; lang
     <div className="card" style={{ padding: 14 }}>
       <b className="deva" style={{ color: "var(--navy)" }}>{t.route}</b>
       <div className="note deva" style={{ marginTop: 6, fontSize: 14, color: "var(--ink)" }}>
-        <div>→ {t.toAgra}: {line("up")}</div>
-        <div>← {t.toNoida}: {line("down")}</div>
+        <div>→ {dirName(road.corridor, "up")}: {line("up")}</div>
+        <div>← {dirName(road.corridor, "down")}: {line("down")}</div>
       </div>
     </div>
   );

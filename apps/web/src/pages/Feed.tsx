@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { get, worldFromUrl, type BlockSignal, type Dir } from "../api";
+import { get, worldFromUrl, type BlockSignal, type Dir, dirName } from "../api";
 import { useWorld } from "../hooks";
 import { Header } from "../components/Header";
 import { Snowflake } from "../components/WinterArt";
@@ -68,8 +68,8 @@ export function Feed() {
               km{" "}
               <input type="number" value={km} min={95} max={154} onChange={(e) => setKm(Number(e.target.value))} style={{ width: 70, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }} />
             </label>
-            <button className={`btn small ${dir === "up" ? "" : "ghost"}`} onClick={() => setDir("up")}>→ Agra</button>
-            <button className={`btn small ${dir === "down" ? "" : "ghost"}`} onClick={() => setDir("down")}>← Noida</button>
+            <button className={`btn small ${dir === "up" ? "" : "ghost"}`} onClick={() => setDir("up")}>→ {dirName(state?.corridor, "up")}</button>
+            <button className={`btn small ${dir === "down" ? "" : "ghost"}`} onClick={() => setDir("down")}>← {dirName(state?.corridor, "down")}</button>
           </div>
           <Vms s={sig} />
           <p className="note">A green block shows a blank sign: drivers learn that a lit sign always means something.</p>

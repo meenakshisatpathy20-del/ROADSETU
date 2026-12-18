@@ -20,6 +20,16 @@ export const SEVERITY: Record<SignalState, number> = { clear: 0, nodata: 1, slow
 /** Speed cap (km/h) inside danger blocks: pass the hazard very slowly. */
 export const DANGER_MAX_KMH = 20;
 
+/**
+ * Inside a red zone the speed steps down towards the hazard (as in work-zone practice, IRC:SP:55):
+ * 40 km/h from 2 km out, 30 from 1 km, 20 in the last kilometre. A flat 20 for 2–3 km would be
+ * ignored by drivers and would invite rear-end crashes from vehicles without the app.
+ */
+export function dangerCapKmh(hazardDistM: number | null): number {
+  if (hazardDistM == null || hazardDistM < 1000) return DANGER_MAX_KMH;
+  return hazardDistM < 2000 ? 30 : 40;
+}
+
 const HOLDING_RE = / \(holding: better conditions must last [\d.]+ min\)/g;
 
 /** Radius within which two reports are treated as the same hazard. */
@@ -135,7 +145,7 @@ export function blockVisibility(
   return { visM: worst.visM, evidence: worst.ids };
 }
 
-function maxKmhFor(c: Corridor, state: SignalState, visM: number | null, now: number): Record<VehicleKind, number | null> | null {
+function maxKmhFor(c: Corridor, state: SignalState, visM: number | null, now: number, hazardDistM: number | null = null): Record<VehicleKind, number | null> | null {
   if (state === "nodata") return null;
   const posted = postedNow(c, now);
   const out = {} as Record<VehicleKind, number | null>;
@@ -143,7 +153,7 @@ function maxKmhFor(c: Corridor, state: SignalState, visM: number | null, now: nu
     if (state === "hold") out[k] = null;
     else if (state === "danger") {
       const adv = advisedMaxKmh(visM, k, posted[k]);
-      out[k] = adv == null ? null : Math.min(adv, DANGER_MAX_KMH);
+      out[k] = adv == null ? null : Math.min(adv, dangerCapKmh(hazardDistM));
     } else out[k] = advisedMaxKmh(visM, k, posted[k]);
   }
   return out;
@@ -268,7 +278,10 @@ export function computeSignals(
         if (now - since < opts.improveAfterMs) {
           improving[b.id] = since;
           state = p.state;
-          reason = `${p.reason.replace(HOLDING_RE, "")} (holding: better conditions must last ${opts.improveAfterMs / 60_000} min)`;
+          reason =
+            p.state === "nodata"
+              ? `No fresh data yet: green needs ${opts.improveAfterMs / 60_000} min of steady evidence`
+              : `${p.reason.replace(HOLDING_RE, "")} (holding: better conditions must last ${opts.improveAfterMs / 60_000} min)`;
           evidence = p.evidence;
         }
       }
@@ -283,6 +296,7 @@ export function computeSignals(
 
     const hazardKm = state === "danger" || (state === "slow" && m) ? (m?.hazardKm ?? p?.hazardKm ?? null) : null;
     const entry = blockEntryKm(b);
+    const hazardDistM = hazardKm == null ? null : Math.max(0, Math.round(distanceAheadM(b.dir, entry, hazardKm)));
     const evidenceTimes = evidence.map((id) => fresh.find((r) => r.id === id)?.at).filter((t): t is number => t != null);
     signals.push({
       blockId: b.id,
@@ -291,10 +305,10 @@ export function computeSignals(
       kmStart: b.kmStart,
       kmEnd: b.kmEnd,
       state,
-      maxKmh: maxKmhFor(c, state, vis.visM, now),
+      maxKmh: maxKmhFor(c, state, vis.visM, now, hazardDistM),
       visM: vis.visM,
       hazardKm,
-      hazardDistM: hazardKm == null ? null : Math.max(0, Math.round(distanceAheadM(b.dir, entry, hazardKm))),
+      hazardDistM,
       reason,
       evidence: [...new Set(evidence)],
       dataAt: evidenceTimes.length ? Math.max(...evidenceTimes) : null,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { post, saveStaffCode, staffCode, worldFromUrl, type Dir } from "../api";
+import { post, saveStaffCode, staffCode, worldFromUrl, type Dir, dirName } from "../api";
 import { Header } from "../components/Header";
 import { useTick, useWorld } from "../hooks";
 
@@ -40,7 +40,7 @@ export function Reporter() {
     timer.current = window.setTimeout(() => {
       setPending(null);
       post("/api/reports", { ...where, ...body })
-        .then(() => setSent((s) => [`${new Date().toLocaleTimeString()} · ${label} · km ${where.km} ${where.dir === "up" ? "→ Agra" : "← Noida"}`, ...s].slice(0, 8)))
+        .then(() => setSent((s) => [`${new Date().toLocaleTimeString()} · ${label} · km ${where.km} ${where.dir === "up" ? "→" : "←"} ${dirName(c, where.dir)}`, ...s].slice(0, 8)))
         .catch((e) => setSent((s) => [`✖ ${e.message}`, ...s]));
     }, UNDO_S * 1000);
   }
@@ -93,8 +93,8 @@ export function Reporter() {
             />
           </label>
           <div className="chips">
-            <button className={`btn small ${dir === "up" ? "" : "ghost"}`} onClick={() => setDir("up")}>→ Agra</button>
-            <button className={`btn small ${dir === "down" ? "" : "ghost"}`} onClick={() => setDir("down")}>← Noida</button>
+            <button className={`btn small ${dir === "up" ? "" : "ghost"}`} onClick={() => setDir("up")}>→ {dirName(c, "up")}</button>
+            <button className={`btn small ${dir === "down" ? "" : "ghost"}`} onClick={() => setDir("down")}>← {dirName(c, "down")}</button>
           </div>
           {here && (
             <span className={`pill`} style={{ marginLeft: "auto" }}>

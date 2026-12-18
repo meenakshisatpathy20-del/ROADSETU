@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind } from "../api";
+import { KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind, dirName } from "../api";
 import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header } from "../components/Header";
 import { Legend, Strip } from "../components/Strip";
@@ -92,7 +92,7 @@ export function Control() {
                 {sig ? (
                   <>
                     <h4>
-                      km {sig.kmStart}–{sig.kmEnd} {sig.dir === "up" ? "→ Agra" : "← Noida"} · {STATE_LABEL[sig.state].en}
+                      km {sig.kmStart}–{sig.kmEnd} {sig.dir === "up" ? "→" : "←"} {dirName(state.corridor, sig.dir)} · {STATE_LABEL[sig.state].en}
                     </h4>
                     <p>{sig.reason}</p>
                     <p>

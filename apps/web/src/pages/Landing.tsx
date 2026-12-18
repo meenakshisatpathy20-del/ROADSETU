@@ -9,8 +9,6 @@ import { WinterScene } from "../components/WinterScene";
 import { LivePhone } from "../components/LivePhone";
 import { Legend, Strip } from "../components/Strip";
 
-const SCENE_FROM = 136;
-const SCENE_TO = 148;
 
 export function Landing() {
   const [world, setWorld] = useState(worldFromUrl());
@@ -27,12 +25,35 @@ export function Landing() {
 
   /** Each visitor gets a private sandbox, so one judge's clicks never change another's screen. */
   const sandbox = () => ensureSandbox(world, setWorld);
+  const rural = state?.corridor.layout === "two_way";
+  const SCENE_FROM = rural ? 4 : 136;
+  const SCENE_TO = rural ? 16 : 148;
+
+  async function runRural() {
+    setBusy(true);
+    setErr("");
+    try {
+      const { world: id, code } = await ensureSandbox(world, setWorld, "rural-sugar-belt");
+      const r = await post<{ steps: { atS: number; label: string }[] }>("/api/scenario", { world: id, speed: 1, staffCode: code });
+      setSteps(r.steps);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // /?road=rural (linked from the cab when a tractor is chosen) starts the rural night directly.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("road") === "rural") runRural();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function run() {
     setBusy(true);
     setErr("");
     try {
-      const { world: id, code } = await sandbox();
+      const { world: id, code } = await ensureSandbox(world, setWorld, rural ? "yamuna-mathura" : undefined);
       const r = await post<{ steps: { atS: number; label: string }[] }>("/api/scenario", { world: id, speed: 1, staffCode: code });
       setSteps(r.steps);
     } catch (e) {
@@ -84,10 +105,15 @@ export function Landing() {
             </p>
             <div className="cta">
               <button className="btn" onClick={run} disabled={busy}>
-                ▶ Run the foggy morning
+                ▶ {rural ? "Run the expressway morning" : "Run the foggy morning"}
               </button>
-              <button className="btn ghost" onClick={dropTruck}>
-                Report a stopped truck at km 143.4
+              {!rural && (
+                <button className="btn ghost" onClick={dropTruck}>
+                  Report a stopped truck at km 143.4
+                </button>
+              )}
+              <button className="btn ghost" onClick={runRural} disabled={busy}>
+                🚜 Rural road at night
               </button>
             </div>
             {err && <p style={{ color: "var(--stop)", fontSize: 13 }}>{err}</p>}
@@ -103,10 +129,10 @@ export function Landing() {
             </div>
           </div>
           <div className="scene-wrap">
-            <WinterScene state={state} kmFrom={SCENE_FROM} kmTo={SCENE_TO} />
+            <WinterScene key={state?.corridor.id} state={state} kmFrom={SCENE_FROM} kmTo={SCENE_TO} />
             <LivePhone world={world} />
             <div className="scene-legend" style={{ right: "auto", left: 12 }}>
-              <b style={{ fontSize: 12 }}>Live · km {SCENE_FROM}–{SCENE_TO} towards Agra</b>
+              <b style={{ fontSize: 12 }}>Live · km {SCENE_FROM}–{SCENE_TO} towards {state?.corridor.dirNames?.up ?? "Agra"}</b>
               <span><span className="dot" style={{ background: "var(--go)" }} />Clear</span>
               <span><span className="dot" style={{ background: "var(--slow)" }} />Slow</span>
               <span><span className="dot" style={{ background: "var(--stop)" }} />Danger ahead</span>
@@ -116,7 +142,7 @@ export function Landing() {
             </div>
             <div className="scene-caption" style={{ right: 224 }}>
               {latest ? <span className="step">{latest}</span> : <span className="step">Each gantry lamp is a live block signal. Press ▶ to replay a foggy morning.</span>}
-              <span className="pill sim">Simulated replay · Lucknow airport fog curve, 16 Dec 2025</span>
+              <span className="pill sim">{rural ? "Simulated replay · illustrative rural road" : "Simulated replay · Lucknow airport fog curve, 16 Dec 2025"}</span>
             </div>
           </div>
         </div>

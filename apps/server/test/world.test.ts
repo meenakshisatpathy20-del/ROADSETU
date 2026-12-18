@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FleetSim, foggyMorning } from "../src/sim.js";
+import { FleetSim, foggyMorning, ruralNight } from "../src/sim.js";
 import { TRUST_BY_SOURCE, World } from "../src/world.js";
 
 function fakeClock(start = Date.UTC(2026, 11, 18, 0, 0)) {
@@ -83,6 +83,26 @@ describe("World (integration)", () => {
     w.updateVehicle({ vehicleId: "c", kind: "car", km: 120, dir: "up", speedKmh: 90 }); // grey: not counted
     w.recompute();
     expect(w.compliance()).toEqual({ inScope: 2, within: 1 });
+  });
+
+  it("rural night: a slow tractor warns the car behind; two voices confirm it stopped; the oncoming lane slows", () => {
+    const clock = fakeClock();
+    const w = new World("t", "rural-sugar-belt", clock.now);
+    const sim = new FleetSim(w, 0);
+    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 9.45, dir: "up", speedKmh: 50, lang: "hi" });
+    const steps = ruralNight();
+    for (const s of steps.filter((x) => x.atS <= 4)) s.run(w, sim);
+    sim.step(0); // publish the tractor's position
+    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 9.45, dir: "up", speedKmh: 50 });
+    w.recompute();
+    const tail = w.cabState("phone-car-me")!;
+    expect(tail.message.state).toBe("tail");
+    expect(tail.message.title).toBe("धीमा वाहन");
+    for (const s of steps.filter((x) => x.atS >= 30)) s.run(w, sim);
+    w.recompute();
+    const up = (km: number) => w.signalAt(km, "up")!.state;
+    expect([up(7.5), up(8.5), up(9.5)]).toEqual(["danger", "danger", "danger"]);
+    expect(w.signalAt(9.5, "down")!.state).toBe("slow"); // two-way road: oncoming traffic slows
   });
 
   it("acknowledgements are counted for drivers in danger blocks", () => {

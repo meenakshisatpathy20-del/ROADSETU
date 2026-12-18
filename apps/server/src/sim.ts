@@ -17,6 +17,8 @@ export interface SimVehicle {
   stopped: boolean;
   /** Driven by the scenario or a phone, not by the fleet logic. */
   manual?: boolean;
+  /** Demo drives of a judge's phone run faster than real time (labelled in the cab). */
+  timeScale?: number;
 }
 
 const KIND_MIX: [VehicleKind, number][] = [
@@ -103,7 +105,7 @@ export class FleetSim {
         const maxChange = (target < v.speedKmh ? 18 : 6) * dt;
         v.speedKmh += Math.max(-maxChange, Math.min(maxChange, target - v.speedKmh));
       }
-      const dKm = ((v.speedKmh / 3.6) * dt) / 1000;
+      const dKm = ((v.speedKmh / 3.6) * dt * (v.timeScale ?? 1)) / 1000;
       v.km += v.dir === "up" ? dKm : -dKm;
       if (v.km > c.kmEnd) v.km = c.kmStart + 0.05;
       if (v.km < c.kmStart) v.km = c.kmEnd - 0.05;
@@ -210,6 +212,50 @@ export function foggyMorning(heroKm = 140.6): ScenarioStep[] {
           w.positions.delete(hero);
           w.addReading({ kind: "clear", source: "patrol", senderId: "patrol-3", km: t.km, dir: "up" });
         }
+      },
+    },
+  ];
+}
+
+/**
+ * Simulated replay on the rural two-way road: night, fog, a sugarcane tractor-trolley with no
+ * working tail-lights. No cameras or patrol here: evidence comes from people and phones only.
+ */
+export function ruralNight(): ScenarioStep[] {
+  const tractor = "sim-tractor-HERO";
+  return [
+    { atS: 0, label: "21:30 · Fog watch on for the rural road (no cameras, no patrol on this road)", run: (w) => w.setFogWatch(true) },
+    {
+      atS: 2,
+      label: "21:32 · A dhaba owner and a bus conductor both call in: about 60 m",
+      run: (w) => {
+        w.addReading({ kind: "visibility", source: "phone_line", senderId: "citizen:dhaba-km8", km: 8.2, dir: "up", visM: 60 });
+        w.addReading({ kind: "visibility", source: "phone_line", senderId: "citizen:bus-conductor", km: 9.1, dir: "up", visM: 70 });
+      },
+    },
+    {
+      atS: 4,
+      label: "21:33 · A tractor-trolley loaded with cane is moving at 18 km/h, no tail-lights",
+      run: (_w, sim) => sim.add({ id: tractor, kind: "tractor", km: 9.6, dir: "up", speedKmh: 18, desiredKmh: 18, complies: true, stopped: false, manual: true }),
+    },
+    {
+      atS: 30,
+      label: "21:36 · The tractor's axle breaks; its driver says “gaadi ruki hai” on his phone",
+      run: (w, sim) => {
+        const t = sim.get(tractor);
+        if (!t) return;
+        t.stopped = true;
+        t.speedKmh = 0;
+        w.updateVehicle({ vehicleId: tractor, kind: "tractor", km: t.km, dir: "up", speedKmh: 0, simulated: true });
+        w.addReading({ kind: "stopped", source: "driver_voice", senderId: tractor, km: t.km, dir: "up" });
+      },
+    },
+    {
+      atS: 34,
+      label: "21:36 · A car driver behind confirms by voice: red sent back 2 blocks; oncoming lane told to slow",
+      run: (w, sim) => {
+        const t = sim.get(tractor);
+        if (t) w.addReading({ kind: "stopped", source: "driver_voice", senderId: "sim-car-witness", km: t.km, dir: "up" });
       },
     },
   ];

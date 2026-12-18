@@ -29,7 +29,7 @@ export function LivePhone({ world }: { world: string }) {
       <div className="phone-inner">
         <div className="cab" style={{ minHeight: 780 }}>
           <div className="cab-bar">
-            <span>🚗 {cab ? `km ${cab.km.toFixed(1)} → Agra · ${cab.speedKmh} km/h` : "Setu Cab"}</span>
+            <span>🚗 {cab ? `km ${cab.km.toFixed(1)} · ${cab.speedKmh} km/h` : "Setu Cab"}</span>
             <button onClick={() => setLang(lang === "hi" ? "en" : "hi")} style={{ border: "1px solid var(--line)", background: "#fff", borderRadius: 8, fontWeight: 700 }}>
               {lang === "hi" ? "EN" : "हिं"}
             </button>

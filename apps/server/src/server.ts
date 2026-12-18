@@ -5,7 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { CORRIDORS, distanceAheadM, postedNow, roundDist, type Dir, type Lang, type VehicleKind } from "@roadsetu/brain";
-import { FleetSim, foggyMorning, ScenarioRunner } from "./sim.js";
+import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
 import { World } from "./world.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -60,6 +60,8 @@ setInterval(() => {
   }
 }, 60_000);
 
+/** A judge's demo drive runs at 4× real time so it reaches the hazard within a short video. */
+const DEMO_TIME_SCALE = Number(process.env.DEMO_TIME_SCALE ?? 4);
 const KINDS: VehicleKind[] = ["car", "truck", "bus", "two_wheeler", "tractor"];
 const REPORT_SOURCES = ["toll", "patrol", "camera", "phone_line"] as const;
 /** High-trust sources: only staff with the code may use them. Driver voice reports go through /api/voice. */
@@ -105,9 +107,12 @@ function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
   const danger = ahead.find((x) => x.s.state === "danger" && x.s.hazardKm != null);
   if (danger) {
     const d = roundDist(distanceAheadM(me.dir, me.km, danger.s.hazardKm!));
-    if (d > 2500)
+    const mine = e.world.signalAt(me.km, me.dir);
+    const max = mine?.state === "danger" ? mine.maxKmh?.[me.kind] : null;
+    if (!max)
       return lang === "hi" ? `Aage ${d} metre par vaahan ruka hai. Abhi se dheere ho jaayein.` : `A vehicle has stopped ${d} metres ahead. Start slowing down now.`;
-    return lang === "hi" ? `Aage ${d} metre par vaahan ruka hai. Speed bees tak rakhein.` : `A vehicle has stopped ${d} metres ahead. Keep to 20.`;
+    const hiNum: Record<number, string> = { 20: "bees", 30: "tees", 40: "chaalis" };
+    return lang === "hi" ? `Aage ${d} metre par vaahan ruka hai. Speed ${hiNum[max] ?? max} tak rakhein.` : `A vehicle has stopped ${d} metres ahead. Keep to ${max}.`;
   }
   const hold = ahead.find((x) => x.s.state === "hold");
   if (hold) return lang === "hi" ? "Aage dekhne ki doori pachaas metre se kam hai. Convoy ke saath chalein." : "Visibility under fifty metres ahead. Follow the convoy.";
@@ -156,6 +161,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     });
   }
 
+  if (req.method === "GET" && path === "/api/cab") {
+    const e = getWorld(url.searchParams.get("world"));
+    const st = e?.world.cabState(String(url.searchParams.get("vehicleId") ?? ""));
+    return st ? json(res, 200, st) : json(res, 404, { error: "Unknown vehicle" });
+  }
+
   if (req.method !== "POST") return json(res, 404, { error: "Not found" });
   const body = await readBody(req);
 
@@ -193,16 +204,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 
   if (path === "/api/cab/join") {
     const kind: VehicleKind = KINDS.includes(body.kind) ? body.kind : "car";
+    if (kind === "tractor" && c.layout === "divided") return json(res, 400, { error: "Tractors are not allowed on expressways. Try the rural road." });
     const lang: Lang = body.lang === "en" ? "en" : "hi";
     const vehicleId = `phone-${kind}-${Math.random().toString(36).slice(2, 7)}`;
-    const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.kmStart + (c.kmEnd - c.kmStart) * 0.69;
+    const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart + (c.kmEnd - c.kmStart) * 0.5;
     const dir: Dir = isDir(body.dir) ? body.dir : "up";
     // Demo mode: the phone's drive is simulated along the corridor. GPS mode: the phone posts its own positions.
     const demo = body.mode !== "gps";
-    e.sim.add({ id: vehicleId, kind, km, dir, speedKmh: 50, desiredKmh: postedNow(c, Date.now())[kind] * 0.8, complies: true, stopped: false, manual: !demo });
+    e.sim.add({ id: vehicleId, kind, km, dir, speedKmh: 50, desiredKmh: postedNow(c, Date.now())[kind] * 0.8, complies: true, stopped: false, manual: !demo, timeScale: demo ? DEMO_TIME_SCALE : 1 });
     e.world.updateVehicle({ vehicleId, kind, km, dir, speedKmh: 50, lang });
     e.world.recompute();
-    return json(res, 201, { vehicleId, demo, state: e.world.cabState(vehicleId) });
+    return json(res, 201, { vehicleId, demo, timeScale: demo ? DEMO_TIME_SCALE : 1, state: e.world.cabState(vehicleId) });
   }
 
   if (path === "/api/vehicles") {
@@ -250,8 +262,9 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === "/api/scenario") {
     e.sim.vehicles = e.sim.vehicles.filter((v) => !v.id.includes("HERO"));
     e.world.positions.delete("sim-truck-HERO");
+    e.world.positions.delete("sim-tractor-HERO");
     e.world.reset();
-    e.runner.run(e.world, e.sim, foggyMorning(), Number(body.speed) > 0 ? Math.min(4, Number(body.speed)) : 1);
+    e.runner.run(e.world, e.sim, c.layout === "two_way" ? ruralNight() : foggyMorning(), Number(body.speed) > 0 ? Math.min(4, Number(body.speed)) : 1);
     return json(res, 202, { steps: e.runner.steps.map((s) => ({ atS: s.atS, label: s.label })) });
   }
 
@@ -270,6 +283,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     e.runner.cancel();
     e.sim.vehicles = e.sim.vehicles.filter((v) => !v.id.includes("HERO"));
     e.world.positions.delete("sim-truck-HERO");
+    e.world.positions.delete("sim-tractor-HERO");
     e.world.reset();
     return json(res, 200, { ok: true });
   }

@@ -112,3 +112,8 @@ export function staffCode(world: string): string {
 export function saveStaffCode(world: string, code: string) {
   localStorage.setItem(`staff:${world}`, code);
 }
+
+/** "Agra" / "Noida" on the expressway; the corridor's own names elsewhere. */
+export function dirName(c: Corridor | undefined, dir: Dir): string {
+  return c?.dirNames?.[dir] ?? (dir === "up" ? "km ↑" : "km ↓");
+}

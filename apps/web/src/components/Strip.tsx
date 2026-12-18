@@ -1,5 +1,5 @@
 import type { BlockSignal, Dir, WorldState } from "../api";
-import { STATE_LABEL } from "../api";
+import { dirName, STATE_LABEL } from "../api";
 
 /** The block strip: one tile per 1 km block, one row per carriageway, vehicles as dots. */
 export function Strip({ state, kmFrom, kmTo, dirs = ["up", "down"], onPick, highlight }: {
@@ -19,7 +19,7 @@ export function Strip({ state, kmFrom, kmTo, dirs = ["up", "down"], onPick, high
         return (
           <div key={dir} className="strip-row" style={{ gridTemplateColumns: cols }} role="row">
             <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>
-              {dir === "up" ? "→ Agra" : "← Noida"}
+              {dir === "up" ? `→ ${dirName(state.corridor, "up")}` : `← ${dirName(state.corridor, "down")}`}
             </div>
             {sigs.map((s) => {
               const here = state.vehicles.filter((v) => v.dir === dir && v.km >= s.kmStart && v.km < s.kmEnd);

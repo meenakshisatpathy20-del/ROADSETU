@@ -39,10 +39,10 @@ export function setWorldInUrl(world: string) {
  * Returns a world this browser can act on with its staff code. The public world and worlds
  * created elsewhere are read-only here, so a private sandbox is created (and put in the URL).
  */
-export async function ensureSandbox(world: string, setWorld: (w: string) => void): Promise<{ world: string; code: string }> {
+export async function ensureSandbox(world: string, setWorld: (w: string) => void, corridor?: string): Promise<{ world: string; code: string }> {
   const known = staffCode(world);
-  if (world !== "public" && known) return { world, code: known };
-  const r = await post<{ world: string; staffCode: string }>("/api/worlds", {});
+  if (world !== "public" && known && !corridor) return { world, code: known };
+  const r = await post<{ world: string; staffCode: string }>("/api/worlds", corridor ? { corridor } : {});
   saveStaffCode(r.world, r.staffCode);
   setWorldInUrl(r.world);
   setWorld(r.world);

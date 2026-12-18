@@ -73,11 +73,14 @@ describe("C1: a stopped truck turns its block red and protects the blocks behind
     expect(sig(s, `down-${h + 3}`).state).toBe("slow");
     expect(sig(s, `down-${h - 1}`).state).not.toBe("danger");
   });
-  it("gives the distance from the block entry to the hazard and caps speed at 20", () => {
+  it("gives the distance to the hazard and steps speed down towards it: 40, 30, 20", () => {
     const s = computeSignals(C, [r({ kind: "stopped", km: 141.2 })], T0);
-    const b = sig(s, `up-${idx(141.2) - 2}`); // km 139–140 → 2.2 km to the hazard
-    expect(b.hazardDistM).toBe(2200);
-    expect(b.maxKmh!.car).toBeLessThanOrEqual(20);
+    const far = sig(s, `up-${idx(141.2) - 2}`); // km 139–140 → 2.2 km to the hazard
+    const mid = sig(s, `up-${idx(141.2) - 1}`); // 1.2 km
+    const at = sig(s, `up-${idx(141.2)}`); // 0.2 km
+    expect(far.hazardDistM).toBe(2200);
+    expect([far.maxKmh!.car, mid.maxKmh!.car, at.maxKmh!.car]).toEqual([40, 30, 20]);
+    expect(far.maxKmh!.truck).toBeLessThanOrEqual(40);
   });
 });
 

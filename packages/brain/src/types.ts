@@ -70,6 +70,10 @@ export interface Corridor {
   stopZonesKm: number[];
   /** Names of the stop zones, same order (e.g. "Agra toll plaza"). */
   stopZoneNames?: string[];
+  /** Where a judge's demo drive starts (before the scripted hazard). */
+  demoStartKm?: number;
+  /** Place names for the two directions (km increasing = "up"). */
+  dirNames?: { up: string; down: string };
 }
 
 export type SignalState =

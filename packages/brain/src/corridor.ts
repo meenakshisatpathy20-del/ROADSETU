@@ -67,6 +67,8 @@ export const YAMUNA_MATHURA: Corridor = {
   layout: "divided",
   stopZonesKm: [95, 150],
   stopZoneNames: ["Mathura toll plaza", "Agra toll plaza"],
+  demoStartKm: 136.4,
+  dirNames: { up: "Agra", down: "Noida" },
 };
 
 /** Demo corridor: a two-way rural road in the sugar belt (illustrative chainage). */
@@ -79,6 +81,8 @@ export const RURAL_SUGAR_BELT: Corridor = {
   postedKmh: { car: 60, two_wheeler: 50, truck: 50, bus: 50, tractor: 25 },
   layout: "two_way",
   stopZonesKm: [],
+  demoStartKm: 6.5,
+  dirNames: { up: "Shamli", down: "Muzaffarnagar" },
 };
 
 export const CORRIDORS: Record<string, Corridor> = {
