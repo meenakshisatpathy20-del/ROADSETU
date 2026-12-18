@@ -20,6 +20,16 @@
 
 ## 2. Solution overview
 
+**Two ideas, one system.** Trains and planes don't depend on what the driver can see. Roads do. RoadSetu brings their signals to roads, and brings the speed signboard inside the cab.
+
+| The idea | How trains and planes do it | How RoadSetu sets a safe speed with it |
+|---|---|---|
+| 🚆 **Block signals, as on railways** | A train in fog doesn't need to see the train ahead: the track is cut into blocks, and a red signal protects the block behind a stopped train. | Every carriageway is cut into **1 km blocks**, each with a live signal and a speed. A stopped vehicle turns its block and the two behind it red, and the speed steps down 40 → 30 → 20 km/h. |
+| ✈️ **Reports and traffic warnings, as in aviation** | Pilots report what they see to the tower; every airliner warns of traffic the pilot cannot see (TCAS). | Drivers answer *"Kitni door tak dikh raha hai?"*; each answer sets the stopping-sight speed for that km. A **virtual tail-light** warns of a slow vehicle, such as a tractor-trolley at night, before it is visible. |
+| 🪧 **The speed signboard comes to you** | — | A fixed board shows one number at one point, and in fog you have to find the pole. RoadSetu **speaks the speed for your km** in Hindi, and warns only the driver who is above it. |
+
+![Home: the two ideas, and what exists today](docs/img/ideas.png)
+
 **The cab gives one number for this kilometre, and says it out loud.**
 
 | What sets the speed here | Example |
@@ -40,11 +50,20 @@
 
 ![Setu Control speed hotspots on the rural road: the school zone near Banat and a stretch where fog advice is ignored stand out, each with a measure to match](docs/img/hotspots.png)
 
-**Not a map app: three things that need trust, not just location.**
+**What exists today, and what it misses.**
 
-1. **Green needs someone who can see.** On 16 Dec traffic was moving fast right up to the wreck. With fog watch on, moving phones never turn a block green; only a reported visibility of 200 m or more does, or a toll or patrol clear.
-2. **Every driver is a fog sensor.** On a grey block the cab asks once: *"Kitni door tak dikh raha hai?"* One answer makes the block yellow and unconfirmed; a second driver confirms. A phone counts only after it has really driven that stretch; two phones in one car count once.
-3. **An alert that expires on time.** An approved public alert reaches every phone near the crash (CAP 1.2, the format of India's SACHET), and has a page with a deadline that revisions never move. When the road clears, the same forwarded link says *"Please do not forward it."*
+| What exists | What it misses | RoadSetu |
+|---|---|---|
+| **NHAI fog signboards** (VMS) and loudspeakers advising 30 km/h, at project ends, blackspots and junctions | One fixed speed at a few points; nothing between boards | A live speed for **every kilometre**, spoken inside the cab |
+| **Map-app fog alerts** (Google Maps, since Oct 2024) | Anyone can report; no one confirms; no speed | Trust levels, a second driver, a speed and an expiry for each km |
+| **Mappls** speed, curve and blackspot alerts | Fixed points only; nothing about fog or a crash now | Live, verified, about what is ahead of you now |
+| **Europe's C-ITS in-vehicle signage** | Needs radios in new cars and on the roadside | The same idea on any phone today; basic phones get the SMS |
+
+**Why drivers can trust the speed.**
+
+1. **Green needs someone who can see.** With fog watch on, moving phones never turn a block green; only a reported visibility of 200 m or more does, or a toll or patrol clear.
+2. **Every driver is a fog sensor.** One answer makes a block yellow and unconfirmed; a second driver confirms. A phone counts only after it has really driven that stretch; two phones in one car count once.
+3. **An alert that expires on time.** An approved public alert reaches every phone near the crash (CAP 1.2, the format of India's SACHET), and has a deadline that revisions never move.
 
 ## 3. How it works
 
