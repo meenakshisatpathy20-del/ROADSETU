@@ -13,10 +13,12 @@ export interface WorldState {
   readings: Reading[];
   serverTime: number;
   scenario: string[];
+  /** Public world only: the replay's start and period. */
+  replay?: { startedAt: number; everyMs: number } | null;
   proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "bedrock"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
   compliance: { inScope: number; within: number };
   hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };
-  broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; delivered?: { via: string; ref: string } | null }[];
+  broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; revision: number; updatedAt: number; zone: { dir: Dir; kmFrom: number; kmTo: number }; delivered?: { via: string; ref: string } | null }[];
 }
 
 export interface CabState {
@@ -34,6 +36,8 @@ export interface CabState {
   limit: { kmh: number; label: string | null };
   dataAgeMs: number | null;
   simulatedFleet: boolean;
+  /** Ask the driver how far they can see (grey block, fog watch on). */
+  askVisibility?: boolean;
 }
 
 export async function post<T = any>(path: string, body: unknown): Promise<T> {

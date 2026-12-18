@@ -15,20 +15,29 @@ const WEB_DIST = resolve(fileURLToPath(new URL("../../web/dist", import.meta.url
 const MAX_WORLDS = 60;
 
 /**
- * The real road line for GPS mode (built from Amazon Location Service by scripts/build-road.ts).
- * Without it, phones use demo mode only.
+ * The real road line for GPS mode, one per corridor. The expressway line is built from Amazon
+ * Location Service by scripts/build-road.ts when deployed on AWS; otherwise both lines are the
+ * OpenStreetMap centrelines shipped in road/, so GPS works with no account.
  */
-const ROAD_FILE = process.env.ROAD_FILE ?? resolve(fileURLToPath(new URL("../data/yamuna-road.json", import.meta.url)));
-let road: { line: RoadLine; ch: Chainage } | null = null;
-if (existsSync(ROAD_FILE)) {
+const AWS_ROAD = resolve(fileURLToPath(new URL("../data/yamuna-road.json", import.meta.url)));
+const roadFile = (name: string) => resolve(fileURLToPath(new URL(`../road/${name}`, import.meta.url)));
+const ROAD_FILES: Record<string, string> = {
+  "yamuna-mathura": process.env.ROAD_FILE ?? (existsSync(AWS_ROAD) ? AWS_ROAD : roadFile("yamuna-osm.json")),
+  "rural-sugar-belt": roadFile("rural-osm.json"),
+};
+const roads = new Map<string, { line: RoadLine; ch: Chainage }>();
+for (const [corridorId, file] of Object.entries(ROAD_FILES)) {
+  if (!existsSync(file)) continue;
   try {
-    const line = JSON.parse(readFileSync(ROAD_FILE, "utf8")) as RoadLine;
-    road = { line, ch: chainage(line) };
-    console.log(`Road line ${line.id}: ${(road.ch.lengthM / 1000).toFixed(1)} km from ${line.source}`);
+    const line = JSON.parse(readFileSync(file, "utf8")) as RoadLine;
+    const ch = chainage(line);
+    roads.set(corridorId, { line, ch });
+    console.log(`Road line ${line.id}: ${(ch.lengthM / 1000).toFixed(1)} km from ${line.source}`);
   } catch (e) {
-    console.warn(`Road line not loaded: ${(e as Error).message}`);
+    console.warn(`Road line ${file} not loaded: ${(e as Error).message}`);
   }
 }
+const road = roads.get("yamuna-mathura") ?? null;
 /** Last GPS km per phone, to tell the carriageway when the heading is unknown. */
 const lastGpsKm = new Map<string, number>();
 
@@ -69,6 +78,12 @@ function getWorld(id: string | null | undefined): Entry | null {
   return e ?? null;
 }
 
+/** For the public world: when the replay started and when the next one starts, so a visitor is never surprised by a reset. */
+function replayInfo(e: { runner: ScenarioRunner; world: World }) {
+  return e.world.id === "public" && process.env.PUBLIC_REPLAY !== "off" ? { startedAt: e.runner.startedAt, everyMs: PUBLIC_REPLAY_MS } : null;
+}
+const PUBLIC_REPLAY_MS = 120_000;
+
 const pub = createWorld("public");
 /** The public world replays the foggy morning every 2 minutes, so a visitor never lands on an empty road. */
 function replayPublic() {
@@ -79,7 +94,7 @@ function replayPublic() {
 }
 if (process.env.PUBLIC_REPLAY !== "off") {
   replayPublic();
-  setInterval(replayPublic, 120_000);
+  setInterval(replayPublic, PUBLIC_REPLAY_MS);
 }
 /** Optional: check airport weather every N minutes and propose fog watch to the control room. */
 const FOG_CHECK_MIN = Number(process.env.FOG_CHECK_MIN ?? 0);
@@ -163,10 +178,22 @@ function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
   return lang === "hi" ? "Agle teen kilometre saaf hain." : "The next three kilometres are clear.";
 }
 
+/** The public origin of this server as the caller sees it (CloudFront sets the forwarded headers). */
+function origin(req: IncomingMessage): string {
+  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost");
+  const proto = String(req.headers["x-forwarded-proto"] ?? (host.startsWith("localhost") ? "http" : "https"));
+  return `${proto}://${host}`;
+}
+
+/** The forwardable page of one public alert. */
+function alertLink(req: IncomingMessage, world: string, id: string): string {
+  return `${origin(req)}/alert?world=${encodeURIComponent(world)}&id=${encodeURIComponent(id)}`;
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/health") return json(res, 200, { ok: true, worlds: worlds.size });
-  if (req.method === "GET" && path === "/api/aws") return json(res, 200, awsStatus(!!road));
+  if (req.method === "GET" && path === "/api/aws") return json(res, 200, awsStatus(road ? road.line : null));
 
   // Amazon Polly voice for the cab's fixed sentences. 204 = use the phone's own voice.
   if (req.method === "GET" && path === "/api/tts") {
@@ -184,7 +211,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (req.method === "GET" && path === "/api/state") {
     const e = getWorld(url.searchParams.get("world"));
     if (!e) return json(res, 404, { error: "Unknown world" });
-    return json(res, 200, { ...e.world.publicState(), scenario: e.runner.done });
+    return json(res, 200, { ...e.world.publicState(), scenario: e.runner.done, replay: replayInfo(e) });
   }
 
   if (req.method === "GET" && path === "/api/feed") {
@@ -219,7 +246,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const b = id ? e.world.broadcasts.find((x) => x.id === id) : e.world.broadcasts[e.world.broadcasts.length - 1];
     if (!b) return json(res, 404, { error: "No public alert issued yet" });
     res.writeHead(200, { "content-type": "application/cap+xml; charset=utf-8", "cache-control": "no-store" });
-    return res.end(b.xml);
+    return res.end(e.world.capFor(b, alertLink(req, e.world.id, b.id)));
+  }
+
+  // One public alert for its forwardable page: the alert, its deadline, and the same stretch now.
+  if (req.method === "GET" && path === "/api/alert") {
+    const e = getWorld(url.searchParams.get("world"));
+    if (!e) return json(res, 404, { error: "Unknown world" });
+    const v = e.world.alertView(String(url.searchParams.get("id") ?? ""));
+    return v ? json(res, 200, v) : json(res, 404, { error: "No alert with this id" });
   }
 
   if (req.method === "GET" && path === "/api/cab") {
@@ -267,6 +302,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const kind: VehicleKind = KINDS.includes(body.kind) ? body.kind : "car";
     if (kind === "tractor" && c.layout === "divided") return json(res, 400, { error: "Tractors are not allowed on expressways. Try the rural road." });
     const lang: Lang = body.lang === "en" ? "en" : "hi";
+    if (e.sim.vehicles.filter((v) => v.id.startsWith("phone-")).length >= MAX_DEMO_PHONES) return json(res, 503, { error: "This road is full of demo phones right now. Open your own sandbox from the home page." });
     const vehicleId = `phone-${kind}-${Math.random().toString(36).slice(2, 7)}`;
     const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart + (c.kmEnd - c.kmStart) * 0.5;
     const dir: Dir = isDir(body.dir) ? body.dir : c.demoDir ?? "up";
@@ -284,7 +320,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === "/api/cab/gps") {
     const id = String(body.vehicleId ?? "");
     if (!id.startsWith("phone-")) return json(res, 400, { error: "Unknown vehicle" });
-    if (!road) return json(res, 503, { error: "GPS mode needs the road line (built on AWS deploy). Use the demo drive." });
+    const road = roads.get(c.id);
+    if (!road) return json(res, 503, { error: "GPS mode needs a road line for this corridor. Use the demo drive." });
     if (!num(body.lat, -90, 90) || !num(body.lon, -180, 180)) return json(res, 400, { error: "Bad fix" });
     const speedKmh = num(body.speedKmh, 0, 250) ? body.speedKmh : 0;
     const loc = locate(road.line, road.ch, body.lat, body.lon);
@@ -344,6 +381,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
               ? `Peeche ki gaadiyon ko khatra bataya ja raha hai. ${me.kind === "bus" ? "Yatriyon ko" : "Sab log"} baayein darwaze se utar kar railing ke peeche jaayein. Gaadi ke peeche khade na hon. 112 par call karein.`
               : `Warning vehicles behind you. ${me.kind === "bus" ? "Get passengers" : "Everyone"} out by the left door and behind the crash barrier. Do not stand behind the vehicle. Call 112.`,
         });
+      case "visibility": {
+        const visM = Number(body.visM);
+        const r = e.world.reportVisibility(id, visM);
+        if (!r) return json(res, 429, { reply: lang === "hi" ? "Aapki jaankari mil chuki hai. Dhanyavaad." : "We already have your report. Thank you." });
+        return json(res, 200, {
+          reply:
+            lang === "hi"
+              ? `Dhanyavaad. Lagbhag ${r.visM} meter. Doosri gaadi ki pushti par yeh peeche ki gaadiyon ko bataya jaayega.`
+              : `Thank you: about ${r.visM} metres. Once another driver agrees, vehicles behind will be told.`,
+        });
+      }
       case "help":
         e.world.log("voice", `"Madad" from ${id} at km ${me.km.toFixed(1)}: control room alerted`);
         return json(res, 200, { reply: lang === "hi" ? "Control room ko bata diya hai. Emergency ke liye 112 par call karein." : "The control room has been told. For an emergency call 112." });
@@ -353,7 +401,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   // Control-room actions need the staff code too.
-  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck"].includes(path) && body.staffCode !== e.staffCode)
+  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck", "/api/alert/withdraw"].includes(path) && body.staffCode !== e.staffCode)
     return json(res, 403, { error: "Staff code needed for control-room actions" });
 
   if (path === "/api/scenario") {
@@ -384,13 +432,18 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     // An approved public alert goes out through Amazon SNS (email, SMS, HTTPS/SQS gateways).
     if (p.kind === "broadcast" && p.status === "approved") {
       const b = e.world.broadcasts[e.world.broadcasts.length - 1];
-      const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost");
-      const proto = String(req.headers["x-forwarded-proto"] ?? (host.startsWith("localhost") ? "http" : "https"));
-      const ref = await publishAlert({ id: b.id, sms: b.sms, capXml: b.xml, capUrl: `${proto}://${host}/api/cap?world=${e.world.id}&id=${encodeURIComponent(b.id)}`, subject: `RoadSetu alert: ${b.text}` });
+      const base = origin(req);
+      const ref = await publishAlert({ id: b.id, sms: b.sms, capXml: e.world.capFor(b, alertLink(req, e.world.id, b.id)), capUrl: `${base}/api/cap?world=${e.world.id}&id=${encodeURIComponent(b.id)}`, subject: `RoadSetu alert: ${b.text}` });
       b.delivered = ref ? { via: "Amazon SNS", ref } : null;
       if (ref) e.world.log("policy", `Public alert ${b.id} published to Amazon SNS (message ${ref})`);
     }
     return json(res, 200, p);
+  }
+
+  // A person ends a public alert early (the road was reported clear): a CAP Cancel, and the page says so.
+  if (path === "/api/alert/withdraw") {
+    const b = e.world.withdraw(String(body.id ?? ""), String(body.reason ?? "road reported clear"));
+    return b ? json(res, 200, { id: b.id, expires: b.expires, revision: b.revision }) : json(res, 404, { error: "No active alert with that id" });
   }
 
   if (path === "/api/fogwatch") {
@@ -451,10 +504,16 @@ const publicCache = new WeakMap<Entry, { v: number; done: number; json: string }
 function publicJson(e: Entry): string {
   const hit = publicCache.get(e);
   if (hit && hit.v === e.world.version && hit.done === e.runner.done.length) return hit.json;
-  const json = JSON.stringify({ ...e.world.publicState(), scenario: e.runner.done });
+  const json = JSON.stringify({ ...e.world.publicState(), scenario: e.runner.done, replay: replayInfo(e) });
   publicCache.set(e, { v: e.world.version, done: e.runner.done.length, json });
   return json;
 }
+
+/** Open cab sockets per vehicle, so a demo car is removed once its phone has gone. */
+const cabSockets = new Map<string, number>();
+const CAB_GRACE_MS = 60_000;
+/** At most this many demo phones per world (the public world is shared by every visitor). */
+const MAX_DEMO_PHONES = 200;
 
 const wss = new WebSocketServer({ server, path: "/ws" });
 wss.on("connection", (ws: WebSocket, req) => {
@@ -479,11 +538,22 @@ wss.on("connection", (ws: WebSocket, req) => {
     }, role === "cab" ? 50 : 400);
   };
   const off = e.world.onChange(push);
+  if (role === "cab" && vehicleId) cabSockets.set(vehicleId, (cabSockets.get(vehicleId) ?? 0) + 1);
   // Heartbeat: the cab shows "signal lost" if beats stop.
   const beat = setInterval(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: "beat", serverTime: Date.now() })), 5000);
   ws.on("close", () => {
     off();
     clearInterval(beat);
+    if (role !== "cab" || !vehicleId) return;
+    const left = (cabSockets.get(vehicleId) ?? 1) - 1;
+    if (left > 0) return void cabSockets.set(vehicleId, left);
+    cabSockets.delete(vehicleId);
+    // A demo car whose phone has gone (tab closed, page left) leaves the road after a grace period.
+    setTimeout(() => {
+      if (cabSockets.has(vehicleId)) return;
+      e.sim.vehicles = e.sim.vehicles.filter((v) => v.id !== vehicleId);
+      e.world.positions.delete(vehicleId);
+    }, CAB_GRACE_MS);
   });
   push();
 });

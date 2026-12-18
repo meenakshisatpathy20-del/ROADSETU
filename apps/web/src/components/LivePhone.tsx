@@ -10,7 +10,6 @@ export function LivePhone({ world }: { world: string }) {
   const [lang, setLang] = useState<"hi" | "en">("hi");
   const [cab, setCab] = useState<CabState | null>(null);
   useEffect(() => {
-    if (world === "public") return;
     let stop = () => {};
     let alive = true;
     post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind: "car", lang, mode: "demo" }).then((r) => {
@@ -38,7 +37,7 @@ export function LivePhone({ world }: { world: string }) {
             <CabScreen msg={cab.message} cab={cab} lang={lang} lost={false} />
           ) : (
             <div className="cab-sig nodata" style={{ fontSize: 30, fontWeight: 700 }}>
-              ▶<span style={{ fontSize: 26 }}>Press “Run the foggy morning” to ride along in a car</span>
+              <span style={{ fontSize: 22 }}>Joining the road as a demo car…</span>
             </div>
           )}
           <div className="cab-foot">

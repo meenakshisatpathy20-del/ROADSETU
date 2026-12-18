@@ -247,3 +247,36 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 @media (forced-colors: active) { .hot-cell { forced-color-adjust: none; } }
 .hot-head .btn { white-space: nowrap; }
 @media (max-width: 640px) { .hot-zname { display: none; } .hot-axis span.odd { display: none; } .hot-zone { border-bottom-width: 2px; } }
+
+/* Forwardable public alert page */
+.alert-page { max-width: 640px; margin: 0 auto; }
+.alert-card { border-radius: 18px; padding: 20px 22px; color: #fff; background: var(--stop); box-shadow: 0 10px 30px rgba(15, 23, 42, 0.15); }
+.alert-card.hold { background: var(--hold); }
+.alert-card.gone { background: #334155; }
+.alert-card h1 { margin: 6px 0 4px; font-size: clamp(24px, 6vw, 34px); line-height: 1.15; }
+.alert-k { font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; opacity: 0.92; }
+.alert-where { font-size: 20px; font-weight: 700; margin: 4px 0 10px; }
+.alert-do { font-size: 17px; line-height: 1.5; margin: 0 0 14px; }
+.alert-deadline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; background: rgba(255, 255, 255, 0.16); border-radius: 12px; padding: 10px 14px; margin: 0; font-size: 15px; }
+.alert-deadline b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.alert-left { margin-left: auto; font-weight: 700; }
+.alert-rev { margin: 10px 0 0; font-size: 14px; opacity: 0.95; }
+.alert-card.gone p { line-height: 1.55; }
+.alert-h { color: var(--navy); margin: 26px 0 8px; font-size: 19px; }
+.alert-warn { background: #fff7d6; border: 1px solid #f2d36b; color: #4a3800; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
+.alert-live { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.alert-live li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; }
+.alert-live li.in-zone { border-color: var(--ink); border-width: 2px; }
+.alert-live .blk { display: inline-block; width: 16px; height: 16px; border-radius: 4px; }
+.alert-km { font-variant-numeric: tabular-nums; min-width: 96px; }
+.alert-hist { margin: 6px 0 12px; font-size: 14px; }
+.alert-hist summary { cursor: pointer; color: var(--blue); }
+.alert-hist ol { padding-left: 20px; }
+
+/* Driver visibility question (pilot-report style) */
+.ask-vis { margin: 0 12px 8px; padding: 12px; border-radius: 14px; background: #fff7d6; border: 2px solid #f2b705; color: #2b2000; display: grid; gap: 8px; }
+.ask-vis b { font-size: 18px; }
+.ask-vis-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ask-vis-opts button { min-height: 52px; border-radius: 10px; border: 1px solid #d9b200; background: #fff; font-weight: 700; font-size: 15px; color: #2b2000; cursor: pointer; }
+.ask-vis .note { color: #4a3800; }
+@media (max-width: 380px) { .ask-vis-opts { grid-template-columns: repeat(2, 1fr); } }

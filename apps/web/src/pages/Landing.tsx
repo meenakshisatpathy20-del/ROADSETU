@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { dirName, post, worldFromUrl } from "../api";
-import { ensureSandbox, useWorld } from "../hooks";
+import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header, Link } from "../components/Header";
 import { Snow } from "../components/Snow";
 import { ScreenArt, SnowHills, Snowflake } from "../components/WinterArt";
@@ -13,6 +13,7 @@ import { Legend, Strip } from "../components/Strip";
 export function Landing() {
   const [world, setWorld] = useState(worldFromUrl());
   const { state } = useWorld(world);
+  useTick(1000);
   const [qr, setQr] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -82,7 +83,14 @@ export function Landing() {
       <Header
         right={
           <>
-            <span className="pill">● Live · {world === "public" ? "public world · replays every 2 min" : `your sandbox ${world}`}</span>
+            <span className="pill">
+              ● Live ·{" "}
+              {world === "public"
+                ? state?.replay
+                  ? `public world · next replay in ${Math.max(0, Math.ceil((state.replay.startedAt + state.replay.everyMs - Date.now()) / 1000))} s`
+                  : "public world"
+                : `your sandbox ${world}`}
+            </span>
             {simCount > 0 && <span className="pill sim">🎭 {simCount} simulated vehicles</span>}
           </>
         }
@@ -146,7 +154,7 @@ export function Landing() {
             </div>
             <div className="scene-caption with-phone">
               {latest ? <span className="step">{latest}</span> : <span className="step">Each gantry lamp is a live block signal. Press ▶ to replay a foggy morning.</span>}
-              <span className="pill sim">{rural ? "Simulated replay · illustrative rural road" : "Simulated replay · Lucknow airport fog curve, 16 Dec 2025"}</span>
+              <span className="pill sim">{rural ? "Simulated replay · Shamli–Muzaffarnagar highway (real road, example zones)" : "Simulated replay · Lucknow airport fog curve, 16 Dec 2025"}</span>
             </div>
           </div>
         </div>

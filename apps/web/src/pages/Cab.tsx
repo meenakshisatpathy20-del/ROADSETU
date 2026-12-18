@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
 import type { Corridor } from "@roadsetu/brain";
-import { haversineM, nudgeDue, nudgePhrase, zoneMessage, zoneNear, type SpeedSample } from "@roadsetu/brain";
+import { haversineM, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneMessage, zoneNear, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
@@ -18,7 +18,7 @@ const T = {
     demo: "डेमो ड्राइव (सिम्युलेटेड): गाड़ी घटना से कुछ km पहले से चलेगी, असली समय से 4 गुना तेज़।",
     demoBtn: "डेमो ड्राइव",
     gpsBtn: "असली ड्राइव (GPS)",
-    gps: "असली ड्राइव: आपके फ़ोन का GPS आपकी km और दिशा बताता है (Amazon Location की सड़क रेखा पर)। लोकेशन की अनुमति दें।",
+    gps: "असली ड्राइव: आपके फ़ोन का GPS आपकी km और दिशा बताता है (OpenStreetMap की असली सड़क रेखा पर)। लोकेशन की अनुमति दें।",
     lost: "सिग्नल नहीं मिल रहा",
     lostLine: "जो दिखे उसी हिसाब से चलें · धुंध में धीरे चलें",
     ack: "ठीक है",
@@ -26,6 +26,10 @@ const T = {
     stop: "गाड़ी रुकी है",
     help: "मदद",
     mic: "🎤 बोलें",
+    askVis: "कितनी दूर तक दिख रहा है?",
+    askVisSay: "Kitni door tak dikh raha hai? Boliye: pachaas, sau, ya do sau.",
+    askVisHint: "बोलें: “पचास”, “सौ”, “दो सौ” · या साथी बटन दबाएँ",
+    visGiven: "बार दृश्यता बताई",
     data: "डेटा",
     old: "पुराना",
     advisory: "सलाह मात्र · सड़क के संकेत और पुलिस के निर्देश सबसे ऊपर",
@@ -46,7 +50,7 @@ const T = {
     demo: "Demo drive (simulated): your vehicle starts a few km before the incident and moves at 4× real time.",
     demoBtn: "Demo drive",
     gpsBtn: "Real drive (GPS)",
-    gps: "Real drive: your phone's GPS gives your km and carriageway, on the real road line (Amazon Location Service). Allow location access.",
+    gps: "Real drive: your phone's GPS gives your km and carriageway, on the real road line (OpenStreetMap; Amazon Location when deployed on AWS). Allow location access.",
     lost: "Lost the RoadSetu signal",
     lostLine: "Drive by what you can see · slow down in fog",
     ack: "Theek hai (OK)",
@@ -54,6 +58,10 @@ const T = {
     stop: "Vehicle stopped",
     help: "Help",
     mic: "🎤 Speak",
+    askVis: "How far can you see?",
+    askVisSay: "How far can you see? Say fifty, a hundred, or two hundred.",
+    askVisHint: "Say “fifty”, “a hundred”, “two hundred” · or a co-passenger taps",
+    visGiven: "visibility reports given",
     data: "Data",
     old: "old",
     advisory: "Advisory only · road signs and police instructions come first",
@@ -69,8 +77,9 @@ const T = {
 };
 
 /** Fixed voice intents, matched from what the driver says (Hindi, Hinglish or English). Never free text. */
-export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "confirm_crash" | "help" | null {
+export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "confirm_crash" | "help" | "visibility" | null {
   const t = text.toLowerCase();
+  if (isVisibilityReport(t)) return "visibility";
   if (/accident|एक्सीडेंट|दुर्घटना|haan|हाँ|हां/.test(t)) return "confirm_crash";
   if (/madad|मदद|help|bachao|बचाओ/.test(t)) return "help";
   if (/ruk|रुक|stop|khada|खड़ा|band/.test(t)) return "report_stop";
@@ -80,7 +89,7 @@ export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "co
 }
 
 /** What the server's AWS layer offers (Polly voice, GPS road line, Bedrock), from /api/aws. */
-let aws: { polly: boolean; location: boolean; bedrock: boolean } = { polly: false, location: false, bedrock: false };
+let aws: { polly: boolean; location: boolean; bedrock: boolean; gps?: boolean } = { polly: false, location: false, bedrock: false };
 fetch("/api/aws")
   .then((r) => r.json())
   .then((a) => (aws = a))
@@ -179,8 +188,8 @@ export function Cab() {
   /** Live GPS speed (still known in a dead zone) and when the last cab state arrived. */
   const gpsSpeed = useRef<number | null>(null);
   const cabAt = useRef(0);
-  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number }>(null);
-  const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0, nudges: 0 });
+  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number; nudges: number; vis: number }>(null);
+  const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0, nudges: 0, vis: 0 });
   const { state: road } = useWorld(world);
   useTick(1000);
   const t = T[lang];
@@ -194,7 +203,7 @@ export function Cab() {
       setVehicleId(r.vehicleId);
       if (mode === "gps") startGps(r.vehicleId);
       setEnded(null);
-      trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0, nudges: 0 };
+      trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0, nudges: 0, vis: 0 };
       setCab(r.state);
       setLastBeat(Date.now());
       try {
@@ -209,7 +218,7 @@ export function Cab() {
 
   /**
    * Real drive: the phone's GPS (and its accelerometer, for the auto-flare) go to the server,
-   * which finds the km and carriageway on the real road line (Amazon Location Service).
+   * which finds the km and carriageway on the real road line (OpenStreetMap, or Amazon Location when deployed).
    */
   function startGps(id: string) {
     if (!("geolocation" in navigator)) {
@@ -371,6 +380,20 @@ export function Cab() {
     announce("caution", nudgePhrase(due.maxKmh, lang), lang, false);
   });
 
+  // Pilot-report style: on a grey block in fog the server asks this driver, rarely, how far they
+  // can see. The question is spoken, the phone listens for one word, and big buttons serve a co-passenger.
+  const [asking, setAsking] = useState(false);
+  const askOpen = !!cab?.askVisibility && !lost && !ended && !cab?.stopped;
+  useEffect(() => {
+    if (!askOpen) { setAsking(false); return; }
+    if (asking) return;
+    setAsking(true);
+    announce("info", t.askVisSay, lang, false);
+    const id = setTimeout(() => listen(true), 4200);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askOpen]);
+
   // Trip report: each second, is the driver at or under the advised max (5 km/h tolerance)?
   useEffect(() => {
     if (!cab || lost || ended) return;
@@ -385,7 +408,7 @@ export function Cab() {
 
   function endTrip() {
     const t0 = trip.current;
-    setEnded({ warnings: t0.warnings, nudges: t0.nudges, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
+    setEnded({ warnings: t0.warnings, nudges: t0.nudges, vis: t0.vis, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
     setVehicleId(null);
     window.speechSynthesis?.cancel();
     player?.pause();
@@ -394,10 +417,11 @@ export function Cab() {
     setGpsNote("");
   }
 
-  async function intent(name: string) {
+  async function intent(name: string, extra: Record<string, unknown> = {}) {
     if (!vehicleId) return;
     try {
-      const r = await post<{ reply: string }>("/api/voice", { world, vehicleId, intent: name, lang });
+      const r = await post<{ reply: string }>("/api/voice", { world, vehicleId, intent: name, lang, ...extra });
+      if (name === "visibility") trip.current.vis++;
       setReply(r.reply);
       speak(r.reply, lang);
     } catch (e) {
@@ -405,7 +429,13 @@ export function Cab() {
     }
   }
 
-  function listen() {
+  /** A visibility answer, spoken or tapped: one medium-trust reading at this phone's position. */
+  function answerVisibility(visM: number) {
+    setAsking(false);
+    intent("visibility", { visM });
+  }
+
+  function listen(answerMode = false) {
     const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!SR) {
       setReply(lang === "hi" ? "इस ब्राउज़र में बोलकर पूछना उपलब्ध नहीं। बटन दबाएँ।" : "Voice input is not available in this browser. Use the buttons.");
@@ -418,6 +448,8 @@ export function Cab() {
     setListening(true);
     rec.onresult = (e: any) => {
       const texts: string[] = Array.from(e.results[0]).map((a: any) => a.transcript);
+      const vis = texts.map((x) => (answerMode || isVisibilityReport(x) ? visibilityFromWords(x) : null)).find((x) => x != null);
+      if (vis != null) return answerVisibility(vis);
       const hit = texts.map(matchIntent).find(Boolean);
       if (hit) intent(hit);
       else if (aws.bedrock)
@@ -481,13 +513,14 @@ export function Cab() {
               <span><b style={{ fontSize: 26 }}>{ended.warnings}</b> {t.warnings}</span>
               {ended.withinPct != null && <span><b style={{ fontSize: 26 }}>{ended.withinPct}%</b> {t.within}</span>}
               <span><b style={{ fontSize: 26 }}>{ended.nudges}</b> {t.nudges}</span>
+              {ended.vis > 0 && <span><b style={{ fontSize: 26 }}>{ended.vis}</b> {t.visGiven}</span>}
               <span><b style={{ fontSize: 26 }}>{ended.minutes}</b> min</span>
             </div>
           </div>
         )}
         {road && <RouteCheck road={road} lang={lang} t={t} />}
         <p className="note">{t.mount}</p>
-        {aws.location && road?.corridor.id === "yamuna-mathura" && (
+        {aws.gps && road?.corridor.id === "yamuna-mathura" && (
           <div className="chips" role="radiogroup" aria-label="Drive mode">
             <button className={`btn small ${mode === "demo" ? "" : "ghost"}`} aria-pressed={mode === "demo"} onClick={() => setMode("demo")}>🎭 {t.demoBtn}</button>
             <button className={`btn small ${mode === "gps" ? "" : "ghost"}`} aria-pressed={mode === "gps"} onClick={() => setMode("gps")}>📍 {t.gpsBtn}</button>
@@ -542,13 +575,29 @@ export function Cab() {
         </div>
       )}
       <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} nudging={nudging} offlineNote={offline?.note ?? null} />
+      {asking && (
+        <div className="ask-vis" role="dialog" aria-label={t.askVis} data-asking="visibility">
+          <b className="deva">👁 {t.askVis}</b>
+          <div className="ask-vis-opts">
+            {[
+              [30, "< 50 m"],
+              [75, "50–100 m"],
+              [150, "100–200 m"],
+              [250, "200 m +"],
+            ].map(([v, label]) => (
+              <button key={label} onClick={() => answerVisibility(v as number)}>{label}</button>
+            ))}
+          </div>
+          <span className="note deva">{t.askVisHint}</span>
+        </div>
+      )}
       {reply && (
         <div className="note deva" role="status" style={{ margin: "0 12px 8px", padding: 10, borderRadius: 10, background: night ? "#12203a" : "var(--ice)", color: night ? "#dbe6f7" : "var(--navy)", fontSize: 15 }}>
           🔊 {reply}
         </div>
       )}
       <div className="cab-voice">
-        <button className="mic" onClick={listen} aria-pressed={listening}>{listening ? "…" : t.mic}</button>
+        <button className="mic" onClick={() => listen()} aria-pressed={listening}>{listening ? "…" : t.mic}</button>
         <button onClick={() => intent("ack")}>{t.ack}</button>
         {moving && !showCo ? (
           <button onClick={() => setShowCo(true)} style={{ flexBasis: "100%", fontWeight: 600, fontSize: 13 }}>

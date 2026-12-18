@@ -48,7 +48,7 @@ describe("village, school and bend zones (rural roads)", () => {
   const day = Date.parse("2026-12-18T06:00:00Z"); // 11:30 IST
   const night = Date.parse("2026-12-18T16:00:00Z"); // 21:30 IST
   it("warns 500 m before a village in the direction of travel, not behind it", () => {
-    expect(zoneNear(R, 9.2, "up", "car", day)?.zone.name).toBe("Jansath bazaar");
+    expect(zoneNear(R, 9.2, "up", "car", day)?.zone.name).toBe("Butrara market");
     expect(zoneNear(R, 9.2, "down", "car", day)).toBeNull(); // driving away from it
     expect(zoneNear(R, 8.9, "up", "car", day)).toBeNull(); // still 700 m out
   });
@@ -61,6 +61,6 @@ describe("village, school and bend zones (rural roads)", () => {
     const z = zoneNear(R, 9.2, "up", "car", day)!;
     const m = zoneMessage(z.zone, z.kmh, z.distanceM, "en");
     expect(m.maxKmh).toBe(40);
-    expect(m.spoken).toBe("Market ahead, Jansath bazaar. Keep to 40. People and animals may be on the road.");
+    expect(m.spoken).toBe("Market ahead, Butrara market. Keep to 40. People and animals may be on the road.");
   });
 });

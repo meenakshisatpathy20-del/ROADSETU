@@ -97,10 +97,16 @@ export function Feed() {
             becomes a standard public alert (CAP 1.2, the format of India's SACHET alert system) that cell broadcast and SMS can deliver to
             every phone near the crash. No app, no data connection, no touching the phone.
           </p>
+          <p className="note">
+            Every alert also has a page that is safe to forward on WhatsApp. It shows the deadline. An update never moves the deadline;
+            only a person in the control room can extend it. After the deadline the page says “expired” and shows the same stretch as it
+            is right now, so an old forward cannot keep scaring people, or keep them calm, after the road has changed.
+          </p>
           <BasicPhone sms={latest?.sms} />
           {latest ? (
             <p className="note">
               Issued {new Date(latest.sentAt).toLocaleTimeString()} ·{" "}
+              <a href={`/alert?world=${world}&id=${encodeURIComponent(latest.id)}`}>open the forwardable alert page</a> ·{" "}
               <a href={`/api/cap?world=${world}&id=${encodeURIComponent(latest.id)}`} target="_blank" rel="noreferrer">
                 open the CAP 1.2 XML
               </a>{" "}

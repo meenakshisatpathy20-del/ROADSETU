@@ -1,3 +1,4 @@
+import { Alert } from "./pages/Alert";
 import { useEffect, useState } from "react";
 import { Landing } from "./pages/Landing";
 import { Cab } from "./pages/Cab";
@@ -20,6 +21,7 @@ export function App() {
     return () => window.removeEventListener("popstate", on);
   }, []);
   useEffect(() => window.scrollTo(0, 0), [path]);
+  if (path.startsWith("/alert")) return <Alert />;
   if (path.startsWith("/cab")) return <Cab />;
   if (path.startsWith("/reporter")) return <Reporter />;
   if (path.startsWith("/control")) return <Control />;

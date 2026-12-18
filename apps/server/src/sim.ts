@@ -47,6 +47,13 @@ export function seeded(seed: number) {
 
 export class FleetSim {
   vehicles: SimVehicle[] = [];
+  /**
+   * The (simulated) true visibility along the road, when a scenario sets one. Simulated drivers
+   * then answer "how far can you see?" as real drivers would: some of them, roughly right, rarely.
+   */
+  fog: ((km: number) => number) | null = null;
+  /** Share of asked drivers who answer. */
+  answerRate = 0.35;
   private timer?: NodeJS.Timeout;
   private rnd: () => number;
 
@@ -118,6 +125,10 @@ export class FleetSim {
     for (const v of this.vehicles) {
       if (v.manual && v.id.startsWith("phone-")) continue; // phones report their own position
       this.world.updateVehicle({ vehicleId: v.id, kind: v.kind, km: v.km, dir: v.dir, speedKmh: v.speedKmh, simulated: !v.id.startsWith("phone-") });
+      // Asked on a grey block (the same rule as for a phone): answer with the true visibility ± 20%.
+      if (this.fog && !v.id.startsWith("phone-") && this.world.cabState(v.id)?.askVisibility && this.rnd() < this.answerRate * dt) {
+        this.world.reportVisibility(v.id, Math.round(this.fog(v.km) * (0.8 + this.rnd() * 0.4)));
+      }
     }
   }
 
@@ -160,7 +171,20 @@ export function foggyMorning(heroKm = 127.3): ScenarioStep[] {
   const camB = Math.round((heroKm - 4.5) * 10) / 10; // ahead of it
   const hero = "sim-truck-HERO";
   return [
-    { atS: 0, label: "04:10 · Control room turns fog watch on: green now needs fresh evidence", run: (w) => w.setFogWatch(true) },
+    {
+      atS: 0,
+      label: "04:10 · Control room turns fog watch on: green now needs someone who can see",
+      run: (w, sim) => {
+        w.setFogWatch(true);
+        // Simulated fog for the replay: densest around the crash site, as the 16 Dec reports describe.
+        sim.fog = (km) => (Math.abs(km - heroKm) < 6 ? 70 : Math.abs(km - heroKm) < 18 ? 120 : 260);
+      },
+    },
+    {
+      atS: 3,
+      label: "04:13 · Drivers start answering “kitna dikh raha hai?”: two who agree confirm a block (🎭 simulated drivers)",
+      run: () => {},
+    },
     {
       atS: 2,
       label: "04:12 · Staff at the Agra toll plaza (km 150), where Noida-bound traffic enters: about 150 m",

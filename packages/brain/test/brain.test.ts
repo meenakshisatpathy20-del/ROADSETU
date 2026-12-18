@@ -17,6 +17,7 @@ import {
   YAMUNA_MATHURA as C,
   type Reading,
   type SignalSnapshot,
+  type VehicleKind,
   type VehiclePosition,
 } from "../src/index.js";
 
@@ -266,14 +267,31 @@ describe("virtual tail-light (U1)", () => {
 });
 
 describe("probe vehicles", () => {
-  it("3+ slow vehicles in a block make a slowdown; normal flow is evidence for clear", () => {
+  it("3+ slow vehicles in a block make a slowdown; normal flow is evidence for clear only when fog watch is off", () => {
     const slow = [1, 2, 3].map((i) => ({ vehicleId: `v${i}`, kind: "car" as const, km: 135.2 + i * 0.1, dir: "up" as const, speedKmh: 20, at: T0 }));
     const fast = [{ vehicleId: "f1", kind: "car" as const, km: 130.5, dir: "up" as const, speedKmh: 90, at: T0 }];
     const rs = probeReadings(C, [...slow, ...fast], T0);
     expect(rs.find((x) => x.kind === "slowdown")?.km).toBeCloseTo(135.4, 1);
     const s = computeSignals(C, rs, T0);
     expect(sig(s, `up-${idx(135.4)}`).state).toBe("slow");
-    expect(sig(s, `up-${idx(130.5)}`).state).toBe("clear");
+    // Fog watch on (the default): fast traffic is not evidence that anyone can see.
+    expect(sig(s, `up-${idx(130.5)}`).state).toBe("nodata");
+    expect(sig(s, `up-${idx(130.5)}`).reason).toMatch(/nobody has reported how far they can see/);
+    const off = computeSignals(C, rs, T0, undefined, { fogWatchActive: false });
+    expect(sig(off, `up-${idx(130.5)}`).state).toBe("clear");
+  });
+
+  it("16 Dec pattern: traffic speeding into fog never turns a block green while fog watch is on", () => {
+    let s: SignalSnapshot | undefined;
+    for (let t = 0; t <= 20 * 60_000; t += 30_000) {
+      const pos = [0, 1, 2, 3].map((i) => ({ vehicleId: `c${i}`, kind: (i % 2 ? "truck" : "bus") as VehicleKind, km: 127.1 + i * 0.2, dir: "down" as const, speedKmh: 80, at: T0 + t }));
+      s = computeSignals(C, probeReadings(C, pos, T0 + t), T0 + t, s, { fogWatchActive: true });
+      expect(sig(s, `down-${idx(127.3)}`).state).not.toBe("clear");
+    }
+    // Someone who can see 250 m is evidence; green then follows the usual hysteresis.
+    const seen = r({ kind: "visibility", source: "toll", km: 127.4, dir: "down", visM: 250, at: T0 + 20 * 60_000 });
+    const g = computeSignals(C, [seen], T0 + 20 * 60_000, undefined, { fogWatchActive: true });
+    expect(sig(g, `down-${idx(127.3)}`).state).toBe("clear");
   });
 });
 
@@ -315,6 +333,14 @@ describe("public alerts for phones without the app (CAP 1.2 and SMS)", () => {
     expect(up).toHaveLength(1);
     expect([up[0].kmFrom, up[0].kmTo]).toEqual([139, 142]);
   });
+  it("the alert's speed is the one the cab says near the stopped vehicle, never a different number", () => {
+    for (const z of zones.filter((x) => x.state === "danger")) {
+      const inZone = s.signals.filter((b) => b.dir === z.dir && b.state === "danger" && b.kmStart >= z.kmFrom && b.kmEnd <= z.kmTo);
+      const lowest = Math.min(...inZone.flatMap((b) => Object.values(b.maxKmh ?? {}).filter((v): v is number => v != null)));
+      expect(z.maxKmh).toBe(lowest);
+      expect(alertSms(C, z)).toContain(`Uske paas ${lowest} km/h`);
+    }
+  });
   it("the SMS is a single GSM-7 message of at most 160 characters", () => {
     for (const z of zones) {
       const sms = alertSms(C, z);
@@ -322,6 +348,10 @@ describe("public alerts for phones without the app (CAP 1.2 and SMS)", () => {
       expect(/^[\x20-\x7E]*$/.test(sms)).toBe(true);
     }
     expect(alertSms(C, zones.find((z) => z.dir === "up")!)).toContain("KHATRA");
+    // The longest real case: the expressway's name, a three-digit km range and "Noida ki taraf".
+    const long = alertSms(C, { key: "k", dir: "down", state: "danger", kmFrom: 127, kmTo: 130, hazardKm: 127.4, maxKmh: 20 });
+    expect(long.length).toBeLessThanOrEqual(160);
+    expect(long.endsWith("jayein.")).toBe(true);
   });
   it("the CAP alert carries both languages, an expiry and the area, and escapes text", () => {
     const xml = capXml(C, zones[0], { identifier: "rs-1", sender: "roadsetu.test", sent: T0, expires: T0 + 20 * 60_000, status: "Exercise" });
