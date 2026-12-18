@@ -34,6 +34,8 @@ export interface CabState {
   limit: { kmh: number; label: string | null };
   dataAgeMs: number | null;
   simulatedFleet: boolean;
+  /** Ask the driver how far they can see (grey block, fog watch on). */
+  askVisibility?: boolean;
 }
 
 export async function post<T = any>(path: string, body: unknown): Promise<T> {

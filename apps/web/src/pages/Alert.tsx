@@ -198,13 +198,20 @@ export function Alert() {
           {v.live.map((s) => {
             const inZone = s.kmFrom >= z.kmFrom && s.kmTo <= z.kmTo;
             const age = s.dataAt ? Math.max(0, Math.round((now - s.dataAt) / 60_000)) : null;
-            const max = s.maxKmh ? Math.min(...Object.values(s.maxKmh).filter((x): x is number => x != null)) : null;
+            // Cars and heavy vehicles, as a sign would show them (not the tractor's own limit).
+            const car = s.maxKmh?.car ?? null;
+            const heavy = s.maxKmh?.truck ?? null;
             return (
               <li key={s.kmFrom} className={inZone ? "in-zone" : undefined}>
                 <span className={`blk ${s.state}`} aria-hidden="true" />
                 <span className="alert-km">km {s.kmFrom}–{s.kmTo}</span>
                 <b>{STATE_LABEL[s.state]?.[lang] ?? s.state}</b>
-                {max != null && Number.isFinite(max) && (s.state === "danger" || s.state === "slow") && <span>· max {max} km/h</span>}
+                {car != null && (s.state === "danger" || s.state === "slow") && (
+                  <span>
+                    · 🚗 {car}
+                    {heavy != null && heavy !== car ? ` · 🚚 ${heavy}` : ""} km/h
+                  </span>
+                )}
                 <span className="note">{age != null ? `· ${t(T.evidence(age))}` : ""}</span>
               </li>
             );

@@ -39,6 +39,9 @@ import {
   type VehicleKind,
   type VehiclePosition,
   SpeedLog,
+  ASK_OPEN_MS,
+  askVisibilityDue,
+  VIS_REPORT_GAP_MS,
   limitHere,
   topHotspots,
 } from "@roadsetu/brain";
@@ -80,6 +83,8 @@ export interface CabState {
   /** Age of the newest evidence behind this signal, ms. */
   dataAgeMs: number | null;
   simulatedFleet: boolean;
+  /** The cab should ask the driver, by voice, how far they can see (a grey block in fog watch). */
+  askVisibility: boolean;
 }
 
 /** A control-room decision proposed by the rules and taken by a person (human in the loop). */
@@ -166,6 +171,9 @@ export class World {
   notices: Notice[] = [];
   fogWatchActive = true;
   langByVehicle = new Map<string, Lang>();
+  /** When and where each driver was last asked how far they can see, and when they last answered. */
+  private visAsk = new Map<string, { km: number; at: number }>();
+  private visAnswer = new Map<string, number>();
   /** Over-limit time per block over the last hour, for the authority's hotspot view. */
   speedLog = new SpeedLog();
   lastTouched = Date.now();
@@ -518,6 +526,33 @@ export class World {
     return this.snapshot.signals.find((s) => s.dir === dir && s.index === i) ?? null;
   }
 
+  /** Open a visibility question for this driver when due; it stays open for ASK_OPEN_MS. */
+  private askVisibility(me: VehiclePosition, signal: BlockSignal | null, now: number): boolean {
+    const last = this.visAsk.get(me.vehicleId) ?? null;
+    const answered = this.visAnswer.get(me.vehicleId) ?? null;
+    if (last && now - last.at < ASK_OPEN_MS) return answered == null || answered < last.at;
+    const due = askVisibilityDue({ fogWatch: this.fogWatchActive, blockState: signal?.state ?? null, speedKmh: me.speedKmh, km: me.km, now, lastAsk: last, lastAnswerAt: answered });
+    if (due) {
+      this.visAsk.set(me.vehicleId, { km: me.km, at: now });
+      if (!me.simulated) this.log("voice", `Asked ${me.vehicleId} at km ${me.km.toFixed(1)} how far they can see`);
+    }
+    return due;
+  }
+
+  /**
+   * A driver says how far they can see. It becomes a medium-trust visibility reading at the
+   * driver's position: a second driver who agrees confirms it. At most one per driver per 2 min.
+   */
+  reportVisibility(vehicleId: string, visM: number): Reading | null {
+    const me = this.positions.get(vehicleId);
+    const now = this.clock();
+    if (!me || !(visM >= 5 && visM <= 2000)) return null;
+    const last = this.visAnswer.get(vehicleId);
+    if (last != null && now - last < VIS_REPORT_GAP_MS) return null;
+    this.visAnswer.set(vehicleId, now);
+    return this.addReading({ kind: "visibility", source: "driver_voice", senderId: vehicleId, km: me.km, dir: me.dir, visM: Math.round(visM) });
+  }
+
   /** What one vehicle's cab should show now: the block signal, or a tail-light warning if more urgent. */
   cabState(vehicleId: string): CabState | null {
     const me = this.positions.get(vehicleId);
@@ -564,6 +599,7 @@ export class World {
       limit: { kmh: postedNow(this.corridor, now)[me.kind], label: inSeason(this.corridor, now) ? this.corridor.season!.label : null },
       dataAgeMs: signal?.dataAt ? now - signal.dataAt : null,
       simulatedFleet: [...this.positions.values()].some((p) => p.simulated),
+      askVisibility: this.askVisibility(me, signal, now),
     };
   }
 
@@ -607,6 +643,8 @@ export class World {
     this.motion.clear();
     this.stoppedSince.clear();
     this.speedLog.clear();
+    this.visAsk.clear();
+    this.visAnswer.clear();
     this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", "World reset");
     this.recompute();

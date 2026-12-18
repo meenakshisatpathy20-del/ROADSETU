@@ -364,6 +364,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
               ? `Peeche ki gaadiyon ko khatra bataya ja raha hai. ${me.kind === "bus" ? "Yatriyon ko" : "Sab log"} baayein darwaze se utar kar railing ke peeche jaayein. Gaadi ke peeche khade na hon. 112 par call karein.`
               : `Warning vehicles behind you. ${me.kind === "bus" ? "Get passengers" : "Everyone"} out by the left door and behind the crash barrier. Do not stand behind the vehicle. Call 112.`,
         });
+      case "visibility": {
+        const visM = Number(body.visM);
+        const r = e.world.reportVisibility(id, visM);
+        if (!r) return json(res, 429, { reply: lang === "hi" ? "Aapki jaankari mil chuki hai. Dhanyavaad." : "We already have your report. Thank you." });
+        return json(res, 200, {
+          reply:
+            lang === "hi"
+              ? `Dhanyavaad. Lagbhag ${r.visM} meter. Doosri gaadi ki pushti par yeh peeche ki gaadiyon ko bataya jaayega.`
+              : `Thank you: about ${r.visM} metres. Once another driver agrees, vehicles behind will be told.`,
+        });
+      }
       case "help":
         e.world.log("voice", `"Madad" from ${id} at km ${me.km.toFixed(1)}: control room alerted`);
         return json(res, 200, { reply: lang === "hi" ? "Control room ko bata diya hai. Emergency ke liye 112 par call karein." : "The control room has been told. For an emergency call 112." });

@@ -120,7 +120,7 @@ export function blockVisibility(
   b: Block,
   now: number,
   visWindowMs: number,
-): { visM: number | null; evidence: string[] } {
+): { visM: number | null; evidence: string[]; lone: { visM: number; id: string } | null } {
   const near = fresh.filter(
     (r) =>
       r.kind === "visibility" &&
@@ -142,9 +142,13 @@ export function blockVisibility(
       accepted.push({ visM: Math.max(a.visM!, z.visM!), ids: [a.id, z.id] });
     }
   }
-  if (!accepted.length) return { visM: null, evidence: [] };
+  // One medium-trust report of poor visibility (a single driver who cannot see): not accepted as
+  // a reading, but enough for caution. A single report of good visibility is never enough for green.
+  const poor = med.filter((x) => x.visM! < 200).sort((a, z) => a.visM! - z.visM!)[0];
+  const lone = poor ? { visM: poor.visM!, id: poor.id } : null;
+  if (!accepted.length) return { visM: null, evidence: [], lone };
   const worst = accepted.reduce((m, x) => (x.visM < m.visM ? x : m));
-  return { visM: worst.visM, evidence: worst.ids };
+  return { visM: worst.visM, evidence: worst.ids, lone };
 }
 
 function maxKmhFor(c: Corridor, state: SignalState, visM: number | null, now: number, hazardDistM: number | null = null): Record<VehicleKind, number | null> | null {
@@ -231,6 +235,10 @@ export function computeSignals(
     let evidence: string[] = [...vis.evidence];
     const band = policyBand(vis.visM);
     const hasEvidence = vis.visM != null || flowing.length > 0 || slowdown.length > 0 || inBlock.some((r) => r.kind === "clear");
+    // Moving traffic proves there is no stopped vehicle; it says nothing about how far drivers can
+    // see (on 16 Dec 2025 traffic was moving fast into the fog). In fog watch, green needs someone
+    // who can see: an accepted visibility of 200 m or more, or a toll or patrol "road clear".
+    const canSee = (vis.visM != null && vis.visM >= 200) || inBlock.some((r) => r.kind === "clear" && r.trust === "high");
 
     if (band === "very_dense") {
       state = "hold";
@@ -238,17 +246,27 @@ export function computeSignals(
     } else if (band === "dense" || band === "moderate") {
       state = "slow";
       reason = `Visibility about ${vis.visM} m`;
+    } else if (vis.lone && (vis.visM == null || vis.visM >= 200)) {
+      state = "slow";
+      reason = `One report of about ${vis.lone.visM} m visibility (unconfirmed; a second report confirms it)`;
+      evidence.push(vis.lone.id);
     } else if (slowdown.length) {
       state = "slow";
       reason = "Traffic slowing sharply here (probe vehicles)";
       evidence.push(...slowdown.map((r) => r.id));
-    } else if (hasEvidence || !opts.fogWatchActive) {
+    } else if (!opts.fogWatchActive) {
       state = "clear";
       reason = hasEvidence ? "Fresh evidence of normal traffic" : "Fog watch off: normal conditions";
       evidence.push(...flowing.slice(-3).map((r) => r.id));
+    } else if (canSee) {
+      state = "clear";
+      reason = `Visibility reported ${vis.visM != null ? `about ${vis.visM} m` : "clear by toll or patrol"}`;
     } else {
       state = "nodata";
-      reason = "No fresh data while fog watch is active";
+      reason = flowing.length
+        ? "Traffic is moving, but nobody has reported how far they can see (fog watch on)"
+        : "No fresh data while fog watch is active";
+      evidence.push(...flowing.slice(-3).map((r) => r.id));
     }
     if (m && SEVERITY[m.state] >= SEVERITY[state]) {
       state = m.state;
@@ -307,7 +325,7 @@ export function computeSignals(
       kmStart: b.kmStart,
       kmEnd: b.kmEnd,
       state,
-      maxKmh: maxKmhFor(c, state, vis.visM, now, hazardDistM),
+      maxKmh: maxKmhFor(c, state, vis.visM ?? (state === "slow" && vis.lone ? Math.max(50, vis.lone.visM) : null), now, hazardDistM),
       visM: vis.visM,
       hazardKm,
       hazardDistM,

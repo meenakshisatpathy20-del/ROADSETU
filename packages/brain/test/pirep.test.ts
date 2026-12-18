@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { askVisibilityDue, computeSignals, CORRIDORS, isVisibilityReport, visibilityFromWords, type Reading } from "../src/index.js";
+
+const C = CORRIDORS["yamuna-mathura"];
+const T0 = Date.UTC(2026, 11, 18, 23, 0); // 04:30 IST
+let n = 0;
+const drv = (visM: number, sender: string, km = 130.4, at = T0): Reading => ({ id: `d${++n}`, kind: "visibility", source: "driver_voice", trust: "medium", senderId: sender, km, dir: "down", visM, at });
+const block = (s: ReturnType<typeof computeSignals>) => s.signals.find((x) => x.dir === "down" && x.kmStart === 130)!;
+
+describe("drivers say how far they can see", () => {
+  it("reads one-word answers in Hindi, Hinglish and English", () => {
+    expect(visibilityFromWords("sau")).toBe(100);
+    expect(visibilityFromWords("दो सौ मीटर")).toBe(200);
+    expect(visibilityFromWords("do sau")).toBe(200);
+    expect(visibilityFromWords("pachaas")).toBe(50);
+    expect(visibilityFromWords("पचास")).toBe(50);
+    expect(visibilityFromWords("kuch nahi dikh raha")).toBe(20);
+    expect(visibilityFromWords("about 80 metres")).toBe(80);
+    expect(visibilityFromWords("aage kya hai")).toBeNull();
+    expect(isVisibilityReport("sau meter dikh raha hai")).toBe(true);
+    expect(isVisibilityReport("ruk gaya")).toBe(false);
+  });
+
+  it("one driver who cannot see gives a cautious, unconfirmed yellow", () => {
+    const s = computeSignals(C, [drv(40, "a")], T0);
+    expect(block(s).state).toBe("slow");
+    expect(block(s).reason).toMatch(/unconfirmed/);
+    expect(block(s).maxKmh?.car).toBeLessThanOrEqual(40);
+  });
+
+  it("two drivers who agree confirm it, like two reports of a stop", () => {
+    const s = computeSignals(C, [drv(80, "a"), drv(70, "b")], T0);
+    expect(block(s).state).toBe("slow");
+    expect(block(s).visM).toBe(80);
+    expect(block(s).maxKmh?.car).toBe(40);
+  });
+
+  it("one driver saying it is clear is never enough for green; two are", () => {
+    expect(block(computeSignals(C, [drv(300, "a")], T0)).state).toBe("nodata");
+    expect(block(computeSignals(C, [drv(300, "a"), drv(250, "b")], T0)).state).toBe("clear");
+    expect(block(computeSignals(C, [drv(300, "a"), drv(300, "a", 130.6)], T0)).state).toBe("nodata"); // same driver twice
+  });
+
+  it("asks only in fog watch, on grey, while moving, and rarely", () => {
+    const base = { fogWatch: true, blockState: "nodata", speedKmh: 60, km: 130, now: T0, lastAsk: null, lastAnswerAt: null };
+    expect(askVisibilityDue(base)).toBe(true);
+    expect(askVisibilityDue({ ...base, fogWatch: false })).toBe(false);
+    expect(askVisibilityDue({ ...base, blockState: "slow" })).toBe(false);
+    expect(askVisibilityDue({ ...base, speedKmh: 0 })).toBe(false);
+    expect(askVisibilityDue({ ...base, lastAsk: { km: 128, at: T0 - 10 * 60_000 } })).toBe(false); // only 2 km on
+    expect(askVisibilityDue({ ...base, lastAsk: { km: 136, at: T0 - 60_000 } })).toBe(false); // only 1 min ago
+    expect(askVisibilityDue({ ...base, lastAsk: { km: 136, at: T0 - 6 * 60_000 } })).toBe(true);
+    expect(askVisibilityDue({ ...base, lastAnswerAt: T0 - 3 * 60_000 })).toBe(false);
+  });
+});

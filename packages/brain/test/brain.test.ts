@@ -17,6 +17,7 @@ import {
   YAMUNA_MATHURA as C,
   type Reading,
   type SignalSnapshot,
+  type VehicleKind,
   type VehiclePosition,
 } from "../src/index.js";
 
@@ -266,14 +267,31 @@ describe("virtual tail-light (U1)", () => {
 });
 
 describe("probe vehicles", () => {
-  it("3+ slow vehicles in a block make a slowdown; normal flow is evidence for clear", () => {
+  it("3+ slow vehicles in a block make a slowdown; normal flow is evidence for clear only when fog watch is off", () => {
     const slow = [1, 2, 3].map((i) => ({ vehicleId: `v${i}`, kind: "car" as const, km: 135.2 + i * 0.1, dir: "up" as const, speedKmh: 20, at: T0 }));
     const fast = [{ vehicleId: "f1", kind: "car" as const, km: 130.5, dir: "up" as const, speedKmh: 90, at: T0 }];
     const rs = probeReadings(C, [...slow, ...fast], T0);
     expect(rs.find((x) => x.kind === "slowdown")?.km).toBeCloseTo(135.4, 1);
     const s = computeSignals(C, rs, T0);
     expect(sig(s, `up-${idx(135.4)}`).state).toBe("slow");
-    expect(sig(s, `up-${idx(130.5)}`).state).toBe("clear");
+    // Fog watch on (the default): fast traffic is not evidence that anyone can see.
+    expect(sig(s, `up-${idx(130.5)}`).state).toBe("nodata");
+    expect(sig(s, `up-${idx(130.5)}`).reason).toMatch(/nobody has reported how far they can see/);
+    const off = computeSignals(C, rs, T0, undefined, { fogWatchActive: false });
+    expect(sig(off, `up-${idx(130.5)}`).state).toBe("clear");
+  });
+
+  it("16 Dec pattern: traffic speeding into fog never turns a block green while fog watch is on", () => {
+    let s: SignalSnapshot | undefined;
+    for (let t = 0; t <= 20 * 60_000; t += 30_000) {
+      const pos = [0, 1, 2, 3].map((i) => ({ vehicleId: `c${i}`, kind: (i % 2 ? "truck" : "bus") as VehicleKind, km: 127.1 + i * 0.2, dir: "down" as const, speedKmh: 80, at: T0 + t }));
+      s = computeSignals(C, probeReadings(C, pos, T0 + t), T0 + t, s, { fogWatchActive: true });
+      expect(sig(s, `down-${idx(127.3)}`).state).not.toBe("clear");
+    }
+    // Someone who can see 250 m is evidence; green then follows the usual hysteresis.
+    const seen = r({ kind: "visibility", source: "toll", km: 127.4, dir: "down", visM: 250, at: T0 + 20 * 60_000 });
+    const g = computeSignals(C, [seen], T0 + 20 * 60_000, undefined, { fogWatchActive: true });
+    expect(sig(g, `down-${idx(127.3)}`).state).toBe("clear");
   });
 });
 

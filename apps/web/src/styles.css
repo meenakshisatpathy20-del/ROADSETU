@@ -272,3 +272,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .alert-hist { margin: 6px 0 12px; font-size: 14px; }
 .alert-hist summary { cursor: pointer; color: var(--blue); }
 .alert-hist ol { padding-left: 20px; }
+
+/* Driver visibility question (pilot-report style) */
+.ask-vis { margin: 0 12px 8px; padding: 12px; border-radius: 14px; background: #fff7d6; border: 2px solid #f2b705; color: #2b2000; display: grid; gap: 8px; }
+.ask-vis b { font-size: 18px; }
+.ask-vis-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ask-vis-opts button { min-height: 52px; border-radius: 10px; border: 1px solid #d9b200; background: #fff; font-weight: 700; font-size: 15px; color: #2b2000; cursor: pointer; }
+.ask-vis .note { color: #4a3800; }
+@media (max-width: 380px) { .ask-vis-opts { grid-template-columns: repeat(2, 1fr); } }
