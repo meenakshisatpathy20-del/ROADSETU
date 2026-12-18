@@ -7,6 +7,8 @@ import {
   probeReadings,
   tailLightMessage,
   aheadNote,
+  inSeason,
+  postedNow,
   distanceAheadM,
   DISTANT_SIGNAL_M,
   type AheadNote,
@@ -51,11 +53,38 @@ export interface CabState {
   speedKmh: number;
   signal: BlockSignal | null;
   message: CabMessage;
+  /** An approved control-room instruction for this driver, if any. */
+  notice: string | null;
+  /** The posted limit in force, and why (e.g. the fog-season order). */
+  limit: { kmh: number; label: string | null };
   /** Distant signal: the nearest danger or hold ahead beyond the current block, if any. */
   ahead: AheadNote | null;
   /** Age of the newest evidence behind this signal, ms. */
   dataAgeMs: number | null;
   simulatedFleet: boolean;
+}
+
+/** A control-room decision proposed by the rules and taken by a person (human in the loop). */
+export interface Proposal {
+  id: string;
+  kind: "convoy";
+  dir: Dir;
+  /** Where the convoy forms (a toll plaza upstream of the hold). */
+  atKm: number;
+  place: string;
+  text: string;
+  status: "open" | "approved" | "rejected";
+  createdAt: number;
+  decidedAt?: number;
+}
+
+/** A message from the control room to drivers in one direction, upstream of a point. */
+export interface Notice {
+  dir: Dir;
+  beforeKm: number;
+  hi: string;
+  en: string;
+  until: number;
 }
 
 export interface Ack {
@@ -79,6 +108,8 @@ export class World {
   snapshot: SignalSnapshot;
   audit: AuditEntry[] = [];
   acks: Ack[] = [];
+  proposals: Proposal[] = [];
+  notices: Notice[] = [];
   fogWatchActive = true;
   langByVehicle = new Map<string, Lang>();
   lastTouched = Date.now();
@@ -143,8 +174,78 @@ export class World {
       if (was && was !== s.state && (s.state === "danger" || was === "danger" || s.state === "hold"))
         this.log("signal", `${s.state.toUpperCase()} km ${s.kmStart}–${s.kmEnd} ${s.dir === "up" ? "→" : "←"} · ${s.reason}`);
     }
+    this.proposeConvoys(now);
     this.lastTouched = Date.now();
     for (const fn of this.listeners) fn();
+  }
+
+  /**
+   * Under 50 m there is no safe speed number. The rules propose a convoy at the nearest toll
+   * plaza upstream (as UP police do on expressways in dense fog); a person in the control room
+   * approves or rejects it. Nothing reaches drivers until it is approved.
+   */
+  private proposeConvoys(now: number) {
+    const c = this.corridor;
+    for (const s of this.snapshot.signals) {
+      if (s.state !== "hold") continue;
+      const entry = s.dir === "up" ? s.kmStart : s.kmEnd;
+      const zones = c.stopZonesKm
+        .map((km, i) => ({ km, name: c.stopZoneNames?.[i] ?? `toll plaza at km ${km}` }))
+        .filter((z) => distanceAheadM(s.dir, z.km, entry) >= -1000 && distanceAheadM(s.dir, z.km, entry) <= 30_000)
+        .sort((a, b) => distanceAheadM(s.dir, a.km, entry) - distanceAheadM(s.dir, b.km, entry));
+      const z = zones[0];
+      if (!z) continue;
+      const exists = this.proposals.some((p) => p.dir === s.dir && p.atKm === z.km && (p.status === "open" || now - (p.decidedAt ?? p.createdAt) < 60 * 60_000));
+      if (exists) continue;
+      const p: Proposal = {
+        id: newId("p"),
+        kind: "convoy",
+        dir: s.dir,
+        atKm: z.km,
+        place: z.name,
+        text: `Start a convoy at the ${z.name} (km ${z.km}) towards ${s.dir === "up" ? "Agra" : "Noida"}: visibility under 50 m at km ${s.kmStart}–${s.kmEnd}.`,
+        status: "open",
+        createdAt: now,
+      };
+      this.proposals.push(p);
+      this.log("policy", `Proposed: ${p.text} Waiting for a person to approve.`);
+    }
+  }
+
+  decide(id: string, approve: boolean): Proposal | null {
+    const p = this.proposals.find((x) => x.id === id && x.status === "open");
+    if (!p) return null;
+    const now = this.clock();
+    p.status = approve ? "approved" : "rejected";
+    p.decidedAt = now;
+    this.log("policy", `${approve ? "APPROVED" : "Rejected"} by the control room: ${p.text}`);
+    if (approve)
+      this.notices.push({
+        dir: p.dir,
+        beforeKm: p.atKm,
+        hi: `कंट्रोल रूम: ${p.place === "Agra toll plaza" ? "आगरा टोल" : p.place === "Mathura toll plaza" ? "मथुरा टोल" : "टोल"} पर कॉन्वॉय। पेट्रोल गाड़ी के पीछे चलें।`,
+        en: `Control room: convoy at the ${p.place}. Follow the patrol vehicle.`,
+        until: now + 2 * 3600_000,
+      });
+    for (const fn of this.listeners) fn();
+    return p;
+  }
+
+  /**
+   * Live compliance: of the vehicles in yellow or red blocks right now, how many are at or under
+   * the advised maximum (5 km/h tolerance). This is the number a road authority would track.
+   */
+  compliance() {
+    let inScope = 0;
+    let within = 0;
+    for (const p of this.positions.values()) {
+      const s = this.signalAt(p.km, p.dir);
+      const max = s && (s.state === "slow" || s.state === "danger") ? s.maxKmh?.[p.kind] : null;
+      if (max == null || p.speedKmh < 3) continue;
+      inScope++;
+      if (p.speedKmh <= max + 5) within++;
+    }
+    return { inScope, within };
   }
 
   signalAt(km: number, dir: Dir): BlockSignal | null {
@@ -188,9 +289,16 @@ export class World {
       signal,
       message,
       ahead,
+      notice: this.noticeFor(me, lang, now),
+      limit: { kmh: postedNow(this.corridor, now)[me.kind], label: inSeason(this.corridor, now) ? this.corridor.season!.label : null },
       dataAgeMs: signal?.dataAt ? now - signal.dataAt : null,
       simulatedFleet: [...this.positions.values()].some((p) => p.simulated),
     };
+  }
+
+  private noticeFor(me: VehiclePosition, lang: Lang, now: number): string | null {
+    const n = this.notices.find((x) => x.until > now && x.dir === me.dir && distanceAheadM(me.dir, me.km, x.beforeKm) >= 0 && distanceAheadM(me.dir, me.km, x.beforeKm) <= 30_000);
+    return n ? (lang === "hi" ? n.hi : n.en) : null;
   }
 
   acknowledge(vehicleId: string) {
@@ -214,6 +322,8 @@ export class World {
   reset() {
     this.readings = [];
     this.acks = [];
+    this.proposals = [];
+    this.notices = [];
     this.motion.clear();
     this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", "World reset");
@@ -236,6 +346,8 @@ export class World {
       vehicles: sim.map((p) => ({ id: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: Math.round(p.speedKmh), simulated: !!p.simulated })),
       audit: this.audit.slice(-60),
       acks: this.ackSummary(),
+      proposals: this.proposals.slice(-10),
+      compliance: this.compliance(),
       readings: this.readings.slice(-40),
       serverTime: this.clock(),
     };

@@ -1,4 +1,4 @@
-import { blockIndexAt, distanceAheadM, inStopZone } from "./corridor.js";
+import { blockIndexAt, distanceAheadM, inStopZone, postedNow } from "./corridor.js";
 import { stoppingDistanceM, SIGHT_FACTOR } from "./speed.js";
 import type { Corridor, Dir, Reading, VehicleKind } from "./types.js";
 
@@ -95,7 +95,8 @@ export function probeReadings(c: Corridor, positions: VehiclePosition[], now: nu
   }
   const out: Reading[] = [];
   for (const [id, g] of groups) {
-    const ratios = g.map((p) => p.speedKmh / c.postedKmh[p.kind]);
+    const posted = postedNow(c, now);
+    const ratios = g.map((p) => p.speedKmh / posted[p.kind]);
     const mean = ratios.reduce((a, b) => a + b, 0) / ratios.length;
     const km = g.reduce((a, p) => a + p.km, 0) / g.length;
     const at = Math.max(...g.map((p) => p.at));

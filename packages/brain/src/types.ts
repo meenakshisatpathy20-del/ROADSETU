@@ -61,8 +61,15 @@ export interface Corridor {
   postedKmh: Record<VehicleKind, number>;
   /** Divided highway (separate carriageways) or a two-way single carriageway (rural road). */
   layout: "divided" | "two_way";
+  /**
+   * Seasonal limits that replace postedKmh between two dates (India time), e.g. the fog-season
+   * order on the Yamuna Expressway: 75 km/h light, 60 km/h heavy, 15 Dec to 15 Feb.
+   */
+  season?: { label: string; from: string; to: string; postedKmh: Record<VehicleKind, number> };
   /** Toll plazas and other places where vehicles stop normally, as km values. */
   stopZonesKm: number[];
+  /** Names of the stop zones, same order (e.g. "Agra toll plaza"). */
+  stopZoneNames?: string[];
 }
 
 export type SignalState =

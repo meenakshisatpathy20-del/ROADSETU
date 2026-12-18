@@ -1,4 +1,4 @@
-import type { Block, Corridor, Dir } from "./types.js";
+import type { VehicleKind, Block, Corridor, Dir } from "./types.js";
 
 /** All blocks of a corridor, for both directions. Block index 0 starts at kmStart. */
 export function buildBlocks(c: Corridor): Block[] {
@@ -51,18 +51,22 @@ export function inStopZone(c: Corridor, km: number, radiusM = 300): boolean {
 }
 
 /**
- * Demo corridor: a 60 km stretch of the Yamuna Expressway near Mathura (km 120–180).
- * Chainage is approximate and labelled as such in the UI; toll plaza position is approximate.
+ * Demo corridor: km 95–155 of the Yamuna Expressway (165.5 km, Greater Noida to Agra), from the
+ * Mathura toll plaza (km stone 95) to past the Agra toll plaza (km stone 150), as listed by YEIDA.
+ * Normal limits 100 km/h light and 80 km/h heavy; fog-season limits 75 / 60 from 15 Dec to 15 Feb
+ * (Gautam Buddh Nagar traffic police order, 2025–26).
  */
 export const YAMUNA_MATHURA: Corridor = {
   id: "yamuna-mathura",
-  name: "Yamuna Expressway · Mathura stretch (km 120–180)",
-  kmStart: 120,
-  kmEnd: 180,
+  name: "Yamuna Expressway · km 95–155 (Mathura toll to Agra toll)",
+  kmStart: 95,
+  kmEnd: 155,
   blockKm: 1,
-  postedKmh: { car: 100, two_wheeler: 60, truck: 60, bus: 80, tractor: 25 },
+  postedKmh: { car: 100, two_wheeler: 60, truck: 80, bus: 80, tractor: 25 },
+  season: { label: "Fog-season limit (15 Dec – 15 Feb)", from: "12-15", to: "02-15", postedKmh: { car: 75, two_wheeler: 60, truck: 60, bus: 60, tractor: 25 } },
   layout: "divided",
-  stopZonesKm: [126.5],
+  stopZonesKm: [95, 150],
+  stopZoneNames: ["Mathura toll plaza", "Agra toll plaza"],
 };
 
 /** Demo corridor: a two-way rural road in the sugar belt (illustrative chainage). */
@@ -81,3 +85,22 @@ export const CORRIDORS: Record<string, Corridor> = {
   [YAMUNA_MATHURA.id]: YAMUNA_MATHURA,
   [RURAL_SUGAR_BELT.id]: RURAL_SUGAR_BELT,
 };
+
+/** India-time month-day "MM-DD" for an epoch ms. */
+function istMonthDay(now: number): string {
+  const d = new Date(now + 5.5 * 3600_000);
+  return `${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
+/** True when the seasonal limits apply (the window may wrap the new year). */
+export function inSeason(c: Corridor, now: number): boolean {
+  if (!c.season) return false;
+  const md = istMonthDay(now);
+  const { from, to } = c.season;
+  return from <= to ? md >= from && md <= to : md >= from || md <= to;
+}
+
+/** The posted limits in force at this moment. */
+export function postedNow(c: Corridor, now: number): Record<VehicleKind, number> {
+  return inSeason(c, now) ? c.season!.postedKmh : c.postedKmh;
+}

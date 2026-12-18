@@ -23,8 +23,7 @@ const KIND_MIX: [VehicleKind, number][] = [
   ["car", 0.5],
   ["truck", 0.3],
   ["bus", 0.1],
-  ["tractor", 0.05],
-  ["two_wheeler", 0.05],
+  ["two_wheeler", 0.1], // tractors are not allowed on expressways
 ];
 
 function pickKind(rnd: () => number, rural: boolean): VehicleKind {
@@ -143,11 +142,11 @@ export interface ScenarioStep {
 export function foggyMorning(heroKm = 140.6): ScenarioStep[] {
   const hero = "sim-truck-HERO";
   return [
-    { atS: 0, label: "05:30 · Fog watch on. Night-before briefing approved at 22:10.", run: (w) => w.setFogWatch(true) },
+    { atS: 0, label: "05:30 · Control room turns fog watch on: green now needs fresh evidence", run: (w) => w.setFogWatch(true) },
     {
       atS: 2,
-      label: "05:32 · Toll staff at Mathura: about 150 m",
-      run: (w) => w.addReading({ kind: "visibility", source: "toll", senderId: "toll-mathura-2", km: 127.2, dir: "up", visM: 150 }),
+      label: "05:32 · Staff at the Agra toll plaza (km 150): about 150 m",
+      run: (w) => w.addReading({ kind: "visibility", source: "toll", senderId: "toll-agra-2", km: 149.8, dir: "up", visM: 150 }),
     },
     {
       atS: 5,
@@ -197,7 +196,7 @@ export function foggyMorning(heroKm = 140.6): ScenarioStep[] {
     },
     {
       atS: 40,
-      label: "06:10 · Visibility under 50 m at km 150: no speed number, hold and convoy at the toll",
+      label: "06:10 · Patrol at the Agra toll: under 50 m. No speed number: hold, and a convoy is proposed",
       run: (w) => w.addReading({ kind: "visibility", source: "patrol", senderId: "patrol-3", km: 150.4, dir: "up", visM: 40 }),
     },
     {

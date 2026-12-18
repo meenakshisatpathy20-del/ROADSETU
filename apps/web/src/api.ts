@@ -13,6 +13,8 @@ export interface WorldState {
   readings: Reading[];
   serverTime: number;
   scenario: string[];
+  proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
+  compliance: { inScope: number; within: number };
 }
 
 export interface CabState {
@@ -24,6 +26,8 @@ export interface CabState {
   signal: BlockSignal | null;
   message: CabMessage;
   ahead: AheadNote | null;
+  notice: string | null;
+  limit: { kmh: number; label: string | null };
   dataAgeMs: number | null;
   simulatedFleet: boolean;
 }
@@ -100,3 +104,11 @@ export const KIND_LABEL: Record<VehicleKind, { hi: string; en: string; icon: str
   two_wheeler: { hi: "दो-पहिया", en: "Two-wheeler", icon: "🏍️" },
   tractor: { hi: "ट्रैक्टर", en: "Tractor", icon: "🚜" },
 };
+
+/** Staff codes are kept per world in this browser only (a sandbox's code is given to its creator). */
+export function staffCode(world: string): string {
+  return localStorage.getItem(`staff:${world}`) ?? "";
+}
+export function saveStaffCode(world: string, code: string) {
+  localStorage.setItem(`staff:${world}`, code);
+}

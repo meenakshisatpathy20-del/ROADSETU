@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { KIND_LABEL, post, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind } from "../api";
-import { setWorldInUrl, useTick, useWorld } from "../hooks";
+import { KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind } from "../api";
+import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header } from "../components/Header";
 import { Legend, Strip } from "../components/Strip";
 import { WinterScene } from "../components/WinterScene";
@@ -19,12 +19,10 @@ export function Control() {
   const [view, setView] = useState<"strip" | "3d">("strip");
   useTick(1000);
 
-  async function sandbox() {
-    if (world !== "public") return world;
-    const { world: id } = await post<{ world: string }>("/api/worlds", {});
-    setWorldInUrl(id);
-    setWorld(id);
-    return id;
+  /** Control actions need this browser's staff code; without one, a private sandbox is made. */
+  async function act(path: string, extra: Record<string, unknown> = {}) {
+    const { world: id, code } = await ensureSandbox(world, setWorld);
+    return post(path, { world: id, staffCode: code, ...extra });
   }
 
   if (error) return (<><Header /><div className="section">Could not load this world: {error}. <a href="/control">Open the public world</a>.</div></>);
@@ -43,6 +41,9 @@ export function Control() {
           <>
             <span className="pill" style={offline ? { color: "var(--stop)" } : undefined}>{offline ? "⚠ offline" : "● live"} · {world}</span>
             {sim > 0 && <span className="pill sim">🎭 {sim} simulated</span>}
+            {staffCode(world) && world !== "public" && (
+              <span className="pill" title="Enter this code in Setu Reporter to report as toll staff or patrol">🔑 Staff code {staffCode(world)}</span>
+            )}
           </>
         }
       />
@@ -53,11 +54,11 @@ export function Control() {
             <h2 style={{ margin: "4px 0 0", color: "var(--navy)" }}>{state.corridor.name}</h2>
           </div>
           <div className="chips">
-            <button className={`btn small ${state.fogWatchActive ? "" : "ghost"}`} onClick={async () => post("/api/fogwatch", { world: await sandbox(), on: !state.fogWatchActive })}>
+            <button className={`btn small ${state.fogWatchActive ? "" : "ghost"}`} onClick={() => act("/api/fogwatch", { on: !state.fogWatchActive })}>
               ❄ Fog watch {state.fogWatchActive ? "ON" : "OFF"}
             </button>
-            <button className="btn small ghost" onClick={async () => post("/api/scenario", { world: await sandbox(), speed: 1 })}>▶ Foggy morning</button>
-            <button className="btn small ghost" onClick={async () => post("/api/reset", { world: await sandbox() })}>Reset</button>
+            <button className="btn small ghost" onClick={() => act("/api/scenario", { speed: 1 })}>▶ Foggy morning</button>
+            <button className="btn small ghost" onClick={() => act("/api/reset")}>Reset</button>
           </div>
         </div>
 
@@ -85,7 +86,7 @@ export function Control() {
               ))}
             </div>
 
-            <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
               <div className="action">
                 <div className="k">Selected block</div>
                 {sig ? (
@@ -109,6 +110,16 @@ export function Control() {
                 )}
               </div>
               <div className="action">
+                <div className="k">Speed compliance now</div>
+                <h4>
+                  {state.compliance.inScope ? `${Math.round((100 * state.compliance.within) / state.compliance.inScope)}%` : "—"} at or under the advised max
+                </h4>
+                <p>
+                  {state.compliance.within} of {state.compliance.inScope} moving vehicles in yellow and red blocks (5 km/h tolerance).
+                  {sim > 0 ? " 🎭 The simulated fleet obeys 60% of the time, so this shows the method, not a measured result." : ""}
+                </p>
+              </div>
+              <div className="action">
                 <div className="k">Drivers told about red</div>
                 <h4>
                   {state.acks.acknowledged} of {state.acks.inDanger} acknowledged
@@ -121,6 +132,27 @@ export function Control() {
           </div>
 
           <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+            {state.proposals.length > 0 && (
+              <div className="card" style={{ padding: 16, borderColor: state.proposals.some((p) => p.status === "open") ? "var(--hold)" : undefined }}>
+                <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--hold)", letterSpacing: 0.8 }}>DECISIONS FOR A PERSON</div>
+                {[...state.proposals].reverse().slice(0, 4).map((p) => (
+                  <div key={p.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+                    <p style={{ margin: "0 0 8px", fontSize: 14 }}>{p.text}</p>
+                    {p.status === "open" ? (
+                      <div className="chips">
+                        <button className="btn small" onClick={() => act("/api/proposals", { id: p.id, approve: true })}>Approve and tell drivers</button>
+                        <button className="btn small ghost" onClick={() => act("/api/proposals", { id: p.id, approve: false })}>Reject</button>
+                      </div>
+                    ) : (
+                      <span className="pill" style={{ color: p.status === "approved" ? "var(--go)" : "var(--muted)" }}>
+                        {p.status === "approved" ? "✓ Approved" : "Rejected"} · {ago(state.serverTime - (p.decidedAt ?? p.createdAt))}
+                      </span>
+                    )}
+                  </div>
+                ))}
+                <p className="note" style={{ marginBottom: 0 }}>The rules only propose. Nothing reaches drivers until a person approves.</p>
+              </div>
+            )}
             <div className="card" style={{ padding: 16 }}>
               <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>LATEST EVIDENCE</div>
               <div className="log" style={{ marginTop: 8 }}>

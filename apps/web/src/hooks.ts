@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { get, liveSocket, type WorldState } from "./api";
+import { get, liveSocket, post, saveStaffCode, staffCode, type WorldState } from "./api";
 
 /** Live state of one world over WebSocket, with the time of the last message (for "signal lost"). */
 export function useWorld(world: string) {
@@ -33,4 +33,18 @@ export function setWorldInUrl(world: string) {
   const u = new URL(location.href);
   u.searchParams.set("world", world);
   history.replaceState(null, "", u);
+}
+
+/**
+ * Returns a world this browser can act on with its staff code. The public world and worlds
+ * created elsewhere are read-only here, so a private sandbox is created (and put in the URL).
+ */
+export async function ensureSandbox(world: string, setWorld: (w: string) => void): Promise<{ world: string; code: string }> {
+  const known = staffCode(world);
+  if (world !== "public" && known) return { world, code: known };
+  const r = await post<{ world: string; staffCode: string }>("/api/worlds", {});
+  saveStaffCode(r.world, r.staffCode);
+  setWorldInUrl(r.world);
+  setWorld(r.world);
+  return { world: r.world, code: r.staffCode };
 }

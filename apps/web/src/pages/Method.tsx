@@ -10,6 +10,9 @@ const RULES: [string, string][] = [
   ["Slow to relax", "A worse state applies at once. A better state must hold for 10 minutes first, so the signal does not flicker."],
   ["Virtual tail-light", "If a vehicle ahead in your lane is slower and too close to stop for in this fog, your phone warns you, even when no one has reported anything (inspired by aircraft collision avoidance, TCAS)."],
   ["Auto-flare", "A phone that goes from 40+ km/h to a stop within 3 s with a hard jolt, away from a toll plaza, raises a possible hazard. A second phone or the driver saying “haan, accident” confirms it."],
+  ["Every day, not only in fog", "The same red protects against a truck broken down or parked in the lane at night, the year round. Crashes into stationary vehicles killed 5,086 people in India in 2019 (MoRTH data, as analysed then). Before each trip the cab shows the road ahead; after it, a trip report: warnings received and the share of time within the advised max."],
+  ["Seasonal limits built in", "On the Yamuna Expressway the limit drops from 100 to 75 km/h for light vehicles and from 80 to 60 for heavy vehicles from 15 Dec to 15 Feb. RoadSetu applies these dates automatically, so a green block in January says 75, not 100."],
+  ["A person decides", "Under 50 m there is no safe number. The rules propose a convoy at the nearest toll plaza upstream; a person in the control room approves or rejects it, and only then is it sent to drivers. Toll, patrol and camera reports need a staff code; a citizen's report is medium trust, and one network counts as one sender."],
   ["Voice like air traffic control", "Fixed phrases only: “theek hai” (acknowledge), “aage kya hai?” (what's ahead), “gaadi ruki hai” (vehicle stopped), “madad” (help). Every spoken sentence is a fixed template, never generated text."],
 ];
 
@@ -71,6 +74,7 @@ export function Method() {
         <ul className="note" style={{ fontSize: 14 }}>
           <li>MoRTH, Road Accidents in India 2024: 1,77,175 deaths; 15,115 in fog; rear-end collisions 23.4% of crashes and 37,404 deaths; over-speeding in 70.7% of deaths; national highways carry 31% of crashes on 2.14% of road length.</li>
           <li>Lucknow airport (VILK) METAR, 16 Dec 2025: visibility fell from 1,200 m to under 50 m between 00:00 and 03:30. Delhi airport read 1.2–1.5 km at the same dawn, so airport readings miss road fog: RoadSetu uses people and cameras on the road.</li>
+          <li>Yamuna Expressway: 165.5 km; toll plazas at km stone 38 (Jewar), 95 (Mathura) and 150 (Agra), as listed by YEIDA. Fog-season limits 75 km/h light and 60 km/h heavy, 15 Dec 2025 – 15 Feb 2026 (Gautam Buddh Nagar traffic police, as reported).</li>
           <li>Indian Railways uses about 19,742 Fog PASS devices (PIB). MoRTH's draft vehicle-to-vehicle rule makes V2V units mandatory in new vehicles from October 2028; RoadSetu gives the same warnings with the phones on the road today.</li>
         </ul>
         <p className="note">Research prototype. Advisory only. The demo fleet is simulated and labelled 🎭. Built by Meenakshi Satpathy.</p>

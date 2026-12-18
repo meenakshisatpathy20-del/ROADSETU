@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind } from "../api";
-import { useTick } from "../hooks";
+import { useTick, useWorld } from "../hooks";
 import { Logo } from "../components/Header";
-import { SignalIcon } from "../components/SignalIcon";
+import { CabScreen } from "../components/CabScreen";
 
 type Lang = "hi" | "en";
 const LOST_AFTER_MS = 20_000; // 4 missed heartbeats
@@ -24,6 +24,15 @@ const T = {
     data: "डेटा",
     old: "पुराना",
     advisory: "सलाह मात्र · सड़क के संकेत और पुलिस के निर्देश सबसे ऊपर",
+    route: "निकलने से पहले: अभी रास्ता कैसा है",
+    toAgra: "आगरा की ओर",
+    toNoida: "नोएडा की ओर",
+    co: "सहयात्री के लिए बटन",
+    end: "सफ़र खत्म",
+    report: "सफ़र रिपोर्ट",
+    warnings: "चेतावनियाँ मिलीं",
+    within: "समय सलाह की गति के अंदर",
+    again: "नया सफ़र",
   },
   en: {
     who: "What are you driving?",
@@ -41,6 +50,15 @@ const T = {
     data: "Data",
     old: "old",
     advisory: "Advisory only · road signs and police instructions come first",
+    route: "Before you leave: the road right now",
+    toAgra: "Towards Agra",
+    toNoida: "Towards Noida",
+    co: "Buttons for a co-passenger",
+    end: "End trip",
+    report: "Trip report",
+    warnings: "warnings received",
+    within: "of the time within the advised max",
+    again: "New trip",
   },
 };
 
@@ -81,6 +99,10 @@ export function Cab() {
   const [listening, setListening] = useState(false);
   const [err, setErr] = useState("");
   const spokenKey = useRef("");
+  const [showCo, setShowCo] = useState(false);
+  const [ended, setEnded] = useState<null | { warnings: number; withinPct: number | null; minutes: number }>(null);
+  const trip = useRef({ warnings: 0, tracked: 0, within: 0, started: 0, lastSec: 0 });
+  const { state: road } = useWorld(world);
   useTick(1000);
   const t = T[lang];
 
@@ -90,6 +112,8 @@ export function Cab() {
     try {
       const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode: "demo" });
       setVehicleId(r.vehicleId);
+      setEnded(null);
+      trip.current = { warnings: 0, tracked: 0, within: 0, started: Date.now(), lastSec: 0 };
       setCab(r.state);
       setLastBeat(Date.now());
       try {
@@ -118,6 +142,7 @@ export function Cab() {
     const key = `${msg.state}|${msg.title}|${msg.big}|${msg.maxKmh}`;
     if (key === spokenKey.current) return;
     spokenKey.current = key;
+    if (msg.state !== "clear" && msg.state !== "nodata") trip.current.warnings++;
     if (msg.spoken) speak(msg.spoken, lang);
   });
 
@@ -128,8 +153,39 @@ export function Cab() {
     const key = ahead ? `${ahead.state}|${Math.ceil(ahead.distanceM / 1000)}` : "";
     if (key === aheadKey.current) return;
     aheadKey.current = key;
-    if (ahead) speak(ahead.spoken, lang, false);
+    if (ahead) {
+      trip.current.warnings++;
+      speak(ahead.spoken, lang, false);
+    }
   });
+
+  // Control-room notices (approved by a person) are spoken once.
+  const noticeKey = useRef("");
+  useEffect(() => {
+    const n = lost ? "" : cab?.notice ?? "";
+    if (n === noticeKey.current) return;
+    noticeKey.current = n;
+    if (n) speak(n.replace(/^[^:]+: /, ""), lang, false);
+  });
+
+  // Trip report: each second, is the driver at or under the advised max (5 km/h tolerance)?
+  useEffect(() => {
+    if (!cab || lost || ended) return;
+    const max = msg && (msg.state === "slow" || msg.state === "danger") && msg.maxKmh ? msg.maxKmh : cab.limit?.kmh;
+    if (!max || cab.speedKmh < 3) return;
+    const sec = Math.floor(Date.now() / 1000);
+    if (sec === trip.current.lastSec) return; // count each second once, however often we re-render
+    trip.current.lastSec = sec;
+    trip.current.tracked++;
+    if (cab.speedKmh <= max + 5) trip.current.within++;
+  });
+
+  function endTrip() {
+    const t0 = trip.current;
+    setEnded({ warnings: t0.warnings, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
+    setVehicleId(null);
+    window.speechSynthesis?.cancel();
+  }
 
   async function intent(name: string) {
     if (!vehicleId) return;
@@ -193,16 +249,29 @@ export function Cab() {
             ))}
           </div>
         </div>
+        {ended && (
+          <div className="card" style={{ padding: 14 }}>
+            <b style={{ color: "var(--navy)" }}>{t.report}</b>
+            <div style={{ display: "flex", gap: 18, marginTop: 8, flexWrap: "wrap" }}>
+              <span><b style={{ fontSize: 26 }}>{ended.warnings}</b> {t.warnings}</span>
+              {ended.withinPct != null && <span><b style={{ fontSize: 26 }}>{ended.withinPct}%</b> {t.within}</span>}
+              <span><b style={{ fontSize: 26 }}>{ended.minutes}</b> min</span>
+            </div>
+          </div>
+        )}
+        {road && <RouteCheck road={road} lang={lang} t={t} />}
         <p className="note">{t.mount}</p>
         <p className="note" style={{ background: "#f3edff", color: "var(--hold)", padding: 10, borderRadius: 10 }}>🎭 {t.demo}</p>
         <button className="btn" style={{ fontSize: 20, padding: 18 }} onClick={start}>
-          {t.start} →
+          {ended ? t.again : t.start} →
         </button>
         {err && <p style={{ color: "var(--stop)" }}>{err}</p>}
         <p className="note">{t.advisory}</p>
       </div>
     );
 
+  // Moving: speak, don't touch (MV Act: hands-free only). Extra buttons are for a co-passenger.
+  const moving = (cab?.speedKmh ?? 0) > 10;
   const age = cab?.dataAgeMs != null ? Math.round(cab.dataAgeMs / 60000) : null;
   const state = msg?.state ?? "nodata";
   return (
@@ -213,24 +282,15 @@ export function Cab() {
         </span>
         <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
           {cab && <span aria-label="speed">{cab.speedKmh} km/h</span>}
+          <button onClick={endTrip} style={{ background: "none", border: "1px solid currentColor", borderRadius: 8, padding: "2px 8px", color: "inherit", fontSize: 12, fontWeight: 700 }}>
+            {t.end}
+          </button>
           <button onClick={() => setNight(!night)} aria-label="Toggle night mode" style={{ background: "none", border: 0, fontSize: 18 }}>
             {night ? "☀️" : "🌙"}
           </button>
         </span>
       </div>
-      {ahead && (
-        <div className={`ahead-banner ${ahead.state}`} role="alert">
-          <span aria-hidden="true">⚠</span> <span className="deva">{ahead.text}</span>
-        </div>
-      )}
-      <div className={`cab-sig ${state}`} role="status" aria-live="assertive" data-state={state}>
-        <SignalIcon state={state} maxKmh={msg?.maxKmh} />
-        <div className="t deva">{msg?.title}</div>
-        {msg?.big && <div className="b">{msg.big}</div>}
-        <div className="l deva">{msg?.line}</div>
-        {state === "clear" && msg?.maxKmh && <div className="l">max {msg.maxKmh} km/h</div>}
-        {state === "slow" && <div className="l" style={{ fontSize: 14, opacity: 0.85 }}>{lang === "hi" ? "यह अधिकतम सीमा है, लक्ष्य नहीं" : "A maximum, not a target"}</div>}
-      </div>
+      <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} />
       {reply && (
         <div className="note deva" role="status" style={{ margin: "0 12px 8px", padding: 10, borderRadius: 10, background: night ? "#12203a" : "var(--ice)", color: night ? "#dbe6f7" : "var(--navy)", fontSize: 15 }}>
           🔊 {reply}
@@ -239,9 +299,17 @@ export function Cab() {
       <div className="cab-voice">
         <button className="mic" onClick={listen} aria-pressed={listening}>{listening ? "…" : t.mic}</button>
         <button onClick={() => intent("ack")}>{t.ack}</button>
-        <button onClick={() => intent("ahead")}>{t.ahead}</button>
-        <button onClick={() => intent("report_stop")}>{t.stop}</button>
-        <button onClick={() => intent("help")}>{t.help}</button>
+        {moving && !showCo ? (
+          <button onClick={() => setShowCo(true)} style={{ flexBasis: "100%", fontWeight: 600, fontSize: 13 }}>
+            {t.co} ▾
+          </button>
+        ) : (
+          <>
+            <button onClick={() => intent("ahead")}>{t.ahead}</button>
+            <button onClick={() => intent("report_stop")}>{t.stop}</button>
+            <button onClick={() => intent("help")}>{t.help}</button>
+          </>
+        )}
       </div>
       <div className="cab-foot">
         <span>
@@ -250,6 +318,32 @@ export function Cab() {
           {cab?.simulatedFleet ? " · 🎭 simulated fleet" : ""}
         </span>
         <span className="deva">{t.advisory}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Pre-trip check: what each carriageway looks like right now, in one line each. */
+function RouteCheck({ road, lang, t }: { road: import("../api").WorldState; lang: Lang; t: (typeof T)["hi"] }) {
+  const line = (dir: "up" | "down") => {
+    const sig = road.snapshot.signals.filter((s) => s.dir === dir);
+    const red = sig.filter((s) => s.state === "danger");
+    const hold = sig.filter((s) => s.state === "hold");
+    const slow = sig.filter((s) => s.state === "slow");
+    const span = (xs: typeof sig) => `km ${Math.min(...xs.map((x) => x.kmStart))}–${Math.max(...xs.map((x) => x.kmEnd))}`;
+    const parts: string[] = [];
+    if (red.length) parts.push(lang === "hi" ? `🔴 खतरा ${span(red)}` : `🔴 danger ${span(red)}`);
+    if (hold.length) parts.push(lang === "hi" ? `🟣 बहुत कम दृश्यता ${span(hold)}` : `🟣 very low visibility ${span(hold)}`);
+    if (slow.length) parts.push(lang === "hi" ? `🟡 ${slow.length} km धीमे` : `🟡 ${slow.length} km slow`);
+    if (!parts.length) parts.push(sig.some((s) => s.state === "clear") ? (lang === "hi" ? "🟢 सामान्य" : "🟢 normal") : lang === "hi" ? "⚪ ताज़ा जानकारी नहीं" : "⚪ no fresh data");
+    return parts.join(" · ");
+  };
+  return (
+    <div className="card" style={{ padding: 14 }}>
+      <b className="deva" style={{ color: "var(--navy)" }}>{t.route}</b>
+      <div className="note deva" style={{ marginTop: 6, fontSize: 14, color: "var(--ink)" }}>
+        <div>→ {t.toAgra}: {line("up")}</div>
+        <div>← {t.toNoida}: {line("down")}</div>
       </div>
     </div>
   );

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { post, worldFromUrl } from "../api";
-import { setWorldInUrl, useWorld } from "../hooks";
+import { ensureSandbox, useWorld } from "../hooks";
 import { Header, Link } from "../components/Header";
 import { Snow } from "../components/Snow";
 import { ScreenArt, SnowHills, Snowflake } from "../components/WinterArt";
 import { WinterScene } from "../components/WinterScene";
+import { LivePhone } from "../components/LivePhone";
 import { Legend, Strip } from "../components/Strip";
 
 const SCENE_FROM = 136;
@@ -25,20 +26,14 @@ export function Landing() {
   }, [cabUrl]);
 
   /** Each visitor gets a private sandbox, so one judge's clicks never change another's screen. */
-  async function sandbox(): Promise<string> {
-    if (world !== "public") return world;
-    const { world: id } = await post<{ world: string }>("/api/worlds", {});
-    setWorldInUrl(id);
-    setWorld(id);
-    return id;
-  }
+  const sandbox = () => ensureSandbox(world, setWorld);
 
   async function run() {
     setBusy(true);
     setErr("");
     try {
-      const id = await sandbox();
-      const r = await post<{ steps: { atS: number; label: string }[] }>("/api/scenario", { world: id, speed: 1 });
+      const { world: id, code } = await sandbox();
+      const r = await post<{ steps: { atS: number; label: string }[] }>("/api/scenario", { world: id, speed: 1, staffCode: code });
       setSteps(r.steps);
     } catch (e) {
       setErr((e as Error).message);
@@ -50,8 +45,8 @@ export function Landing() {
   async function dropTruck() {
     setErr("");
     try {
-      const id = await sandbox();
-      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 143.4, dir: "up", senderId: "patrol-judge" });
+      const { world: id, code } = await sandbox();
+      await post("/api/reports", { world: id, source: "patrol", kind: "stopped", km: 143.4, dir: "up", senderId: "patrol-judge", staffCode: code });
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -66,7 +61,7 @@ export function Landing() {
       <Header
         right={
           <>
-            <span className="pill">● Live · {world === "public" ? "public world" : `your sandbox ${world}`}</span>
+            <span className="pill">● Live · {world === "public" ? "public world · replays every 2 min" : `your sandbox ${world}`}</span>
             {simCount > 0 && <span className="pill sim">🎭 {simCount} simulated vehicles</span>}
           </>
         }
@@ -109,7 +104,8 @@ export function Landing() {
           </div>
           <div className="scene-wrap">
             <WinterScene state={state} kmFrom={SCENE_FROM} kmTo={SCENE_TO} />
-            <div className="scene-legend">
+            <LivePhone world={world} />
+            <div className="scene-legend" style={{ right: "auto", left: 12 }}>
               <b style={{ fontSize: 12 }}>Live · km {SCENE_FROM}–{SCENE_TO} towards Agra</b>
               <span><span className="dot" style={{ background: "var(--go)" }} />Clear</span>
               <span><span className="dot" style={{ background: "var(--slow)" }} />Slow</span>
@@ -118,7 +114,7 @@ export function Landing() {
               <span><span className="dot" style={{ background: "#98a2b3" }} />No fresh data</span>
               <span><span className="dot" style={{ background: "#ff9933" }} />Your phone</span>
             </div>
-            <div className="scene-caption">
+            <div className="scene-caption" style={{ right: 224 }}>
               {latest ? <span className="step">{latest}</span> : <span className="step">Each gantry lamp is a live block signal. Press ▶ to replay a foggy morning.</span>}
               <span className="pill sim">Simulated replay · Lucknow airport fog curve, 16 Dec 2025</span>
             </div>
@@ -129,10 +125,10 @@ export function Landing() {
       <section className="section">
         <div className="card" style={{ padding: 20 }}>
           <div className="chips" style={{ justifyContent: "space-between", marginBottom: 10 }}>
-            <b style={{ color: "var(--navy)" }}>Block signals, km 120–180, both carriageways</b>
+            <b style={{ color: "var(--navy)" }}>Block signals, km {state?.corridor.kmStart ?? 95}–{state?.corridor.kmEnd ?? 155}, both carriageways</b>
             <Legend />
           </div>
-          {state ? <Strip state={state} kmFrom={120} kmTo={180} /> : <p className="note">Connecting…</p>}
+          {state ? <Strip state={state} kmFrom={state.corridor.kmStart} kmTo={state.corridor.kmEnd} /> : <p className="note">Connecting…</p>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8, marginTop: 14 }}>
             {(steps.length ? steps : []).map((s) => {
               const ok = done.includes(s.label);

@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CORRIDORS, distanceAheadM, roundDist, type Dir, type Lang, type VehicleKind } from "@roadsetu/brain";
+import { CORRIDORS, distanceAheadM, postedNow, roundDist, type Dir, type Lang, type VehicleKind } from "@roadsetu/brain";
 import { FleetSim, foggyMorning, ScenarioRunner } from "./sim.js";
 import { World } from "./world.js";
 
@@ -13,6 +14,8 @@ const MAX_WORLDS = 60;
 const IDLE_MS = 30 * 60_000;
 
 interface Entry {
+  /** Code that toll staff, patrol and camera operators must send. Citizens report without it, as medium trust. */
+  staffCode: string;
   world: World;
   sim: FleetSim;
   runner: ScenarioRunner;
@@ -23,7 +26,8 @@ function createWorld(id: string, corridorId = "yamuna-mathura"): Entry {
   const world = new World(id, corridorId);
   const sim = new FleetSim(world, corridorId === "yamuna-mathura" ? 70 : 30);
   sim.start(1000);
-  const e = { world, sim, runner: new ScenarioRunner() };
+  const staffCode = id === "public" ? process.env.STAFF_CODE ?? "setu-1033" : String(Math.floor(1000 + Math.random() * 9000));
+  const e = { staffCode, world, sim, runner: new ScenarioRunner() };
   worlds.set(id, e);
   return e;
 }
@@ -34,7 +38,18 @@ function getWorld(id: string | null | undefined): Entry | null {
   return e ?? null;
 }
 
-createWorld("public");
+const pub = createWorld("public");
+/** The public world replays the foggy morning every 2 minutes, so a visitor never lands on an empty road. */
+function replayPublic() {
+  pub.sim.vehicles = pub.sim.vehicles.filter((v) => !v.id.includes("HERO"));
+  pub.world.positions.delete("sim-truck-HERO");
+  pub.world.reset();
+  pub.runner.run(pub.world, pub.sim, foggyMorning(), 1);
+}
+if (process.env.PUBLIC_REPLAY !== "off") {
+  replayPublic();
+  setInterval(replayPublic, 120_000);
+}
 setInterval(() => {
   for (const [id, e] of worlds) {
     if (id !== "public" && Date.now() - e.world.lastTouched > IDLE_MS) {
@@ -46,7 +61,16 @@ setInterval(() => {
 }, 60_000);
 
 const KINDS: VehicleKind[] = ["car", "truck", "bus", "two_wheeler", "tractor"];
-const REPORT_SOURCES = ["toll", "patrol", "camera", "phone_line", "driver_voice"] as const;
+const REPORT_SOURCES = ["toll", "patrol", "camera", "phone_line"] as const;
+/** High-trust sources: only staff with the code may use them. Driver voice reports go through /api/voice. */
+const STAFF_SOURCES = ["toll", "patrol", "camera"];
+
+/** One sender per network address for citizen reports, so one person cannot pose as two by changing an id. */
+function citizenId(req: IncomingMessage): string {
+  const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
+  const ip = fwd || req.socket.remoteAddress || "unknown";
+  return `citizen:${createHash("sha256").update(ip).digest("hex").slice(0, 12)}`;
+}
 const REPORT_KINDS = ["visibility", "stopped", "clear"] as const;
 
 function json(res: ServerResponse, code: number, body: unknown) {
@@ -139,8 +163,9 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (worlds.size >= MAX_WORLDS) return json(res, 503, { error: "Too many demo sandboxes right now. Please use the public world." });
     const corridor = typeof body.corridor === "string" && CORRIDORS[body.corridor] ? body.corridor : "yamuna-mathura";
     const id = `j-${Math.random().toString(36).slice(2, 8)}`;
-    createWorld(id, corridor);
-    return json(res, 201, { world: id });
+    const created = createWorld(id, corridor);
+    // The sandbox's staff code goes only to the visitor who created it.
+    return json(res, 201, { world: id, staffCode: created.staffCode });
   }
 
   const e = getWorld(body.world);
@@ -152,10 +177,13 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!REPORT_KINDS.includes(body.kind)) return json(res, 400, { error: "Bad kind" });
     if (!num(body.km, c.kmStart, c.kmEnd) || !isDir(body.dir)) return json(res, 400, { error: "Bad location" });
     if (body.kind === "visibility" && !num(body.visM, 1, 5000)) return json(res, 400, { error: "Bad visibility" });
+    const staff = STAFF_SOURCES.includes(body.source);
+    if (staff && body.staffCode !== e.staffCode) return json(res, 403, { error: "Staff code needed for toll, patrol and camera reports" });
+    if (!staff && body.kind === "clear") return json(res, 403, { error: "Only toll staff or patrol can report a road clear" });
     const r = e.world.addReading({
       kind: body.kind,
       source: body.source,
-      senderId: String(body.senderId ?? "anon").slice(0, 60),
+      senderId: staff ? `${body.source}:${String(body.senderId ?? "staff").slice(0, 40)}` : citizenId(req),
       km: body.km,
       dir: body.dir,
       visM: body.visM,
@@ -167,11 +195,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const kind: VehicleKind = KINDS.includes(body.kind) ? body.kind : "car";
     const lang: Lang = body.lang === "en" ? "en" : "hi";
     const vehicleId = `phone-${kind}-${Math.random().toString(36).slice(2, 7)}`;
-    const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.kmStart + (c.kmEnd - c.kmStart) * 0.27;
+    const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.kmStart + (c.kmEnd - c.kmStart) * 0.69;
     const dir: Dir = isDir(body.dir) ? body.dir : "up";
     // Demo mode: the phone's drive is simulated along the corridor. GPS mode: the phone posts its own positions.
     const demo = body.mode !== "gps";
-    e.sim.add({ id: vehicleId, kind, km, dir, speedKmh: 50, desiredKmh: c.postedKmh[kind] * 0.8, complies: true, stopped: false, manual: !demo });
+    e.sim.add({ id: vehicleId, kind, km, dir, speedKmh: 50, desiredKmh: postedNow(c, Date.now())[kind] * 0.8, complies: true, stopped: false, manual: !demo });
     e.world.updateVehicle({ vehicleId, kind, km, dir, speedKmh: 50, lang });
     e.world.recompute();
     return json(res, 201, { vehicleId, demo, state: e.world.cabState(vehicleId) });
@@ -215,12 +243,22 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
   }
 
+  // Control-room actions need the staff code too.
+  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario"].includes(path) && body.staffCode !== e.staffCode)
+    return json(res, 403, { error: "Staff code needed for control-room actions" });
+
   if (path === "/api/scenario") {
     e.sim.vehicles = e.sim.vehicles.filter((v) => !v.id.includes("HERO"));
     e.world.positions.delete("sim-truck-HERO");
     e.world.reset();
     e.runner.run(e.world, e.sim, foggyMorning(), Number(body.speed) > 0 ? Math.min(4, Number(body.speed)) : 1);
     return json(res, 202, { steps: e.runner.steps.map((s) => ({ atS: s.atS, label: s.label })) });
+  }
+
+  if (path === "/api/proposals") {
+    const p = e.world.decide(String(body.id ?? ""), body.approve === true);
+    if (!p) return json(res, 404, { error: "No open proposal with that id" });
+    return json(res, 200, p);
   }
 
   if (path === "/api/fogwatch") {

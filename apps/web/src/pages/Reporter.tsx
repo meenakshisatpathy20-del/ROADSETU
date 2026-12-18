@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { post, worldFromUrl, type Dir } from "../api";
+import { post, saveStaffCode, staffCode, worldFromUrl, type Dir } from "../api";
 import { Header } from "../components/Header";
 import { useTick, useWorld } from "../hooks";
 
@@ -7,7 +7,7 @@ type Source = "toll" | "patrol" | "phone_line";
 const SOURCES: { id: Source; hi: string; en: string; trust: string }[] = [
   { id: "toll", hi: "टोल स्टाफ़", en: "Toll staff", trust: "High trust: changes the signal at once" },
   { id: "patrol", hi: "हाईवे पेट्रोल", en: "Highway patrol", trust: "High trust: the only source that can clear a danger" },
-  { id: "phone_line", hi: "हेल्पलाइन 1033", en: "Helpline 1033 call", trust: "Medium trust: needs a second report" },
+  { id: "phone_line", hi: "नागरिक / हेल्पलाइन", en: "Citizen or helpline call", trust: "Medium trust: shows a possible hazard; a second sender on another network, or staff, confirms it" },
 ];
 
 const UNDO_S = 5;
@@ -17,12 +17,14 @@ export function Reporter() {
   const world = worldFromUrl();
   const { state } = useWorld(world);
   const [source, setSource] = useState<Source>("toll");
-  const [km, setKm] = useState(127.2);
+  const [km, setKm] = useState(149.8);
   const [dir, setDir] = useState<Dir>("up");
   const [pending, setPending] = useState<{ label: string; body: any; left: number } | null>(null);
   const [sent, setSent] = useState<string[]>([]);
   const timer = useRef<number | null>(null);
   useTick(pending ? 250 : 60_000);
+  const [code, setCode] = useState(() => staffCode(world));
+  const isStaff = source !== "phone_line";
   const senderId = useRef(`${source}-${Math.random().toString(36).slice(2, 6)}`);
 
   useEffect(() => {
@@ -32,7 +34,8 @@ export function Reporter() {
   function queue(label: string, body: any) {
     if (timer.current) clearTimeout(timer.current);
     const at = Date.now() + UNDO_S * 1000;
-    const where = { world, source, km, dir, senderId: senderId.current };
+    const where = { world, source, km, dir, senderId: senderId.current, staffCode: isStaff ? code : undefined };
+    if (isStaff && code) saveStaffCode(world, code);
     setPending({ label, body, left: at });
     timer.current = window.setTimeout(() => {
       setPending(null);
@@ -63,14 +66,27 @@ export function Reporter() {
           ))}
         </div>
         <p className="note" style={{ marginTop: -4 }}>{SOURCES.find((s) => s.id === source)!.trust}</p>
+        {isStaff && (
+          <label className="card" style={{ padding: 12, display: "flex", gap: 10, alignItems: "center", marginBottom: 14, fontWeight: 700 }}>
+            Staff code
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.trim())}
+              placeholder="from your control room"
+              inputMode="numeric"
+              style={{ flex: 1, fontSize: 18, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }}
+            />
+            {!code && <small className="muted" style={{ fontWeight: 400 }}>Shown in Setu Control for your sandbox</small>}
+          </label>
+        )}
         <div className="card" style={{ padding: 14, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
           <label style={{ fontWeight: 700 }}>
             km{" "}
             <input
               type="number"
               step="0.1"
-              min={c?.kmStart ?? 120}
-              max={c?.kmEnd ?? 180}
+              min={c?.kmStart ?? 95}
+              max={c?.kmEnd ?? 155}
               value={km}
               onChange={(e) => setKm(Math.round(Number(e.target.value) * 10) / 10)}
               style={{ width: 90, fontSize: 18, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }}

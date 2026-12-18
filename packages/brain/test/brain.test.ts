@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  postedNow,
   advisedMaxKmh,
   cabMessage,
   computeSignals,
@@ -212,7 +213,7 @@ describe("auto-flare (U2)", () => {
     expect(detectSuddenStop(C, 141.2, stop.map((s) => ({ ...s, accelG: 0.3 })))).toBeNull();
   });
   it("does not fire at a toll plaza", () => {
-    expect(detectSuddenStop(C, 126.5, stop)).toBeNull();
+    expect(detectSuddenStop(C, 150.1, stop)).toBeNull();
   });
   it("an auto-flare alone is a possible hazard; its own driver's voice confirms it", () => {
     const flare = r({ kind: "stopped", km: 141.2, source: "auto_flare", trust: "medium", senderId: "truck-7" });
@@ -268,5 +269,23 @@ describe("cab messages", () => {
     expect(m.spoken).toMatch(/^Khatra aage/);
     expect(m.spoken.toLowerCase()).not.toContain("ruko");
     expect(m.big).toBe("1800 m");
+  });
+});
+
+describe("seasonal limits (Yamuna Expressway fog-season order)", () => {
+  const at = (iso: string) => Date.parse(iso);
+  it("applies 75 light / 60 heavy from 15 Dec to 15 Feb, India time, across the new year", () => {
+    expect(postedNow(C, at("2026-12-18T00:10:00Z"))).toMatchObject({ car: 75, truck: 60, bus: 60 });
+    expect(postedNow(C, at("2027-02-15T12:00:00Z"))).toMatchObject({ car: 75 });
+    expect(postedNow(C, at("2027-02-15T19:00:00Z"))).toMatchObject({ car: 100 }); // 16 Feb 00:30 IST
+    expect(postedNow(C, at("2026-12-14T18:31:00Z"))).toMatchObject({ car: 75 }); // 15 Dec 00:01 IST
+    expect(postedNow(C, at("2026-06-01T00:00:00Z"))).toMatchObject({ car: 100, truck: 80 });
+  });
+  it("a clear block in the fog season advises the seasonal limit, not the normal one", () => {
+    const s = computeSignals(C, [r({ kind: "visibility", km: 140.5, visM: 600, source: "patrol", trust: "high" })], T0);
+    const b = sig(s, `up-${idx(140.5)}`);
+    expect(b.state).toBe("clear");
+    expect(b.maxKmh?.car).toBe(75);
+    expect(b.maxKmh?.truck).toBe(60);
   });
 });

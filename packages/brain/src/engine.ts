@@ -1,4 +1,4 @@
-import { blockEntryKm, blockIndexAt, buildBlocks, distanceAheadM, upstreamIndex } from "./corridor.js";
+import { blockEntryKm, blockIndexAt, buildBlocks, distanceAheadM, postedNow, upstreamIndex } from "./corridor.js";
 import { advisedMaxKmh, policyBand } from "./speed.js";
 import type {
   Block,
@@ -135,15 +135,16 @@ export function blockVisibility(
   return { visM: worst.visM, evidence: worst.ids };
 }
 
-function maxKmhFor(c: Corridor, state: SignalState, visM: number | null): Record<VehicleKind, number | null> | null {
+function maxKmhFor(c: Corridor, state: SignalState, visM: number | null, now: number): Record<VehicleKind, number | null> | null {
   if (state === "nodata") return null;
+  const posted = postedNow(c, now);
   const out = {} as Record<VehicleKind, number | null>;
   for (const k of KINDS) {
     if (state === "hold") out[k] = null;
     else if (state === "danger") {
-      const adv = advisedMaxKmh(visM, k, c.postedKmh[k]);
+      const adv = advisedMaxKmh(visM, k, posted[k]);
       out[k] = adv == null ? null : Math.min(adv, DANGER_MAX_KMH);
-    } else out[k] = advisedMaxKmh(visM, k, c.postedKmh[k]);
+    } else out[k] = advisedMaxKmh(visM, k, posted[k]);
   }
   return out;
 }
@@ -290,7 +291,7 @@ export function computeSignals(
       kmStart: b.kmStart,
       kmEnd: b.kmEnd,
       state,
-      maxKmh: maxKmhFor(c, state, vis.visM),
+      maxKmh: maxKmhFor(c, state, vis.visM, now),
       visM: vis.visM,
       hazardKm,
       hazardDistM: hazardKm == null ? null : Math.max(0, Math.round(distanceAheadM(b.dir, entry, hazardKm))),

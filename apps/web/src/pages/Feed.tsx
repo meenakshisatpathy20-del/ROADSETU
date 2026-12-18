@@ -66,7 +66,7 @@ export function Feed() {
           <div className="chips" style={{ margin: "12px 0 22px" }}>
             <label>
               km{" "}
-              <input type="number" value={km} min={120} max={179} onChange={(e) => setKm(Number(e.target.value))} style={{ width: 70, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }} />
+              <input type="number" value={km} min={95} max={154} onChange={(e) => setKm(Number(e.target.value))} style={{ width: 70, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }} />
             </label>
             <button className={`btn small ${dir === "up" ? "" : "ghost"}`} onClick={() => setDir("up")}>→ Agra</button>
             <button className={`btn small ${dir === "down" ? "" : "ghost"}`} onClick={() => setDir("down")}>← Noida</button>

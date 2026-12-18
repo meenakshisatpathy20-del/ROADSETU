@@ -58,6 +58,33 @@ describe("World (integration)", () => {
     expect(w.cabState("phone-car-far")!.ahead).toBeNull();
   });
 
+  it("under 50 m the rules propose a convoy at the toll upstream, and drivers hear it only after a person approves", () => {
+    const w = new World("t", "yamuna-mathura");
+    w.updateVehicle({ vehicleId: "phone-car-a", kind: "car", km: 140, dir: "up", speedKmh: 60, lang: "en" });
+    w.addReading({ kind: "visibility", source: "patrol", senderId: "p", km: 150.4, dir: "up", visM: 40 });
+    const open = w.proposals.filter((p) => p.status === "open" && p.dir === "up");
+    expect(open).toHaveLength(1); // fog covers both carriageways: the other side gets its own proposal
+    expect(open[0].place).toBe("Agra toll plaza");
+    expect(w.cabState("phone-car-a")!.notice).toBeNull();
+    w.addReading({ kind: "visibility", source: "patrol", senderId: "p2", km: 150.6, dir: "up", visM: 35 });
+    expect(w.proposals.filter((p) => p.dir === "up")).toHaveLength(1); // no duplicate proposal
+    w.decide(open[0].id, true);
+    expect(w.cabState("phone-car-a")!.notice).toBe("Control room: convoy at the Agra toll plaza. Follow the patrol vehicle.");
+    // A driver already past the toll does not get it.
+    w.updateVehicle({ vehicleId: "phone-car-b", kind: "car", km: 152, dir: "up", speedKmh: 30 });
+    expect(w.cabState("phone-car-b")!.notice).toBeNull();
+  });
+
+  it("compliance counts vehicles at or under the advised max in yellow and red blocks", () => {
+    const w = new World("t", "yamuna-mathura");
+    w.addReading({ kind: "stopped", source: "patrol", senderId: "p", km: 141.2, dir: "up" });
+    w.updateVehicle({ vehicleId: "a", kind: "car", km: 140.5, dir: "up", speedKmh: 22 }); // red, max 20: within tolerance
+    w.updateVehicle({ vehicleId: "b", kind: "car", km: 139.5, dir: "up", speedKmh: 70 }); // red: over
+    w.updateVehicle({ vehicleId: "c", kind: "car", km: 120, dir: "up", speedKmh: 90 }); // grey: not counted
+    w.recompute();
+    expect(w.compliance()).toEqual({ inScope: 2, within: 1 });
+  });
+
   it("acknowledgements are counted for drivers in danger blocks", () => {
     const w = new World("t", "yamuna-mathura");
     w.addReading({ kind: "stopped", source: "patrol", senderId: "p", km: 141.2, dir: "up" });
