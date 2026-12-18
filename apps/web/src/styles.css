@@ -287,3 +287,12 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .real-use table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .real-use th, .real-use td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, #e3e7ee); vertical-align: top; }
 .real-use thead th { font-size: 12px; color: var(--muted, #5b6575); font-weight: 600; }
+
+/* Home: three differences, then the four screens as one row of links */
+.screens.three { grid-template-columns: repeat(3, 1fr); }
+.screens.three .screen-card:hover { transform: none; }
+.screen-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.screen-link { display: inline-flex; gap: 6px; align-items: baseline; padding: 10px 14px; border: 1px solid var(--line, #dfe5ee); border-radius: 999px; background: #fff; color: var(--navy); text-decoration: none; font-size: 14px; }
+.screen-link span { color: var(--muted); font-size: 13px; }
+.screen-link:hover { border-color: var(--navy); }
+@media (max-width: 800px) { .screens.three { grid-template-columns: 1fr; } }

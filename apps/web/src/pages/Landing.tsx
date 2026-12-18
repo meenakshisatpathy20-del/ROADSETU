@@ -4,7 +4,7 @@ import { dirName, post, worldFromUrl } from "../api";
 import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header, Link } from "../components/Header";
 import { Snow } from "../components/Snow";
-import { ScreenArt, SnowHills, Snowflake } from "../components/WinterArt";
+import { SnowHills, Snowflake } from "../components/WinterArt";
 import { WinterScene } from "../components/WinterScene";
 import { LivePhone } from "../components/LivePhone";
 import { Legend, Strip } from "../components/Strip";
@@ -110,10 +110,9 @@ export function Landing() {
               another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
             </div>
             <p className="sub">
-              Fog killed <b>17,015 people</b> on Indian roads in 2025, up 12.6% in a year (MoRTH). Trains have block signals and Fog PASS devices; pilots have air
-              traffic control. Drivers in fog have nothing. RoadSetu gives every 1 km of highway a trusted signal, speaks it in Hindi on the
-              driver's phone, and, once a person approves, alerts <b>every phone near the crash</b> through the government's cell-broadcast
-              system, even phones without the app. It never shows green without fresh evidence.
+              Fog killed <b>17,015 people</b> on Indian roads in 2025 (MoRTH). Trains in fog have block signals; drivers have nothing.
+              RoadSetu gives every 1 km a <b>trusted</b> signal, speaks it in Hindi, and, once a person approves, alerts <b>every phone near the crash</b>,
+              even phones without the app.
             </p>
             <div className="cta">
               <button className="btn" onClick={run} disabled={busy}>
@@ -181,30 +180,41 @@ export function Landing() {
       </section>
 
       <section className="section" style={{ paddingTop: 0 }}>
-        <p className="eyebrow">One system, four screens</p>
-        <div className="screens">
+        <p className="eyebrow">Not a map app: three things that need trust, not just location</p>
+        <div className="screens three">
           {[
-            ["control", "/control", "Setu Control", "The highway control room: every block, every vehicle, every decision in an audit log. Fog watch on or off."],
-            ["cab", "/cab", "Setu Cab", "The driver's screen: one big signal, spoken in Hindi or English at every change. No map, no typing while moving."],
-            ["reporter", "/reporter", "Setu Reporter", "For toll staff and patrol: four big buttons. A report changes the signal within seconds."],
-            ["feed", "/feed", "Setu Feed", "An open JSON feed of every block signal, so map apps, NHAI's Rajmargyatra or roadside signboards could show the same signal."],
-          ].map(([k, to, h, p]) => (
-            <Link key={k} to={`${to}?world=${world}`} className="card screen-card">
-              <ScreenArt kind={k as "control"} />
+            ["🌫️", "Green needs someone who can see", "On 16 Dec traffic was moving fast right up to the wreck. With fog watch on, moving phones never turn a block green: only a reported visibility of 200 m or more, or a toll or patrol clear."],
+            ["👁", "Every driver is a fog sensor", "On a grey block the cab asks once, out loud: “Kitni door tak dikh raha hai?” One answer makes it yellow; a second driver confirms. Phones must have driven the road to count."],
+            ["⏱", "An alert that expires on time", "Each public alert has a page with a deadline that revisions never move. Only a person extends it. When the road clears, the same forwarded link says: do not forward."],
+          ].map(([icon, h, p]) => (
+            <div key={h} className="card screen-card">
+              <div style={{ fontSize: 30 }} aria-hidden="true">{icon}</div>
               <h3>{h}</h3>
               <p>{p}</p>
-            </Link>
+            </div>
           ))}
         </div>
+        <nav className="screen-links" aria-label="The four screens">
+          {[
+            ["/control", "Setu Control", "control room"],
+            ["/cab", "Setu Cab", "driver"],
+            ["/reporter", "Setu Reporter", "toll staff, patrol"],
+            ["/feed", "Setu Feed", "signboards, map apps, alerts"],
+          ].map(([to, h, who]) => (
+            <Link key={to} to={`${to}?world=${world}`} className="screen-link">
+              <b>{h}</b> <span>{who}</span> →
+            </Link>
+          ))}
+        </nav>
       </section>
 
       <section className="section" style={{ paddingTop: 0 }}>
         <p className="eyebrow">What is real here</p>
         <div className="truth">
-          <div><b style={{ color: "var(--go)" }}>Real</b>Signal rules, trust checks, stopping-distance physics, live WebSocket updates, the cab, the reporter, the audit log. All tested.</div>
+          <div><b style={{ color: "var(--go)" }}>Real</b>Signal rules, trust checks, stopping-distance physics, the road lines and GPS (OpenStreetMap), live updates, alerts that survive a restart. All tested.</div>
           <div><b style={{ color: "var(--hold)" }}>Simulated 🎭</b>The fleet of vehicles and the foggy morning. The fog curve is the real Lucknow airport record of 16 Dec 2025, placed on this stretch.</div>
           <div><b style={{ color: "var(--blue)" }}>Evidence</b>MoRTH 2025: 17,015 fog deaths (+12.6%); rear-end crashes 44,114 deaths (+17.9%); over-speeding in 70.4% of deaths.</div>
-          <div><b style={{ color: "var(--muted)" }}>Not yet</b>A pilot on a real road with NHAI or a state police control room, and a study with real drivers in moving vehicles.</div>
+          <div><b style={{ color: "var(--muted)" }}>Not yet</b>A pilot with NHAI or a state police control room. Real drivers' trip answers are counted apart from the simulation in Setu Control, ready for that pilot.</div>
         </div>
         <p className="note" style={{ marginTop: 18 }}>
           Research prototype. Advisory only: RoadSetu never replaces road signs, police instructions or the driver's judgement. Built by Meenakshi Satpathy.{" "}
