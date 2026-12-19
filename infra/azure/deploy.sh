@@ -7,7 +7,7 @@ LABEL=${1:?give a unique DNS label, e.g. roadsetu-demo-42}
 STAFF=${2:-setu-$RANDOM}
 RG=roadsetu-rg
 LOC=${LOCATION:-centralindia}
-SIZE=${VM_SIZE:-Standard_B2ms}   # 2 vCPU, 8 GB: the server and a 1.5B model on CPU
+SIZE=${VM_SIZE:-Standard_B4ms}   # 4 vCPU, 16 GB: the server and a 3B model on CPU (about 10 s per agent answer)
 DOMAIN="$LABEL.$LOC.cloudapp.azure.com"
 
 sed -e "s/__DOMAIN__/$DOMAIN/" -e "s/__STAFF_CODE__/$STAFF/" "$(dirname "$0")/cloud-init.yaml" > /tmp/roadsetu-cloud-init.yaml

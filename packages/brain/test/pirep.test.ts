@@ -53,3 +53,14 @@ describe("drivers say how far they can see", () => {
     expect(askVisibilityDue({ ...base, lastAnswerAt: T0 - 3 * 60_000 })).toBe(false);
   });
 });
+
+describe("visibility words: the number the driver says wins", () => {
+  it("reads a number over 'can't see anything', and a negated 'clear' as not clear", async () => {
+    const { visibilityFromWords } = await import("../src/pirep.js");
+    expect(visibilityFromWords("bhai aage kuch nahi dikh raha, bas chalis meter")).toBe(40);
+    expect(visibilityFromWords("kuch nahi dikh raha")).toBe(20);
+    expect(visibilityFromWords("saaf dikh raha hai")).toBe(300);
+    expect(visibilityFromWords("saaf nahi dikh raha")).toBeNull();
+    expect(visibilityFromWords("do sau meter")).toBe(200);
+  });
+});

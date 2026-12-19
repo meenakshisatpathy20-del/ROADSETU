@@ -17,12 +17,10 @@ export const VIS_REPORT_GAP_MS = 2 * 60_000;
 
 const WORDS: [RegExp, number][] = [
   // Longer phrases first, so "do sau" is not read as "sau".
-  [/(kuch|कुछ)\s*(bhi\s*)?(nahi|nahin|नहीं)|nothing|zero|शून्य/, 20],
   [/(dhai|ढाई)\s*(sau|सौ)|250/, 250],
   [/(dedh|डेढ़|डेढ)\s*(sau|सौ)|150/, 150],
   [/(teen|तीन)\s*(sau|सौ)|300|three hundred/, 300],
   [/(do|दो)\s*(sau|सौ)|200|two hundred/, 200],
-  [/(saaf|साफ़|साफ)|clear|bahut door|बहुत दूर|sab dikh/, 300],
   [/\bsau\b|सौ|100|hundred/, 100],
   [/nabbe|नब्बे|\b90\b|ninety/, 90],
   [/assi|अस्सी|\b80\b|eighty/, 80],
@@ -38,14 +36,20 @@ const WORDS: [RegExp, number][] = [
 /** The visibility in metres in a driver's short answer ("sau", "दो सौ मीटर", "kuch nahi dikh raha"), or null. */
 export function visibilityFromWords(text: string): number | null {
   const t = text.toLowerCase().replace(/[.,!?।]/g, " ");
+  // A number the driver says wins over "kuch nahi dikh raha": "kuch nahi dikh raha, bas chalis meter" is 40 m.
   for (const [re, m] of WORDS) if (re.test(t)) return m;
   const n = t.match(/\b(\d{1,4})\s*(m|meter|metre|मीटर)?\b/);
   if (n) {
     const v = Number(n[1]);
     if (v >= 5 && v <= 2000) return v;
   }
+  if (NOTHING.test(t)) return 20;
+  // "Saaf dikh raha" is clear; "saaf nahi dikh raha" (not clearly) is not.
+  if (CLEAR.test(t) && !/nahi|nahin|नहीं|not|n't/.test(t)) return 300;
   return null;
 }
+const NOTHING = /(kuch|कुछ)\s*(bhi\s*)?(nahi|nahin|नहीं)|nothing|zero|शून्य/;
+const CLEAR = /(saaf|साफ़|साफ)|clear|bahut door|बहुत दूर|sab dikh/;
 
 /** True when a driver's words are a visibility report (a number of metres, or "can/can't see"). */
 export function isVisibilityReport(text: string): boolean {

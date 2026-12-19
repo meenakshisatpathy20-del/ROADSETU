@@ -117,7 +117,7 @@ npm run local
 
 This needs Node 20 or later. Open <http://localhost:8080>. Each visitor gets a private sandbox. Tests: `npm test`.
 
-- **The language model (optional):** install [Ollama](https://ollama.com), run `ollama pull qwen2.5:1.5b`, and start the server as above; the 🧠 badge appears. Any OpenAI-compatible endpoint works with `LLM_URL`, `LLM_MODEL`, `LLM_KEY`. Without it the rules answer.
+- **The language model (optional):** install [Ollama](https://ollama.com), run `ollama pull qwen2.5:3b`, and start the server as above; the 🧠 badge appears. Any OpenAI-compatible endpoint works with `LLM_URL`, `LLM_MODEL`, `LLM_KEY`. Without it the rules answer.
 - **Retrain the fog forecaster:** `pip install numpy pandas scikit-learn && python3 apps/server/ml/train_fog.py` (data in `apps/server/ml/data`).
 - **Deploy on Azure:** `az login`, then `./infra/azure/deploy.sh <your-dns-label>`; see [`infra/azure/DEPLOY.md`](infra/azure/DEPLOY.md).
 

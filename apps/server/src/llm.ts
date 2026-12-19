@@ -1,6 +1,6 @@
 /**
  * The language model, on our own server. Any OpenAI-compatible chat endpoint works:
- *  - Ollama or llama.cpp on the same machine (default: http://127.0.0.1:11434/v1, model qwen2.5:1.5b)
+ *  - Ollama or llama.cpp on the same machine (default: http://127.0.0.1:11434/v1, model qwen2.5:3b)
  *  - Azure OpenAI or any hosted endpoint, with LLM_URL, LLM_MODEL and LLM_KEY.
  *
  *   LLM_URL    base URL ending in /v1
@@ -15,7 +15,7 @@
 export const llmConfig = {
   on: process.env.LLM !== "off",
   url: (process.env.LLM_URL ?? "http://127.0.0.1:11434/v1").replace(/\/$/, ""),
-  model: process.env.LLM_MODEL ?? "qwen2.5:1.5b",
+  model: process.env.LLM_MODEL ?? "qwen2.5:3b",
   key: process.env.LLM_KEY ?? "",
   timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 25_000),
 };

@@ -1,6 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { llmConfig, resetLlmState } from "../src/llm.js";
 import { fogBriefing, fogRisk, parseMetar, shiftSummary, understand, withEarlier } from "../src/agents.js";
 import { World } from "../src/world.js";
+
+// These tests are about the rules with no model, whatever runs on this machine.
+const wasOn = llmConfig.on;
+beforeAll(() => {
+  llmConfig.on = false;
+  resetLlmState();
+});
+afterAll(() => {
+  llmConfig.on = wasOn;
+});
 
 describe("fog-risk briefing from airport weather (rules decide; AI only writes)", () => {
   it("reads visibility in metres, wind, temperature and fog from an Indian METAR", () => {
@@ -51,6 +62,7 @@ describe("fog-risk briefing from airport weather (rules decide; AI only writes)"
     const s = await shiftSummary(w);
     expect(s.by).toBe("rules");
     expect(s.text).toMatch(/^Fog watch ON\. Blocks:/);
-    expect(await understand("bhai gaadi kharab ho gayi")).toBeNull(); // no model: no guess
+    expect(await understand("bhai gaadi kharab ho gayi")).toEqual({ intent: "report_stop", by: "rules" }); // no model: one clear cue word
+    expect(await understand("gaana chalao")).toBeNull(); // no model, no cue: no guess
   });
 });

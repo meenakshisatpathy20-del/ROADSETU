@@ -38,23 +38,41 @@ beforeEach(() => {
 });
 
 describe("Setu agent with a language model (OpenAI-compatible endpoint on our own server)", () => {
-  it("looks at the data through tools, proposes a patrol for a person to approve, then answers", async () => {
+  function redWorld() {
     const w = new World("t", "yamuna-mathura");
-    replies = [
-      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "road_status", arguments: "{}" } }] },
-      { role: "assistant", content: null, tool_calls: [{ id: "c2", type: "function", function: { name: "propose_patrol", arguments: JSON.stringify({ km: 112, dir: "up", reason: "Most speeding near km 112" }) } }] },
-      { role: "assistant", content: "Patrol ko km 112 bhejiye; maine proposal rakha hai, aap approve karein." },
-    ];
-    const r = await askAgent(w, "Patrol kahan bhejun?");
+    w.addReading({ source: "toll", kind: "stopped", senderId: "toll-1", km: 127.4, dir: "down" });
+    (w as unknown as { recompute?: () => void }).recompute?.();
+    return w;
+  }
+
+  it("gathers the facts itself, the rules choose the patrol, and the model's words are used when they pass the fact check", async () => {
+    const w = redWorld();
+    replies = [{ role: "assistant", content: "Send the patrol to km 127.5 towards Noida: a vehicle is stopped there. The proposal is waiting for your approval." }];
+    const r = await askAgent(w, "Where should the patrol go now?");
     expect(r.by).toBe("model");
-    expect(r.used).toEqual(["road_status", "propose_patrol"]);
-    expect(r.answer).toMatch(/km 112/);
-    // The model gets the tool list and sees each tool's result before it answers.
-    expect(seen[0].tools?.length).toBeGreaterThan(3);
-    expect(seen[1].messages.at(-1)).toMatchObject({ role: "tool" });
-    // Only a proposal: nothing changes until the officer approves.
-    const p = w.proposals.find((x) => x.kind === "patrol");
-    expect(p).toMatchObject({ status: "open", atKm: 112, dir: "up" });
+    expect(r.used).toEqual(expect.arrayContaining(["road_status", "speed_hotspots", "recent_reports", "propose_patrol"]));
+    // The model was given the facts, including the rules' patrol choice.
+    expect(seen[0].messages[0].content).toMatch(/patrolChoiceByRules/);
+    expect(seen[0].messages[0].content).toMatch(/127/);
+    // The patrol is the rules' choice, waiting for a person.
+    expect(w.proposals.find((x) => x.kind === "patrol")).toMatchObject({ status: "open", writtenBy: "rules", dir: "down" });
+  });
+
+  it("drops a model answer that names a km not in the facts, and the rules answer instead", async () => {
+    const w = redWorld();
+    replies = [{ role: "assistant", content: "Send the patrol to km 101, the fog is worst there." }];
+    const r = await askAgent(w, "Where should the patrol go now?");
+    expect(r.by).toBe("rules");
+    expect(r.note).toMatch(/fact check/);
+    expect(r.answer).toMatch(/Patrol: km 127\.5/);
+  });
+
+  it("answers a question in Devanagari in Hindi, from the rules", async () => {
+    const w = redWorld();
+    const r = await askAgent(w, "पेट्रोल कहाँ भेजूँ?");
+    expect(r.by).toBe("rules");
+    expect(r.answer).toMatch(/पेट्रोल: km 127\.5/);
+    expect(seen.length).toBe(0); // the model is not asked to write Hindi
   });
 
   it("falls back to the rules when the model is unreachable", async () => {
@@ -74,9 +92,18 @@ describe("Setu agent with a language model (OpenAI-compatible endpoint on our ow
     }
   });
 
-  it("maps a driver's free words to a fixed command, and drops anything outside the list", async () => {
-    replies = [{ role: "assistant", content: JSON.stringify({ intent: "visibility", visM: 40 }) }];
-    expect(await understand("bhai aage kuch nahi dikh raha, chalis meter bas")).toEqual({ intent: "visibility", visM: 40 });
+  it("maps a driver's free words to a fixed command only when the words back it", async () => {
+    // A visibility report needs no model.
+    expect(await understand("bhai aage kuch nahi dikh raha, chalis meter bas")).toEqual({ intent: "visibility", visM: 40, by: "rules" });
+    expect(seen.length).toBe(0);
+    replies = [{ role: "assistant", content: JSON.stringify({ intent: "report_stop" }) }];
+    expect(await understand("aage ek bus kharab khadi hai")).toEqual({ intent: "report_stop", by: "model" });
+    // A small model really did this: "play a song" labelled as a stopped vehicle. The lexicon refuses it.
+    replies = [{ role: "assistant", content: JSON.stringify({ intent: "report_stop" }) }];
+    expect(await understand("gaana chalao")).toBeNull();
+    // The model missed a collision; one clear cue word still counts.
+    replies = [{ role: "assistant", content: JSON.stringify({ intent: "none" }) }];
+    expect(await understand("do truck takra gaye")).toEqual({ intent: "confirm_crash", by: "rules" });
     replies = [{ role: "assistant", content: JSON.stringify({ intent: "open_the_toll_gate" }) }];
     expect(await understand("toll khol do")).toBeNull();
   });
