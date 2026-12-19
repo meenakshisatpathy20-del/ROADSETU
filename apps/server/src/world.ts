@@ -3,7 +3,9 @@ import {
   cabMessage,
   zoneMessage,
   zoneNear,
-  parseSmsReport,
+  triageRules,
+  triageReadings,
+  type Triage,
   SMS_HELP,
   fogWatchGreyMessage,
   precautionKmh,
@@ -252,6 +254,8 @@ export class World {
    * sender at a known place, so two posts, or a post and a driver, confirm each other.
    */
   posts: RoadsidePost[] = [];
+  /** Camera frames the phone refused (night, glare): no reading, but the fusion should know the camera is blind. */
+  cameraRefusals: { at: number; flag: "night" | "glare"; km: number; dir: Dir }[] = [];
   langByVehicle = new Map<string, Lang>();
   /** When and where each driver was last asked how far they can see, and when they last answered. */
   private visAsk = new Map<string, { km: number; at: number }>();
@@ -715,6 +719,14 @@ export class World {
     return this.addReading({ kind: "visibility", source, senderId: who.senderId, km: me.km, dir: me.dir, visM: Math.round(visM) });
   }
 
+  /** The phone refused a camera frame (night or glare). Kept 20 minutes, for the fusion's camera input. */
+  noteCameraRefusal(vehicleId: string, flag: "night" | "glare") {
+    const me = this.positions.get(vehicleId);
+    if (!me) return;
+    const now = this.clock();
+    this.cameraRefusals = [...this.cameraRefusals.filter((r) => now - r.at < 20 * 60_000), { at: now, flag, km: me.km, dir: me.dir }].slice(-20);
+  }
+
   /** What one vehicle's cab should show now: the block signal, or a tail-light warning if more urgent. */
   cabState(vehicleId: string): CabState | null {
     const me = this.positions.get(vehicleId);
@@ -897,19 +909,30 @@ export class World {
   }
 
   /** A text from a registered post. Returns the reply to send back, or null for an unknown number. */
-  postSms(from: string, text: string): { reply: string; reading: Reading | null } | null {
+  postSms(from: string, text: string, t: Triage = triageRules(text)): { reply: string; reading: Reading | null; triage?: Triage } | null {
     const phone = from.replace(/\D/g, "").slice(-10);
     const post = this.posts.find((x) => x.phone === phone);
     if (!post) return null;
     post.lastAt = this.clock();
     post.lastText = text.slice(0, 60);
-    const r = parseSmsReport(text);
-    if (!r) { this.notify(); return { reply: SMS_HELP, reading: null }; }
+    // The triage turns free Hinglish into readings: "truck kharab khada hai, kuch dikh nahi raha" is a
+    // stopped vehicle and a visibility. The fixed codes (DHUND 50, GAADI RUKI) still work word for word.
+    const { stopped, visM } = triageReadings(t);
+    if (t.intent === "HELP") {
+      this.proposePatrol(post.km, "up", `${post.name} asked for help by SMS: “${text.slice(0, 80)}”. Call back, or send the nearest patrol.`, [`Roadside post at km ${post.km}`], "rules", "Roadside post's help request");
+      return { reply: `RoadSetu: ${post.name}, control room ko bata diya. Emergency ke liye 112.`, reading: null };
+    }
+    if (!stopped && visM == null) { this.notify(); return { reply: SMS_HELP, reading: null }; }
     // Visibility describes both directions; a stopped vehicle on a two-way road blocks both too.
-    const reading = this.addReading({ kind: r.kind, source: "roadside_post", senderId: `post:${post.id}`, km: post.km, dir: "up", visM: r.kind === "visibility" ? r.visM : undefined });
-    if (this.corridor.layout === "divided" && r.kind === "stopped") this.addReading({ kind: "stopped", source: "roadside_post", senderId: `post:${post.id}`, km: post.km, dir: "down" });
-    const what = r.kind === "visibility" ? `${r.visM} m` : "gaadi ruki";
-    return { reply: `RoadSetu: dhanyavaad, ${post.name}. km ${post.km}: ${what} darj. Ek aur report milte hi peeche ki gaadiyon ko bataya jayega.`, reading };
+    const sender = `post:${post.id}`;
+    let reading: Reading | null = null;
+    if (stopped) {
+      reading = this.addReading({ kind: "stopped", source: "roadside_post", senderId: sender, km: post.km, dir: "up" });
+      if (this.corridor.layout === "divided") this.addReading({ kind: "stopped", source: "roadside_post", senderId: sender, km: post.km, dir: "down" });
+    }
+    if (visM != null) reading = this.addReading({ kind: "visibility", source: "roadside_post", senderId: sender, km: post.km, dir: "up", visM }) ?? reading;
+    const what = [stopped ? "gaadi ruki" : "", visM != null ? `${visM} m` : ""].filter(Boolean).join(" + ");
+    return { reply: `RoadSetu: dhanyavaad, ${post.name}. km ${post.km}: ${what} darj. Ek aur report milte hi peeche ki gaadiyon ko bataya jayega.`, reading, triage: t };
   }
 
   setFogWatch(on: boolean) {

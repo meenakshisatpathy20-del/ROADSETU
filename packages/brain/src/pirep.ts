@@ -71,7 +71,8 @@ function nativeDigit(c: string): number {
   for (const zero of [0x09e6, 0x0a66, 0x0966]) if (n >= zero && n <= zero + 9) return n - zero;
   return 0;
 }
-const NOTHING = /(kuch|कुछ)\s*(bhi\s*)?(nahi|nahin|नहीं)|nothing|zero|शून्य|ਕੁਝ\s*(ਵੀ\s*)?ਨਹੀਂ|কিছু(ই)?\s*দেখা\s*যাচ্ছে\s*না|কিছুই\s*না/;
+// "kuch nahi dikh raha", and the Hinglish order "kuch dikh nahi raha" / "aage dikh hi nahi raha".
+const NOTHING = /(kuch|कुछ)\s*(bhi\s*)?(nahi|nahin|नहीं)|(dikh|दिख|nazar|नज़र)\S*\s*(hi\s*)?(nahi|nahin|नहीं)|nothing|zero|शून्य|ਕੁਝ\s*(ਵੀ\s*)?ਨਹੀਂ|কিছু(ই)?\s*দেখা\s*যাচ্ছে\s*না|কিছুই\s*না/;
 const CLEAR = /(saaf|साफ़|साफ)|clear|bahut door|बहुत दूर|sab dikh|ਸਾਫ਼|ਸਾਫ|ਬਹੁਤ ਦੂਰ|পরিষ্কার|অনেক দূর/;
 
 /** True when a driver's words are a visibility report (a number of metres, or "can/can't see"). */

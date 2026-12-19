@@ -9,13 +9,14 @@ const W = 160, H = 120;
  * Five frames over about three seconds; the median of the confident ones is sent as one
  * medium-trust report, which a second sender must confirm.
  */
-export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind: string; onResult: (visM: number) => void; onClose: () => void }) {
+export function CameraFog({ lang, kind, onResult, onClose, onRefused }: { lang: Lang; kind: string; onResult: (visM: number) => void; onClose: () => void; onRefused?: (flag: "night" | "glare") => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [status, setStatus] = useState<string>(L(lang, { hi: "कैमरा खुल रहा है…", en: "Opening the camera…", pa: "ਕੈਮਰਾ ਖੁੱਲ੍ਹ ਰਿਹਾ ਹੈ…", bn: "ক্যামেরা খুলছে…" }));
   const [est, setEst] = useState<VisibilityEstimate | null>(null);
   const [noCam, setNoCam] = useState(false);
+  const [photo, setPhoto] = useState(false);
   // Truck and bus cabs sit higher: the distance of each image row depends on it.
   const camH = kind === "truck" || kind === "bus" ? 2.2 : kind === "two_wheeler" ? 1.1 : 1.3;
 
@@ -41,19 +42,21 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
   function finish(list: VisibilityEstimate[]) {
     // Night or glare in most frames: say so plainly, never a number.
     const flagged = list.filter((e) => e.flag);
-    if (flagged.length >= 3) {
-      setEst({ visM: null, confidence: 0, note: flagged[0].note, flag: flagged[0].flag });
+    if (flagged.length >= Math.min(3, list.length)) {
+      setEst(flagged[0]);
+      onRefused?.(flagged[0].flag!);
       setStatus(L(lang, { hi: "कैमरा अभी भरोसेमंद नहीं", en: "Camera not reliable right now", pa: "ਕੈਮਰਾ ਹੁਣ ਭਰੋਸੇਯੋਗ ਨਹੀਂ", bn: "ক্যামেরা এখন নির্ভরযোগ্য নয়" }));
       return;
     }
     const good = list.filter((e) => e.visM != null && e.confidence >= 0.5).map((e) => e.visM!).sort((a, b) => a - b);
-    if (good.length < 3) {
-      setEst({ visM: null, confidence: 0, note: list.find((e) => e.note)?.note ?? null });
+    if (good.length < Math.min(3, list.length)) {
+      setEst(list.find((e) => e.note) ?? list[0]);
       setStatus(L(lang, { hi: "साफ़ नहीं पढ़ पाया: बोलकर बताएँ", en: "Could not read it clearly: answer by voice", pa: "ਸਾਫ਼ ਨਹੀਂ ਪੜ੍ਹ ਸਕਿਆ: ਬੋਲ ਕੇ ਦੱਸੋ", bn: "পরিষ্কার পড়া গেল না: বলে জানান" }));
       return;
     }
     const visM = good[Math.floor(good.length / 2)];
-    setEst({ visM, confidence: 1, note: null });
+    // Keep the median frame's own optics (β, confidence) for the readout.
+    setEst(list.find((e) => e.visM === visM && e.confidence >= 0.5)!);
     setStatus(L(lang, { hi: `कैमरा: लगभग ${visM} m दिख रहा है`, en: `Camera: about ${visM} m visibility`, pa: `ਕੈਮਰਾ: ਲਗਭਗ ${visM} m ਦਿਸ ਰਿਹਾ ਹੈ`, bn: `ক্যামেরা: প্রায় ${visM} m দেখা যাচ্ছে` }));
   }
 
@@ -81,6 +84,23 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
     finish(list);
   }
 
+  /**
+   * A real photo, taken now or chosen from the gallery: drawn onto the same canvas and read by the same
+   * estimator as the live camera. One frame, so one reading; it still never leaves the phone.
+   */
+  async function readPhoto(file: File) {
+    const c = canvas.current;
+    if (!c) return;
+    const bmp = await createImageBitmap(file);
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    // Fill the frame, keeping the middle: the horizon line is the image's middle row.
+    const scale = Math.max(W / bmp.width, H / bmp.height);
+    const dw = bmp.width * scale, dh = bmp.height * scale;
+    ctx.drawImage(bmp, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    setPhoto(true);
+    finish([estimateVisibility(ctx.getImageData(0, 0, W, H).data, W, H, { cameraHeightM: camH })]);
+  }
+
   /** A dark road with oncoming headlights: shows that the camera refuses glare instead of guessing. */
   function sampleNight() {
     const c = canvas.current;
@@ -95,8 +115,8 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
   return (
     <div className="cam-fog" role="dialog" aria-label={L(lang, { hi: "कैमरे से दृश्यता", en: "Visibility from the camera", pa: "ਕੈਮਰੇ ਨਾਲ ਦਿੱਖ", bn: "ক্যামেরা দিয়ে দৃশ্যমানতা" })}>
       <div className="cam-view">
-        <video ref={video} playsInline muted style={{ display: stream ? "block" : "none" }} />
-        <canvas ref={canvas} width={W} height={H} style={{ display: stream ? "none" : "block" }} />
+        <video ref={video} playsInline muted style={{ display: stream && !photo ? "block" : "none" }} />
+        <canvas ref={canvas} width={W} height={H} style={{ display: stream && !photo ? "none" : "block" }} />
         <span className="cam-horizon" aria-hidden="true" />
       </div>
       <b className="deva">{status}</b>
@@ -120,9 +140,17 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
           })}
         </div>
       )}
+      {est?.flag && (
+        <span className="optics" data-glare={est.optics.glareRejected || undefined}>
+          {est.optics.glareRejected ? "Glare rejected" : "Night: refused"} · β {L(lang, { hi: "नहीं निकाला", en: "not computed", pa: "ਨਹੀਂ ਕੱਢਿਆ", bn: "গণনা হয়নি" })} · {L(lang, { hi: "भरोसा", en: "confidence", pa: "ਭਰੋਸਾ", bn: "আস্থা" })} 0%
+        </span>
+      )}
       {est?.visM != null && (
         <div className="cam-result" data-vis={est.visM}>
           <span><b>{est.visM} m</b> {L(lang, { hi: "दृश्यता (Koschmieder: 3/β)", en: "visibility (Koschmieder: 3/β)", pa: "ਦਿੱਖ (Koschmieder: 3/β)", bn: "দৃশ্যমানতা (Koschmieder: 3/β)" })}</span>
+          <span className="optics" data-beta={est.optics.atmosphericExtinctionBeta ?? undefined}>
+            β = {est.optics.atmosphericExtinctionBeta?.toFixed(4) ?? "–"} /m · {L(lang, { hi: "भरोसा", en: "confidence", pa: "ਭਰੋਸਾ", bn: "আস্থা" })} {Math.round(est.optics.confidenceScore * 100)}%
+          </span>
           <span>→ <b>≤ {Math.floor(physicsMaxKmh(est.visM * SIGHT_FACTOR, kind as VehicleKind) / 5) * 5} km/h</b> {L(lang, { hi: "पर इतने में रुक सकते हैं", en: "stops within it", pa: "'ਤੇ ਇੰਨੇ ਵਿੱਚ ਰੁਕ ਸਕਦੇ ਹੋ", bn: "গতিতে এর মধ্যে থামা যায়" })}</span>
         </div>
       )}
@@ -141,6 +169,10 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
               <button className="btn small ghost" onClick={sampleNight}>{L(lang, { hi: "डेमो: रात, सामने की हेडलाइट", en: "Demo: night, oncoming headlights", pa: "ਡੈਮੋ: ਰਾਤ, ਸਾਹਮਣੇ ਦੀਆਂ ਹੈੱਡਲਾਈਟਾਂ", bn: "ডেমো: রাত, সামনের হেডলাইট" })}</button>
             </>
           )}
+          <label className="btn small ghost upload">
+            📷 {L(lang, { hi: "असली फ़ोटो लें / चुनें", en: "Upload / Capture Real Photo", pa: "ਅਸਲੀ ਫ਼ੋਟੋ ਲਓ / ਚੁਣੋ", bn: "আসল ছবি তুলুন / বাছুন" })}
+            <input type="file" accept="image/*" capture="environment" onChange={(e) => { const f = e.target.files?.[0]; if (f) readPhoto(f); e.target.value = ""; }} hidden />
+          </label>
           <button className="btn small ghost" onClick={onClose}>{L(lang, { hi: "बंद करें", en: "Close", pa: "ਬੰਦ ਕਰੋ", bn: "বন্ধ করুন" })}</button>
         </div>
       )}

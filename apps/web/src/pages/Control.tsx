@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind, type RealUseMode, type WorldState, dirName } from "../api";
+import { get, KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind, type RealUseMode, type WorldState, dirName } from "../api";
 import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header } from "../components/Header";
 import { Legend, Strip } from "../components/Strip";
 import { WinterScene } from "../components/WinterScene";
 import { Hotspots } from "../components/Hotspots";
 import { Loading } from "../components/Loading";
+import { GAPS } from "../gaps";
 
 const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_camera: "medium", phone_line: "medium", roadside_post: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
 
@@ -41,6 +42,8 @@ export function Control() {
   const { state, lastBeat, error } = useWorld(world);
   const [picked, setPicked] = useState<string | null>(null);
   const [view, setView] = useState<"strip" | "3d">("strip");
+  // Kept here, not in the card: the 1-click test may switch to a rural sandbox, which reloads the page body.
+  const scenario = useState<{ busy: boolean; steps: { k: string; text: string; sub?: string }[] }>({ busy: false, steps: [] });
   useTick(1000);
 
   /** Control actions need this browser's staff code; without one, a private sandbox is made. */
@@ -239,6 +242,8 @@ export function Control() {
                 )}
               </div>
             )}
+            <FusionCard world={world} computedAt={state.snapshot.computedAt} />
+            <AIScenario world={world} state={state} setWorld={setWorld} store={scenario} />
             {state.posts && state.posts.length > 0 && <Posts state={state} act={act} />}
             <Assistant act={act} />
             <div className="card" style={{ padding: 16 }}>
@@ -309,11 +314,11 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
     setBusy(kind);
     try {
       if (kind === "fog") {
-        const r = (await act("/api/fogcheck")) as { risk: boolean; evidence: string[]; proposed: boolean; raw: string[]; forecast: { station: string; p: number }[]; model: { auc: number; recall: number; fewerAlarmsPct: number } };
+        const r = (await act("/api/fogcheck")) as { risk: boolean; evidence: string[]; proposed: boolean; raw: string[]; forecast: { station: string; p: number; drivers?: { label: string; contribution: number }[] }[]; model: { auc: number; recall: number; fewerAlarmsPct: number } };
         setOut({
           title: r.risk ? (r.proposed ? "Fog risk: a proposal is waiting above" : "Fog risk (fog watch already on, or proposed recently)") : "No fog risk in the latest airport weather",
           text: [
-            ...r.forecast.map((f) => `Forecaster · ${f.station}: ${Math.round(f.p * 100)}% chance of dense fog (under 200 m) within 3 h`),
+            ...r.forecast.map((f) => `Forecaster · ${f.station}: ${Math.round(f.p * 100)}% chance of dense fog (under 200 m) within 3 h${f.drivers?.length ? `\n   Why: ${f.drivers.map((d) => `${d.label} (${d.contribution >= 0 ? "+" : "−"}${Math.abs(d.contribution).toFixed(2)} log-odds)`).join(" · ")}` : ""}`),
             ...r.evidence,
             ...r.raw.map((m) => `METAR ${m}`),
           ].join("\n"),
@@ -507,6 +512,15 @@ function PilotPanel({ state }: { state: WorldState }) {
           </table>
         </div>
       </div>
+      <div className="k hot-k" style={{ marginTop: 14 }}>HONEST GAPS AND THE PATH TO PRODUCTION</div>
+      <table className="roles gaps" data-gaps={GAPS.length}>
+        <thead><tr><th>#</th><th>Gap</th><th>Level</th><th>Path</th></tr></thead>
+        <tbody>
+          {GAPS.map((g, i) => (
+            <tr key={g.gap}><td>{i + 1}</td><td><b>{g.gap}</b></td><td><span className={`lvl ${g.level.toLowerCase()}`}>{g.level}</span></td><td>{g.path}</td></tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -520,13 +534,14 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
   const posts = state.posts!;
   const [pick, setPick] = useState(posts[0]?.id ?? "");
   const [text, setText] = useState("DHUND 60");
+  const examples = ["DHUND 60", "GAADI RUKI", "aage truck kharab khada hai, kuch dikh nahi raha"];
   const [reply, setReply] = useState("");
   async function send() {
     const p = posts.find((x) => x.id === pick);
     if (!p) return;
     try {
-      const r = (await act("/api/sms/inbound", { postId: p.id, text })) as { reply: string };
-      setReply(r.reply);
+      const r = (await act("/api/sms/inbound", { postId: p.id, text })) as { reply: string; triage?: { intent: string; visibilityEst: number | null; confidence: number; by: string; ms: number } };
+      setReply(r.reply + (r.triage ? `\nTriage: ${r.triage.intent}${r.triage.visibilityEst != null ? `, ${r.triage.visibilityEst} m` : ""} · confidence ${Math.round(r.triage.confidence * 100)}% · by ${r.triage.by} · ${r.triage.ms} ms` : ""));
     } catch (e) {
       setReply((e as Error).message);
     }
@@ -552,7 +567,111 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
         <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Text message" maxLength={160} />
         <button className="btn small" onClick={send}>📩 Simulate the text</button>
       </div>
-      {reply && <p className="note" role="status" style={{ margin: "6px 0 0" }}>↩ {reply}</p>}
+      <div className="chips" style={{ marginTop: 6 }}>
+        {examples.map((x) => <button key={x} className="chip-btn" onClick={() => setText(x)}>{x}</button>)}
+      </div>
+      {reply && <p className="note" role="status" style={{ margin: "6px 0 0", whiteSpace: "pre-line" }}>↩ {reply}</p>}
+    </div>
+  );
+}
+
+type Modality = { key: string; label: string; status: "elevated" | "normal" | "no_data"; detail: string };
+type FusionView = { modalities: Modality[]; agreement: { agree: number; of: number; label: string }; aiConfidence: number; corridorRiskBrief: string; by: "model" | "rules"; note?: string; speedAuthority: string };
+
+const MODALITY_ICON: Record<string, string> = { weather: "🌫️", vision: "📷", kinematics: "🚛", human: "🏪" };
+const STATUS_SAY: Record<Modality["status"], string> = { elevated: "risk rising", normal: "normal", no_data: "no data" };
+
+/**
+ * Multi-modal AI fusion: four kinds of evidence (weather ML, camera CV, vehicle physics, human sensors),
+ * which agree, and a two-sentence brief. The model may word the brief; the rules count, check and set speeds.
+ */
+function FusionCard({ world, computedAt }: { world: string; computedAt: number }) {
+  const [f, setF] = useState<FusionView | null>(null);
+  const [ai, setAi] = useState<{ online: boolean; latencyMs: number } | null>(null);
+  const [last, setLast] = useState(0);
+  useEffect(() => {
+    if (Date.now() - last < 15_000 && f) return;
+    setLast(Date.now());
+    get<FusionView>(`/api/fusion?world=${encodeURIComponent(world)}`).then(setF).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [world, computedAt]);
+  useEffect(() => { fetch("/api/health/ai").then((r) => r.json()).then(setAi).catch(() => setAi({ online: false, latencyMs: 0 })); }, []);
+  const weather = f?.modalities.find((m) => m.key === "weather");
+  const vision = f?.modalities.find((m) => m.key === "vision");
+  return (
+    <div className="card fusion" style={{ padding: 16 }} data-fusion>
+      <div className="panel-k">🧠 MULTI-MODAL AI FUSION PIPELINE</div>
+      <div className="pipe">
+        <span className={`pipe-b ${vision?.status === "no_data" ? "idle" : "on"}`} title="packages/brain/src/visibility.ts, runs on the phone">📷 Edge CV · dark-channel haze, Koschmieder β · {vision?.status === "no_data" ? "waiting for a camera reading" : "reading"}</span>
+        <span className={`pipe-b ${weather?.status === "no_data" ? "idle" : "on"}`} title="apps/server/ml: logistic regression on airport METARs">🌫️ Predictive ML · fog forecaster, AUC 0.96 on unseen winters · {weather?.status === "no_data" ? "no weather yet" : "live"}</span>
+        <span className={`pipe-b ${ai?.online ? "on" : "idle"}`} title="Grounded LLM: words only; km and numbers fact-checked">🧠 Grounded LLM · Qwen 2.5 3B + physics lock · {ai?.online ? `live (${ai.latencyMs} ms)` : "rules writing"}</span>
+      </div>
+      {!f ? (
+        <Loading rows={1} label="Fusing weather, camera, vehicle and human reports…" />
+      ) : (
+        <>
+          <ul className="modalities">
+            {f.modalities.map((m) => (
+              <li key={m.key} data-status={m.status}>
+                <span className="mi" aria-hidden="true">{MODALITY_ICON[m.key]}</span>
+                <span><b>{m.label}</b> <span className={`ms ${m.status}`}>{STATUS_SAY[m.status]}</span><br /><span className="note">{m.detail}</span></span>
+              </li>
+            ))}
+          </ul>
+          <p className="agree" data-agree={f.agreement.agree}><b>{f.agreement.label}</b> · agreement {Math.round(f.aiConfidence * 100)}%</p>
+          <p className="brief" data-by={f.by}>{f.corridorRiskBrief}</p>
+          <p className="note" style={{ margin: 0 }}>
+            {f.by === "model" ? "✍️ Brief worded by Qwen 2.5 3B on our server; every km and number in it was checked against the facts." : "Brief written by the rules."}
+            {f.note ? ` ${f.note}` : ""} Speeds: {f.speedAuthority}.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One click for a judge: a roadside post texts DHUND 50, then the Setu agent is asked to assess the
+ * corridor. On a road with no posts it opens a private rural-road sandbox first.
+ */
+type ScenarioStore = [{ busy: boolean; steps: { k: string; text: string; sub?: string }[] }, React.Dispatch<React.SetStateAction<{ busy: boolean; steps: { k: string; text: string; sub?: string }[] }>>];
+function AIScenario({ world, state, setWorld, store }: { world: string; state: WorldState; setWorld: (w: string) => void; store: ScenarioStore }) {
+  const [{ busy, steps }, setStore] = store;
+  const setBusy = (b: boolean) => setStore((x) => ({ ...x, busy: b }));
+  async function run() {
+    setStore({ busy: true, steps: [] });
+    const add = (k: string, text: string, sub?: string) => setStore((x) => ({ ...x, steps: [...x.steps, { k, text, sub }] }));
+    try {
+      const hasPost = state.posts?.some((p) => /butrara/i.test(p.name));
+      const { world: id, code } = await ensureSandbox(world, setWorld, hasPost ? undefined : "rural-sugar-belt");
+      if (!hasPost) add("0", "Opened a private sandbox on the rural road (Shamli → Muzaffarnagar), which has roadside posts.");
+      const st = await get<WorldState>(`/api/state?world=${encodeURIComponent(id)}`);
+      const p = st.posts?.find((x) => /butrara/i.test(x.name));
+      if (!p) throw new Error("No Butrara post on this road");
+      const sms = await post<{ reply: string; triage?: { intent: string; visibilityEst: number | null; confidence: number; by: string; ms: number } }>("/api/sms/inbound", { world: id, staffCode: code, postId: p.id, text: "DHUND 50" });
+      add("1", `📩 SMS sensor · ${p.name} texts “DHUND 50”`, `${sms.reply}${sms.triage ? ` · triage ${JSON.stringify({ intent: sms.triage.intent, visibilityEst: sms.triage.visibilityEst, confidence: sms.triage.confidence, by: sms.triage.by })} in ${sms.triage.ms} ms` : ""}`);
+      const f = await get<FusionView>(`/api/fusion?world=${encodeURIComponent(id)}`);
+      add("2", `🧠 Fusion · ${f.agreement.label}`, f.corridorRiskBrief);
+      const a = await post<{ answer: string; by: string; used: string[]; note?: string }>("/api/agent", { world: id, staffCode: code, question: "Assess corridor risk and recommend patrol action" });
+      add("3", `🤖 Setu agent · ${a.by === "model" ? "worded by Qwen 2.5 3B, fact-checked" : "answered by the rules"}`, `${a.answer}${a.note ? ` (${a.note})` : ""} · tools: ${a.used.join(", ")}`);
+    } catch (e) {
+      add("!", "Could not finish", (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="card ai-scenario" style={{ padding: 16 }}>
+      <div className="panel-k">⚡ 1-CLICK AI SCENARIO TEST</div>
+      <p className="note" style={{ margin: "4px 0 8px" }}>A roadside post texts DHUND 50, the four inputs are fused, and the Setu agent assesses the corridor and proposes a patrol for you to approve.</p>
+      <button className="btn small" onClick={run} disabled={busy} data-ai-scenario>{busy ? "Running…" : "⚡ 1-Click AI Scenario Test"}</button>
+      {steps.length > 0 && (
+        <ol className="ai-steps">
+          {steps.map((s, i) => (
+            <li key={i} data-step={s.k}><b>{s.text}</b>{s.sub && <span className="note">{s.sub}</span>}</li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

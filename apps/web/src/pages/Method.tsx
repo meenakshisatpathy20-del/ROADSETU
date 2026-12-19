@@ -1,11 +1,15 @@
 import { Header } from "../components/Header";
 import { Snow } from "../components/Snow";
 import { SnowHills } from "../components/WinterArt";
+import { GAPS } from "../gaps";
 
 const AI_ROWS: [string, string][] = [
   ["Phone camera as a fog sensor (computer vision)", "The cab can read visibility from the road ahead through the phone's rear camera. A dark-channel haze estimate per image row, the flat-road distance of each row from the camera height, and Koschmieder's law (visibility = 3/β) give metres, with R² as confidence. It runs in the browser: the image never leaves the phone, only the number does. Tested on synthetic fog frames from 30 m to 400 m."],
   ["Fog-onset forecaster (machine learning)", "Logistic regression trained on seven winters of Delhi, Lucknow and Agra airport weather (Iowa Environmental Mesonet METARs). It predicts dense fog (under 200 m) within 3 hours from dew-point spread, humidity, wind, visibility and their 3-hour trends. On two winters it never saw: AUC 0.96, 85% of onsets caught, 62% fewer alarms than the old spread-and-wind rule. It only proposes a fog watch; an officer approves."],
   ["Setu agent (grounded open language model)", "An open model (Qwen 2.5 3B, run by Ollama on our own server; no cloud AI) answers an officer's questions. The code first gathers the facts (road status, speed hotspots, recent reports, the fog forecast) and the rules pick any patrol to propose; the model only words a 2–3 sentence answer from those facts. A fact check rejects any answer that names a kilometre not in the facts, and the rules answer instead. Hindi questions get a rules answer in Hindi. It maps a driver's free words to a fixed command, accepted only if the words contain a cue for it, with a 4-second limit. It can only propose; a person approves."],
+  ["Multi-modal fusion", "Four kinds of evidence are combined for the control room: the fog forecaster (weather ML), phone-camera readings and refused frames (computer vision), closing speeds and hard stops (vehicle physics), and roadside posts and drivers (human sensors). The rules count which inputs see rising risk and write a two-sentence brief; the model may reword it, and its words are used only if they name no speed and every km and number in them is in the facts. Speeds stay with the rules."],
+  ["Hinglish triage", "A driver's sentence or a post's text becomes one structured intent: “truck kharab khada hai, kuch dikh nahi raha” is a stopped vehicle and about 20 m of visibility. Rules first, in under a millisecond; fixed codes (DHUND 50, GAADI RUKI) work word for word. Only an ambiguous message goes to the model, and its label stands only if the message's own words back it."],
+  ["Explainable forecast and camera", "Each fog forecast lists the readings that pushed it (dew-point spread, humidity, wind, visibility and their 3-hour trends), exactly, because a logistic regression is a sum. Each camera reading shows its extinction coefficient β (visibility = 3/β), its confidence, and whether glare was refused."],
   ["GPS map matching", "A phone's fix is matched to the real OpenStreetMap centreline of the road to get its km and carriageway; the direction comes from movement along the line, so a real drive works, not only the demo."],
   ["Azure deploy", "One small Linux VM (Central India) runs the Node server, the model and Caddy for HTTPS (phones only allow GPS, camera and microphone on HTTPS). Alerts go out as CAP 1.2 XML to any webhook (a state control room, an alert gateway)."],
 ];
@@ -88,6 +92,16 @@ export function Method() {
 
         <h2 style={{ color: "var(--navy)", marginTop: 36 }}>AI that runs on our own server</h2>
         <p className="note">No cloud AI service is needed: everything below runs on a laptop or one Azure VM. AI proposes and words; the rules and a person decide every signal.</p>
+        <div className="card fusion" style={{ padding: 16, marginBottom: 14 }}>
+          <div className="panel-k">🧠 MULTI-MODAL AI FUSION PIPELINE</div>
+          <div className="pipe">
+            <span className="pipe-b on">📷 Edge CV · visibility.ts on the phone · dark-channel haze, Koschmieder β</span>
+            <span className="pipe-b on">🌫️ Predictive ML · METAR fog forecaster · AUC 0.96 on two unseen winters</span>
+            <span className="pipe-b on">🧠 Grounded LLM · Qwen 2.5 3B · words only, km and numbers fact-checked</span>
+            <span className="pipe-b on">🔒 Physics lock · packages/brain sets every speed (40 → 30 → 20)</span>
+          </div>
+          <p className="note" style={{ margin: 0 }}>Neuro-symbolic by design: the learned parts sense, forecast and word; the symbolic rules decide; a person approves anything public. Live status is in the header badge and in Setu Control.</p>
+        </div>
         <table className="fails">
           <thead>
             <tr><th>Part</th><th>What it does here</th></tr>
@@ -120,6 +134,16 @@ export function Method() {
             </tbody>
           </table>
         </div>
+        <h2 style={{ color: "var(--navy)", marginTop: 36 }}>Honest gaps and the path to production</h2>
+        <table className="roles gaps">
+          <thead><tr><th>#</th><th>Gap</th><th>Level</th><th>Path</th></tr></thead>
+          <tbody>
+            {GAPS.map((g, i) => (
+              <tr key={g.gap}><td>{i + 1}</td><td><b>{g.gap}</b></td><td><span className={`lvl ${g.level.toLowerCase()}`}>{g.level}</span></td><td>{g.path}</td></tr>
+            ))}
+          </tbody>
+        </table>
+
         <h2 style={{ color: "var(--navy)", marginTop: 36 }}>Evidence</h2>
         <ul className="note" style={{ fontSize: 14 }}>
           <li>MoRTH, Road Accidents in India 2025 (published Dec 2026): 1,84,769 deaths, the highest on record; 17,015 in fog and mist, up 12.6% from 15,115 in 2024; rear-end collisions 25.9% of crashes and 44,114 deaths; crashes into parked vehicles 4,716 deaths; over-speeding in 70.4% of deaths. 2024 edition: national highways carry 31% of crashes on 2.14% of road length.</li>

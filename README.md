@@ -90,13 +90,24 @@ Every speed on the cab says what it rests on, in one line:
 
 ![Three roadside gantries before a stopped vehicle: 60 and 50 in fog, then 40, then 30](docs/img/boards.png)
 
-### Winter mode: three AI parts, all on our own server
+### The AI: three models fused, the rules locked
 
 | | What it does | How well |
 |---|---|---|
 | 📷 **The phone camera as a fog sensor** | Point the phone at the road: a dark-channel haze estimate per image row, flat-road distance and Koschmieder's law give metres, and the speed you can stop within. The image never leaves the phone. **At night or in headlight glare it refuses** instead of guessing. | Synthetic fog 30–400 m; medium trust, so it needs a second sender |
 | 🌫️ **Fog forecaster** | Logistic regression on seven winters of Delhi, Lucknow and Agra airport weather predicts dense fog within 3 h and proposes a fog watch | Two unseen winters: **AUC 0.96, 85% caught, 62% fewer false alarms** than the old rule |
 | 🧠 **Setu agent** | Qwen 2.5 3B on our server. The code gathers the facts and the rules pick any patrol; the model only words a 2–3 sentence answer, and a fact check rejects any kilometre not in the facts. It also maps a driver's free words to a fixed command, but only if the words contain a cue for it. | 10/10 voice phrases; answers in 3–10 s on CPU; Hindi questions get a rules answer |
+
+**Neuro-symbolic by design.** The learned parts sense, forecast and word; fixed rules in [`packages/brain`](packages/brain) set every speed (stopping-sight physics, step-down 40 → 30 → 20); a person approves anything public. Three things join them up:
+
+- **Multi-modal fusion.** Setu Control fuses four kinds of evidence: the **fog forecaster** (weather ML), **phone-camera readings** and frames refused for night or glare (computer vision), **closing speeds and hard stops** (vehicle physics: the virtual tail-light's seconds to impact), and **roadside posts and drivers** (human sensors, with trust). The rules count which inputs see rising risk (*"2/3 inputs agree: Weather ML + SMS/driver sensors"*) and write a two-sentence brief. Qwen may reword it as JSON, and its words are used only if they name no speed, use no vague counts, call no live input missing, and every km and number in them is in the facts. Otherwise the rules' brief stands.
+- **Explainable AI.** Each fog forecast lists the readings that pushed it, for example *"Dew-point spread 0.8 °C (+1.9 log-odds)"*. For a logistic regression this is exact, not an approximation: its log-odds are a sum. Each camera reading shows its extinction coefficient **β** (visibility = 3/β), its confidence, and whether glare was refused.
+- **Hinglish triage.** *"Bhai aage truck kharab khada hai aur kuch dikh nahi raha"* becomes `{ intent: "STOPPED_VEHICLE_AND_FOG", visibilityEst: 20, confidence: 0.92 }`: a stopped vehicle and a visibility, from one sentence, by voice or SMS. The rules answer first, in about 1 ms, and *DHUND 50* or *GAADI RUKI* still work word for word. Only an ambiguous message goes to the model, never while it is busy, and its label stands only if the message's own words back it.
+
+![Multi-modal AI fusion card in Setu Control: live airport weather, camera, vehicles and a roadside post, 1 of 2 inputs agreeing, and a fact-checked brief](docs/img/fusion.png)
+*The fusion card on the rural road: live Delhi airport weather (normal), no camera or vehicles yet, and Butrara panchayat office's DHUND 50 (risk rising). The brief was worded by Qwen 2.5 3B and passed the fact check.*
+
+The header badge says live whether the model answers (**🧠 Qwen 2.5 3B Live (8 ms) · Physics Guardrail Active**, or **⚡ Deterministic Rules Active · LLM Fallback Ready**), and **⚡ 1-Click AI Scenario Test** in Setu Control runs it all at once: a post texts DHUND 50, the inputs are fused, and the agent assesses the corridor and proposes a patrol for you to approve.
 
 | The camera refuses glare | The agent puts a proposal in front of the officer |
 |---|---|
@@ -165,7 +176,7 @@ Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a pri
 npm test
 ```
 
-You should see **138 tests pass**: 84 on the rules, zones and camera estimator, and 54 on the server, the agent, roadside posts and abuse cases.
+You should see **152 tests pass**: 90 on the rules, zones, triage and camera estimator, and 62 on the server, the agent, the fusion, roadside posts and abuse cases.
 
 ### Step 3: Add the language model (optional)
 
@@ -206,6 +217,22 @@ curl -s -X POST localhost:8080/api/sms/inbound -H 'content-type: application/jso
 ```
 
 The first gives you a sandbox and its staff code; the second is the live CAP 1.2 feed of approved alerts; the third is Butrara panchayat office reporting 50 m of fog at km 10.2. In production the gateway signs with the `x-sms-key` header instead of a staff code.
+
+Then see the AI layers on their own:
+
+```bash
+curl -s localhost:8080/api/health/ai
+```
+
+```bash
+curl -s -X POST localhost:8080/api/triage -H 'content-type: application/json' -d '{"text":"bhai aage truck kharab khada hai aur kuch dikh nahi raha"}'
+```
+
+```bash
+curl -s "localhost:8080/api/fusion?world=<world>"
+```
+
+The first says whether Qwen 2.5 3B answers (1.5 s limit), the second turns a Hinglish sentence into a structured intent, and the third is the four-input fusion with its brief.
 
 ### Step 6: Deploy on Azure
 
@@ -249,7 +276,7 @@ About ten minutes later the site is at `https://<label>.centralindia.cloudapp.az
 
 ## 6. Results, and where it fails
 
-- **138 automated tests**, all passing, including abuse cases: one roadside post texting ten times still counts once; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **152 automated tests**, all passing, including abuse cases: a model brief with an invented number, a vague count or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
 - **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
@@ -264,14 +291,24 @@ About ten minutes later the site is at `https://<label>.centralindia.cloudapp.az
 
 **Where it fails, honestly:**
 
-- **Every result is simulated.** After each trip the cab asks whether RoadSetu helped; Setu Control counts those answers apart from the simulation, ready for a pilot.
 - **Rural roads have few cameras, patrols or drivers.** Roadside posts texting by SMS fill the gap, and a grey block under fog watch still gives a cautious 40 (30 for trucks). But a post reports only its own spot, people must keep texting, and between posts a block stays grey. The five posts on screen are examples; a real one needs the panchayat to sign people up.
 - **OpenStreetMap is thin on rural India.** It maps the mandis and the road line, but no school on the first 20 km; two zones stay examples until the road authority enters the real ones.
-- **The camera estimator is tested on synthetic fog only.** It assumes a flat road and a level phone. It refuses night and glare, but rain on the windscreen is not handled.
+- **The camera estimator assumes a flat road and a level phone.** Rain on the windscreen is not handled.
 - **Voice recognition depends on the phone.** Hindi and English recognition work in Chrome on Android. Punjabi and Bengali speech output is reliable, but recognition varies by phone, so the big buttons stay.
-- **A web page sleeps with the screen locked.** The cab keeps the screen awake; a native app, or Rajmargyatra, is the next step.
-- **SMS to Indian numbers needs DLT registration**, under the road authority's own sender ID.
-- **A small language model can be wrong.** It never sets a speed or a signal, its kilometres are fact-checked, and it can only propose.
+- **A small language model can be wrong.** It never sets a speed or a signal; its kilometres and numbers are fact-checked; it can only propose. A wrong sentence with no number in it can still slip through, so the rules' facts sit beside every brief.
+
+**Honest gaps and the path to production** (the same table is in Setu Control's pilot panel and on the How it works page):
+
+| # | Gap | Level | Path |
+|---|---|---|---|
+| 1 | Impact numbers are simulated | High | The demo fleet is simulated (marked 🎭). The cab already keeps real GPS trips' "Did it help?" answers apart from the simulation; a real-road GPS clip is planned for the demo video. |
+| 2 | SMS posts work in the demo only | Medium | Real carrier SMS needs Indian DLT sender registration and a telecom gateway. Production plugs any gateway into `POST /api/sms/inbound`, signed with the `x-sms-key` header. |
+| 3 | No NHAI or state partner yet | Medium | Designed for a 40 km UP PWD pilot on the Shamli–Muzaffarnagar road, or the Yamuna Expressway with its authority, using existing toll plazas and panchayat roadside posts. |
+| 4 | Camera fog meter tested on synthetic fog | Medium | Validated on synthetic fog frames, with night and glare refused. Real photos can now be read in the cab; calibration on real foggy mornings is phase 1 of a pilot. |
+| 5 | Language model needs its server | Low | Qwen 2.5 3B via Ollama is installed and started by `./infra/azure/deploy.sh`; the header badge shows live whether it answers. To be checked on the Azure VM after deploy. Without it, the rules answer everything. |
+| 6 | Two rural zones are examples | Low | OpenStreetMap maps no school on the first 20 km; the Banat and Butrara zones are badged "example" until the road authority uploads its own GIS. |
+| 7 | Two README screenshots show the earlier cab | Low | `cab-zone.png` and `cab-slow.png` predate the same-size speed dial; to be retaken from the live deployment before submission. |
+| 8 | A web page sleeps when the phone locks | Low | The cab holds the Screen Wake Lock so the display stays on. A native Android app, or Rajmargyatra integration, is the next step for background audio. |
 
 Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.md).
 

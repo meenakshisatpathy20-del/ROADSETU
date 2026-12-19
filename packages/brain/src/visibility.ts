@@ -25,6 +25,28 @@ export interface VisibilityEstimate {
   note: string | null;
   /** Why the frame was refused: the haze method needs daylight, and glare fakes haze. */
   flag?: "night" | "glare";
+  /**
+   * The optics behind the number, for the cab and the control room to show: the extinction coefficient
+   * β (per metre) that Koschmieder's law turns into metres (visibility = 3.0 / β), whether the frame was
+   * refused for glare, and the fit confidence. Present on every result.
+   */
+  optics: Optics;
+}
+
+export interface Optics {
+  visibilityMeters: number | null;
+  /** β in 1/m, from the fit of fading against distance; null when the frame was refused or unreadable. */
+  atmosphericExtinctionBeta: number | null;
+  /** Oncoming headlights or lamps: refused, because their bloom looks like fog. */
+  glareRejected: boolean;
+  /** 0–1, the same as confidence. */
+  confidenceScore: number;
+}
+
+/** Add the optics to a result. β comes from the fit when there is one, else from 3.0 / visibility. */
+function result(e: Omit<VisibilityEstimate, "optics">, beta: number | null = null): VisibilityEstimate {
+  const b = beta ?? (e.visM != null ? MOR_K / e.visM : null);
+  return { ...e, optics: { visibilityMeters: e.visM, atmosphericExtinctionBeta: b != null ? Math.round(b * 10000) / 10000 : null, glareRejected: e.flag === "glare", confidenceScore: e.confidence } };
 }
 
 /** Mean brightness below this is night or dusk: the haze model (daylight scattering) does not hold. */
@@ -51,7 +73,7 @@ export function estimateVisibility(rgba: Uint8ClampedArray | Uint8Array, w: numb
   const camH = opts.cameraHeightM ?? 1.3;
   const hfov = ((opts.hfovDeg ?? 65) * Math.PI) / 180;
   const horizon = Math.round((opts.horizon ?? 0.5) * h);
-  if (w < 32 || h < 32 || rgba.length < w * h * 4) return { visM: null, confidence: 0, note: "Frame too small" };
+  if (w < 32 || h < 32 || rgba.length < w * h * 4) return result({ visM: null, confidence: 0, note: "Frame too small" });
 
   // Per-pixel minimum over colour channels, 0–1.
   const n = w * h;
@@ -67,9 +89,9 @@ export function estimateVisibility(rgba: Uint8ClampedArray | Uint8Array, w: numb
   const mean = brightSum / n;
   // Bright points in a dark frame are lamps: their bloom looks like fog to the haze model.
   if (mean < 0.35 && saturated / n >= GLARE_SHARE)
-    return { visM: null, confidence: 0, flag: "glare", note: "Headlight or lamp glare: the camera cannot read fog now. Answer by voice; the night speed rule applies" };
+    return result({ visM: null, confidence: 0, flag: "glare", note: "Headlight or lamp glare: the camera cannot read fog now. Answer by voice; the night speed rule applies" });
   if (mean < NIGHT_MEAN)
-    return { visM: null, confidence: 0, flag: "night", note: "Too dark: the camera reads fog only in daylight. Answer by voice; the night speed rule applies" };
+    return result({ visM: null, confidence: 0, flag: "night", note: "Too dark: the camera reads fog only in daylight. Answer by voice; the night speed rule applies" });
 
   // Dark channel: patch minimum of the per-pixel minimum.
   // Every pixel in one image row of a flat road is at the same distance, so the patch runs along the row only.
@@ -99,7 +121,7 @@ export function estimateVisibility(rgba: Uint8ClampedArray | Uint8Array, w: numb
     xs.push(d);
     ys.push(-Math.log(t));
   }
-  if (xs.length < 8) return { visM: null, confidence: 0, note: "Point the phone at the road ahead, held level" };
+  if (xs.length < 8) return result({ visM: null, confidence: 0, note: "Point the phone at the road ahead, held level" });
 
   // Least squares: −ln t = β·d + c.
   const m = xs.length;
@@ -122,19 +144,22 @@ export function estimateVisibility(rgba: Uint8ClampedArray | Uint8Array, w: numb
   if (!(beta > 1e-4)) {
     // No fading with distance: either nothing is faded (clear) or everything already is, even the
     // nearest road a few metres ahead (dense fog). Anything in between is not a road the camera can read.
-    if (meanY < 0.3) return { visM: VIS_MAX_M, confidence: 0.6, note: "No fog fading seen: clear, at least 1 km" };
+    if (meanY < 0.3) return result({ visM: VIS_MAX_M, confidence: 0.6, note: "No fog fading seen: clear, at least 1 km" });
     // Daylight fog is bright; a uniform mid-grey frame is more likely a wall, a seat or a covered lens.
-    if (meanY > 2.5 && A >= 0.55) return { visM: 20, confidence: 0.6, note: "Even the road just ahead is faded: dense fog, under 20 m" };
-    return { visM: null, confidence: 0, note: "Point the phone at the road ahead, held level" };
+    if (meanY > 2.5 && A >= 0.55) return result({ visM: 20, confidence: 0.6, note: "Even the road just ahead is faded: dense fog, under 20 m" });
+    return result({ visM: null, confidence: 0, note: "Point the phone at the road ahead, held level" });
   }
   const vis = Math.min(VIS_MAX_M, Math.max(VIS_MIN_M, MOR_K / beta));
   // Fog shows as a strong, distance-ordered fade; a clear road gives a weak, noisy one.
   const confidence = vis >= VIS_MAX_M ? 0.6 : Math.round(r2 * 100) / 100;
-  return {
-    visM: Math.round(vis / 10) * 10,
-    confidence,
-    note: confidence < 0.5 ? "Fading does not follow distance: is the camera pointed at the road, held level?" : null,
-  };
+  return result(
+    {
+      visM: Math.round(vis / 10) * 10,
+      confidence,
+      note: confidence < 0.5 ? "Fading does not follow distance: is the camera pointed at the road, held level?" : null,
+    },
+    beta,
+  );
 }
 
 /** Minimum over a horizontal window of ±r pixels in each row. */

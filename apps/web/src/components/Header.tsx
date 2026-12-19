@@ -72,16 +72,21 @@ export function Header({ right }: { right?: ReactNode }) {
   );
 }
 
-/** Shows when the language model on this server is answering (the Setu agent and voice understanding). */
+/** Live AI status: is the language model answering right now (checked by the server in 1.5 s at most)? */
 function ModelBadge() {
-  const [m, setM] = useState<{ reachable: boolean; model: string } | null>(null);
+  const [h, setH] = useState<{ online: boolean; model: string; latencyMs: number } | null>(null);
   useEffect(() => {
-    fetch("/api/status").then((r) => r.json()).then((s) => setM(s.model)).catch(() => {});
+    fetch("/api/health/ai").then((r) => r.json()).then(setH).catch(() => setH({ online: false, model: "", latencyMs: 0 }));
   }, []);
-  if (!m?.reachable) return null;
-  return (
-    <span className="pill model-badge" title={`Language model on this server: ${m.model}`}>
-      🧠 {m.model}
+  if (!h) return null;
+  const name = /qwen2\.5:3b/i.test(h.model) ? "Qwen 2.5 3B" : h.model;
+  return h.online ? (
+    <span className="pill model-badge on" data-ai="online" title={`Language model on this server: ${h.model}. It words answers; the rules set every speed.`}>
+      🧠 {name} Live ({h.latencyMs}ms)<span className="mb-tail"> · Physics Guardrail Active</span>
+    </span>
+  ) : (
+    <span className="pill model-badge off" data-ai="offline" title="The language model is not answering right now. Every feature falls back to the rules.">
+      ⚡ Deterministic Rules Active<span className="mb-tail"> · LLM Fallback Ready</span>
     </span>
   );
 }

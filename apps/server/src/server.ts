@@ -5,7 +5,8 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { chainage, CORRIDORS, directionOf, distanceAheadM, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, L, LANGS, type RoadLine, type VehicleKind } from "@roadsetu/brain";
-import { askAgent, fogBriefing, shiftSummary, understand } from "./agents.js";
+import { askAgent, fogBriefing, fusionBrief, refreshWeather, shiftSummary, triage, understand, type Fusion } from "./agents.js";
+import { aiHealth } from "./llm.js";
 import { llmStatus } from "./llm.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
 import { FEEDBACK_ISSUES, World, type WorldState } from "./world.js";
@@ -235,11 +236,17 @@ function alertLink(req: IncomingMessage, world: string, id: string): string {
   return `${origin(req)}/alert?world=${encodeURIComponent(world)}&id=${encodeURIComponent(id)}`;
 }
 
+/** One fusion brief per world every 30 s at most, so a room of open screens asks the model once. */
+const fusionCache = new Map<string, { at: number; value: Promise<Fusion> }>();
+
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/health") return json(res, 200, { ok: true, worlds: worlds.size });
   // What this server offers: GPS road lines, and whether the language model is answering.
   if (req.method === "GET" && path === "/api/status") return json(res, 200, { gps: roads.size > 0, model: llmStatus(), alertWebhook: !!process.env.ALERT_WEBHOOK_URL, persistent: !!process.env.STATE_DIR });
+
+  // Is the language model answering right now? One tiny request, 1.5 s at most; the page shows a badge.
+  if (req.method === "GET" && path === "/api/health/ai") return json(res, 200, await aiHealth(1500));
 
   if (req.method === "GET" && path === "/api/corridors") return json(res, 200, Object.values(CORRIDORS));
 
@@ -292,6 +299,19 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return v ? json(res, 200, v) : json(res, 404, { error: "No alert with this id" });
   }
 
+  // The four-input fusion card in Setu Control: rules always, the model's wording when it passes the check.
+  if (req.method === "GET" && path === "/api/fusion") {
+    const e = getWorld(url.searchParams.get("world"));
+    if (!e) return json(res, 404, { error: "Unknown world" });
+    refreshWeather();
+    const now = Date.now();
+    const c = fusionCache.get(e.world.id);
+    if (c && now - c.at < 30_000) return json(res, 200, await c.value);
+    const value = fusionBrief(e.world, { timeoutMs: 10_000 });
+    fusionCache.set(e.world.id, { at: now, value });
+    return json(res, 200, await value);
+  }
+
   if (req.method === "GET" && path === "/api/cab") {
     const e = getWorld(url.searchParams.get("world"));
     const st = e?.world.cabState(String(url.searchParams.get("vehicleId") ?? ""));
@@ -330,9 +350,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (limited(req, "sms", 30)) return json(res, 429, { error: "Too many texts" });
     // The control room's "simulate a text" names the post; a real gateway gives the sender's number.
     const from = !keyOk && typeof body.postId === "string" ? e.world.posts.find((p) => p.id === body.postId)?.phone ?? "" : String(body.from ?? "");
-    const out = e.world.postSms(from, String(body.text ?? "").slice(0, 160));
+    if (!e.world.posts.some((p) => p.phone === from.replace(/\D/g, "").slice(-10))) return json(res, 404, { reply: "RoadSetu: yeh number kisi roadside post ka nahin hai." });
+    const text = String(body.text ?? "").slice(0, 160);
+    const t = await triage(text, { timeoutMs: 3000 });
+    const out = e.world.postSms(from, text, t);
     if (!out) return json(res, 404, { reply: "RoadSetu: yeh number kisi roadside post ka nahin hai." });
-    return json(res, 200, { reply: out.reply, accepted: !!out.reading });
+    return json(res, 200, { reply: out.reply, accepted: !!out.reading, triage: t });
   }
 
   if (path === "/api/reports") {
@@ -404,6 +427,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, { intent: u?.intent ?? null, visM: u?.visM ?? null });
   }
 
+  // Free Hinglish → structured intent, for drivers' words and posts' texts (rules first, model if ambiguous).
+  if (path === "/api/triage") {
+    if (limited(req, "triage", 20)) return json(res, 429, { error: "Too many" });
+    return json(res, 200, await triage(String(body.text ?? ""), { timeoutMs: 4000 }));
+  }
+
   if (path === "/api/vehicles") {
     const id = String(body.vehicleId ?? "");
     if (!id.startsWith("phone-")) return json(res, 400, { error: "Unknown vehicle" });
@@ -472,6 +501,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
           }),
         });
       }
+      case "camera_refused":
+        // No reading: the fusion only learns that the camera is blind here (night or glare).
+        e.world.noteCameraRefusal(id, body.flag === "glare" ? "glare" : "night");
+        return json(res, 200, { ok: true });
       case "help":
         e.world.log("voice", `"Madad" from ${id} at km ${me.km.toFixed(1)}: control room alerted`);
         // The control room sees it as a decision waiting, not only a log line.

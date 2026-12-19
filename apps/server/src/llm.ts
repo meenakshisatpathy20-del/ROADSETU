@@ -40,6 +40,10 @@ export interface ToolSpec {
 
 let downUntil = 0;
 let lastOk = 0;
+let inflight = 0;
+
+/** Is the model working on a request now? Ollama runs one at a time here, so a new one would queue. */
+export const llmBusy = () => inflight > 0;
 
 /** Is a model answering right now (for the status badge)? */
 export const llmStatus = () => ({ on: llmConfig.on, model: llmConfig.model, reachable: llmConfig.on && Date.now() - lastOk < 10 * 60_000 });
@@ -50,6 +54,7 @@ export async function chat(
   opts: { tools?: ToolSpec[]; maxTokens?: number; temperature?: number; json?: boolean; timeoutMs?: number } = {},
 ): Promise<{ content: string | null; toolCalls: ToolCall[] } | null> {
   if (!llmConfig.on || Date.now() < downUntil) return null;
+  inflight++;
   try {
     const r = await fetch(`${llmConfig.url}/chat/completions`, {
       method: "POST",
@@ -77,6 +82,8 @@ export async function chat(
     if (!warned) console.warn(`[model] not reachable at ${llmConfig.url} (${(e as Error).message}); the rules write the text`);
     warned = true;
     return null;
+  } finally {
+    inflight--;
   }
 }
 let warned = false;
@@ -97,4 +104,29 @@ export async function draft(system: string, prompt: string, maxTokens = 400): Pr
 export function resetLlmState() {
   downUntil = 0;
   warned = false;
+}
+
+/**
+ * A live check for the status badge: does the model server answer within the limit, and does it have
+ * the configured model? It lists models (no generation), so it costs the model nothing.
+ */
+export async function aiHealth(timeoutMs = 1500): Promise<{ online: boolean; model: string; latencyMs: number }> {
+  const t0 = Date.now();
+  if (!llmConfig.on) return { online: false, model: llmConfig.model, latencyMs: 0 };
+  try {
+    const r = await fetch(`${llmConfig.url}/models`, {
+      headers: llmConfig.key ? { authorization: `Bearer ${llmConfig.key}`, "api-key": llmConfig.key } : {},
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const latencyMs = Date.now() - t0;
+    if (!r.ok) return { online: false, model: llmConfig.model, latencyMs };
+    const data = (await r.json().catch(() => ({}))) as { data?: { id?: string }[] };
+    const ids = (data.data ?? []).map((m) => m.id ?? "");
+    // Online only if the configured model is there: Ollama answers with an empty list before a pull finishes.
+    const online = ids.some((id) => id === llmConfig.model || id === `${llmConfig.model}:latest`);
+    if (online) lastOk = Date.now();
+    return { online, model: llmConfig.model, latencyMs };
+  } catch {
+    return { online: false, model: llmConfig.model, latencyMs: Date.now() - t0 };
+  }
 }

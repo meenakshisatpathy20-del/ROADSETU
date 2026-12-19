@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
 import type { Corridor } from "@roadsetu/brain";
-import { deadReckon, haversineM, L, LANG_LOCALE, type Lang, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneInWindow, zoneMessage, type SpeedSample } from "@roadsetu/brain";
+import { deadReckon, haversineM, L, LANG_LOCALE, type Lang, isVisibilityReport, nudgeDue, nudgePhrase, triageRules, visibilityFromWords, zoneInWindow, zoneMessage, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { CameraFog } from "../components/CameraFog";
 import { Logo } from "../components/Header";
@@ -627,6 +627,14 @@ export function Cab() {
     rec.onresult = (e: any) => {
       heard = true;
       const texts: string[] = Array.from(e.results[0]).map((a: any) => a.transcript);
+      // One sentence can carry two reports: "truck kharab khada hai, kuch dikh nahi raha" is a stopped
+      // vehicle and a visibility. The triage rules (packages/brain) split it; both go in, one reply is spoken.
+      const tri = answerMode ? null : triageRules(texts[0]);
+      if (tri?.intent === "STOPPED_VEHICLE_AND_FOG") {
+        intent("report_stop");
+        if (tri.visibilityEst != null && vehicleId) post("/api/voice", { world, vehicleId, intent: "visibility", visM: tri.visibilityEst, lang }).catch(() => {});
+        return;
+      }
       const vis = texts.map((x) => (answerMode || isVisibilityReport(x) ? visibilityFromWords(x) : null)).find((x) => x != null);
       if (vis != null) return answerVisibility(vis);
       if (answerMode) return notHeard();
@@ -807,7 +815,7 @@ export function Cab() {
           <span className="note deva">{t.askVisHint}</span>
         </div>
       )}
-      {cam && <CameraFog lang={lang} kind={kind} onResult={(v) => answerVisibility(v, true)} onClose={() => setCam(false)} />}
+      {cam && <CameraFog lang={lang} kind={kind} onResult={(v) => answerVisibility(v, true)} onClose={() => setCam(false)} onRefused={(flag) => vehicleId && post("/api/voice", { world, vehicleId, intent: "camera_refused", flag, lang }).catch(() => {})} />}
       {reply && (
         <div className="note deva" role="status" style={{ margin: "0 12px 8px", padding: 10, borderRadius: 10, background: night ? "#12203a" : "var(--ice)", color: night ? "#dbe6f7" : "var(--navy)", fontSize: 15 }}>
           🔊 {reply}

@@ -7,10 +7,10 @@
  *  4. The Setu agent: gathers facts with read-only tools, the model words the answer, a fact check guards it.
  * The language model runs on our own server (src/llm.ts); with none reachable, the rules write everything.
  */
-import { chat, draft } from "./llm.js";
+import { chat, draft, llmBusy, llmConfig, llmStatus } from "./llm.js";
 import type { World } from "./world.js";
-import { FOG_MODEL, fogOnsetProbability } from "./fogModel.js";
-import { isVisibilityReport, visibilityFromWords } from "@roadsetu/brain";
+import { FOG_MODEL, fogOnsetExplain, type FogDriver } from "./fogModel.js";
+import { isVisibilityReport, visibilityFromWords, triageRules, TRIAGE_CUES, TRIAGE_INTENTS, virtualTailLight, type Triage, type TriageIntent } from "@roadsetu/brain";
 
 // ---------- 1. Fog-risk briefing ----------
 
@@ -61,12 +61,20 @@ export function parseMetar(raw: string): Metar {
  * Fog now (observed at the airport), or fog coming: the forecaster trained on seven winters of airport
  * weather gives the chance of dense fog within 3 hours. Either puts a proposal in front of a person.
  */
-export function fogRisk(obs: Metar[], istHour: number): { risk: boolean; evidence: string[]; forecast: { station: string; p: number }[] } {
+export interface StationForecast {
+  station: string;
+  p: number;
+  /** The three readings that pushed hardest towards fog, with their share of the log-odds (explainable AI). */
+  drivers: FogDriver[];
+}
+
+export function fogRisk(obs: Metar[], istHour: number): { risk: boolean; evidence: string[]; forecast: StationForecast[] } {
   const evidence: string[] = [];
-  const forecast: { station: string; p: number }[] = [];
+  const forecast: StationForecast[] = [];
   for (const o of obs) {
-    const p = fogOnsetProbability(o, istHour, o.earlier);
-    if (p != null) forecast.push({ station: o.station, p: Math.round(p * 100) / 100 });
+    const x = fogOnsetExplain(o, istHour, o.earlier);
+    const p = x?.p ?? null;
+    if (x) forecast.push({ station: o.station, p: Math.round(x.p * 100) / 100, drivers: x.drivers.slice(0, 3) });
     if (o.visM != null && o.visM < 1000) evidence.push(`${o.station}: visibility ${o.visM} m`);
     else if (o.fog) evidence.push(`${o.station}: fog reported`);
     else if (p != null && p >= FOG_MODEL.threshold)
@@ -126,11 +134,23 @@ export function withEarlier(latest: Metar[], all: Metar[]): Metar[] {
   });
 }
 
+/** The last airport weather fetched, so the fusion does not call NOAA on every look. */
+let lastWeather: { at: number; metars: Metar[] } | null = null;
+let weatherTry = 0;
+
+/** Fetch airport weather in the background for the fusion, at most every 15 minutes; never blocks a request. */
+export function refreshWeather(): void {
+  if (Date.now() - weatherTry < 15 * 60_000 || (lastWeather && Date.now() - lastWeather.at < 30 * 60_000)) return;
+  weatherTry = Date.now();
+  fetchMetars().then((metars) => (lastWeather = { at: Date.now(), metars })).catch(() => {});
+}
+
 const istHourNow = () => new Date(Date.now() + 5.5 * 3600_000).getUTCHours();
 
 /** Check the weather and, if the rule says so, put a fog-watch proposal in front of a person. */
-export async function fogBriefing(w: World, obs?: Metar[]): Promise<{ risk: boolean; evidence: string[]; proposed: boolean; raw: string[]; forecast: { station: string; p: number }[]; model: { auc: unknown; recall: unknown; fewerAlarmsPct: number } }> {
+export async function fogBriefing(w: World, obs?: Metar[]): Promise<{ risk: boolean; evidence: string[]; proposed: boolean; raw: string[]; forecast: StationForecast[]; model: { auc: unknown; recall: unknown; fewerAlarmsPct: number } }> {
   const metars = obs ?? (await fetchMetars());
+  lastWeather = { at: Date.now(), metars };
   const { risk, evidence, forecast } = fogRisk(metars, istHourNow());
   const ev = FOG_MODEL.evaluation as { auc: number; model: { recall: number }; alertsPer100Hours: { model: number; oldRule: number } };
   const model = { auc: ev.auc, recall: ev.model.recall, fewerAlarmsPct: Math.round(100 * (1 - ev.alertsPer100Hours.model / ev.alertsPer100Hours.oldRule)) };
@@ -343,6 +363,7 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
   const lang = questionLanguage(q);
   const wantsPatrol = /patrol|गश्त|पेट्रोल|police|pcr|kahan bhej|where.*send/i.test(q);
   const wantsFog = /fog|dhund|धुंध|kohr|visib|mausam|weather|forecast/i.test(q);
+  const wantsRisk = /risk|assess|khatra|खतरा|hazard|why|kyon|kyun|fusion|situation|halat/i.test(q);
 
   // 1. Facts, from the tools.
   const used = ["road_status", "speed_hotspots", "recent_reports"];
@@ -360,6 +381,9 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
     forecast = await runTool(w, "fog_forecast", {}, opts.metars);
   }
   const pick = wantsPatrol ? patrolPick(w) : null;
+  // Cross-modal synthesis from the same facts (rules only here: the agent's own answer is the model's turn).
+  const fusion = wantsRisk ? await fusionBrief(w, { metars: opts.metars, useModel: false }) : null;
+  if (fusion) used.push("fusion");
   const facts = {
     road: w.corridor.name,
     fogWatch: status.fogWatch,
@@ -370,6 +394,7 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
     openDecisions: status.openDecisions.slice(0, 3),
     activePublicAlerts: status.activeAlerts,
     ...(forecast ? { fogForecast: forecast } : {}),
+    ...(fusion ? { corridorRisk: { agreement: fusion.agreement.label, inputs: fusion.modalities.map((m) => `${m.label}: ${m.status} (${m.detail})`) } } : {}),
     ...(pick ? { patrolChoiceByRules: { km: Math.round(pick.km * 10) / 10, towards: w.corridor.dirNames?.[pick.dir] ?? pick.dir, why: pick.why } } : {}),
   };
   const factKms = [
@@ -425,6 +450,7 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
   // 4. The rules answer with the same facts.
   const hs = hotspots;
   const parts = [
+    fusion ? `${fusion.agreement.label}. ${fusion.corridorRiskBrief}` : "",
     `Fog watch ${status.fogWatch ? "on" : "off"}; ${status.blocks.danger ?? 0} red, ${status.blocks.slow ?? 0} slow, ${status.blocks.nodata ?? 0} without a fresh report.`,
     redBlocks.length ? `Red or hold: ${redBlocks.slice(0, 3).map((b) => `km ${b.km} towards ${b.towards} (${b.why})`).join("; ")}.` : "",
     hs.length ? `Most speeding: km ${hs[0].km} ${hs[0].dir === "up" ? "→" : "←"}, ${hs[0].overPct}% of moving time over the ${hs[0].limit}.` : "",
@@ -432,4 +458,244 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
     wantsPatrol ? (pick ? `Patrol: km ${pick.km.toFixed(1)} ${pick.dir === "up" ? "→" : "←"}. ${pick.why}${proposed ? " Proposal waiting above for you." : ""}` : "No place needs a patrol more than another right now.") : "",
   ];
   return { answer: parts.filter(Boolean).join(" "), by: "rules", used, ...(text ? { note: "The model's answer did not pass the fact check, so the rules answered." } : {}) };
+}
+
+
+// ---------- 5. Natural-language triage (drivers and roadside posts) ----------
+
+/**
+ * Free Hinglish → one structured intent, the metres if any, and a confidence.
+ * 1. The rules (packages/brain, triage.ts) answer first, in well under a millisecond. A fixed SMS code
+ *    or clear cue words end it there.
+ * 2. Only an ambiguous message goes to the model, with a short limit; when the model is known to be
+ *    down or busy it is not asked at all, so the rules' answer comes back at once.
+ * 3. The model's label stands only if the message's own cue words back it, and its metres only if the
+ *    words give the same number. A wrong "vehicle stopped" warns every driver behind.
+ */
+export async function triage(text: string, opts: { timeoutMs?: number } = {}): Promise<Triage & { ms: number }> {
+  const t0 = performance.now();
+  const t = text.slice(0, 300);
+  const rules = triageRules(t);
+  const done = (x: Triage) => ({ ...x, ms: Math.round((performance.now() - t0) * 10) / 10 });
+  // Model busy (one request at a time) or off: the rules' answer at once, never a queue.
+  if (rules.by === "code" || rules.confidence >= 0.85 || !llmConfig.on || llmBusy()) return done(rules);
+  const hasCue = Object.values(TRIAGE_CUES).some((re) => re.test(t));
+  if (!hasCue) return done(rules); // nothing a label could rest on
+  const r = await chat(
+    [
+      {
+        role: "system",
+        content: `You triage a message to a road-safety service in India (Hindi, Hinglish or English). Reply with JSON only: {"intent": LABEL, "visibilityEst": metres or null}.
+LABEL is exactly one of: ${TRIAGE_INTENTS.join(", ")}.
+STOPPED_VEHICLE_AND_FOG = a vehicle is stopped or broken down AND it is hard to see. FOG = visibility only. CLEAR = it is clear. CRASH = an accident. HELP = someone needs help. UNKNOWN = anything else. Never guess metres the message does not say.`,
+      },
+      { role: "user", content: "aage truck kharab khada hai aur kuch dikh nahi raha" },
+      { role: "assistant", content: '{"intent": "STOPPED_VEHICLE_AND_FOG", "visibilityEst": 20}' },
+      { role: "user", content: "gaana chalao" },
+      { role: "assistant", content: '{"intent": "UNKNOWN", "visibilityEst": null}' },
+      { role: "user", content: t },
+    ],
+    { maxTokens: 40, temperature: 0, json: true, timeoutMs: opts.timeoutMs ?? 4000 },
+  );
+  const ai = r?.content;
+  if (!ai) return done(rules);
+  try {
+    const j = JSON.parse(ai.slice(ai.indexOf("{"), ai.lastIndexOf("}") + 1)) as { intent?: string; visibilityEst?: unknown };
+    const intent = String(j.intent ?? "") as TriageIntent;
+    if (!TRIAGE_INTENTS.includes(intent) || intent === "UNKNOWN") return done(rules);
+    const backed: Record<TriageIntent, boolean> = {
+      STOPPED_VEHICLE_AND_FOG: (TRIAGE_CUES.stopped.test(t) || TRIAGE_CUES.crash.test(t)) && TRIAGE_CUES.fog.test(t),
+      STOPPED_VEHICLE: TRIAGE_CUES.stopped.test(t),
+      CRASH: TRIAGE_CUES.crash.test(t),
+      FOG: TRIAGE_CUES.fog.test(t),
+      CLEAR: TRIAGE_CUES.fog.test(t) || /saaf|साफ|clear/i.test(t),
+      HELP: TRIAGE_CUES.help.test(t),
+      UNKNOWN: false,
+    };
+    if (!backed[intent]) return done(rules);
+    const words = visibilityFromWords(t);
+    const visibilityEst = typeof j.visibilityEst === "number" && words != null && Math.abs(j.visibilityEst - words) <= 5 ? words : rules.visibilityEst;
+    return done({ intent, visibilityEst, confidence: 0.75, by: "model" });
+  } catch {
+    return done(rules);
+  }
+}
+
+// ---------- 6. Multi-modal fusion: four kinds of evidence, one brief ----------
+
+export type ModalityKey = "weather" | "vision" | "kinematics" | "human";
+export interface Modality {
+  key: ModalityKey;
+  label: string;
+  /** "elevated": this input sees rising risk; "normal": it looked and sees none; "no_data": nothing to go on. */
+  status: "elevated" | "normal" | "no_data";
+  detail: string;
+}
+export interface Fusion {
+  modalities: Modality[];
+  agreement: { agree: number; of: number; label: string };
+  /** agree / of: how many of the inputs that have data see rising risk. Not a probability. */
+  aiConfidence: number;
+  corridorRiskBrief: string;
+  by: "model" | "rules";
+  note?: string;
+  /** Speeds never come from here: packages/brain's rules set every number a driver sees. */
+  speedAuthority: string;
+  at: number;
+}
+
+const WINDOW_MS = 20 * 60_000; // the same 20-minute life as any evidence
+
+/** Gather the four inputs from the world (and the last airport weather), with the facts each rests on. */
+export function fusionInputs(w: World, metars?: Metar[] | null): { modalities: Modality[]; numbers: number[]; kms: number[] } {
+  const st = w.publicState();
+  const now = st.serverTime;
+  const numbers: number[] = [];
+  const kms: number[] = [];
+  const recent = st.readings.filter((r) => now - r.at < WINDOW_MS);
+  const named = (km: number) => w.posts.find((p) => Math.abs(p.km - km) < 0.05)?.name;
+
+  // 1. Predictive weather ML.
+  const obs = metars ?? (lastWeather && Date.now() - lastWeather.at < 60 * 60_000 ? lastWeather.metars : null);
+  let weather: Modality = { key: "weather", label: "Weather ML (fog forecaster)", status: "no_data", detail: "Airport weather not fetched yet" };
+  if (obs && obs.length) {
+    const r = fogRisk(obs, istHourNow());
+    const top = [...r.forecast].sort((a, b) => b.p - a.p)[0];
+    if (top) {
+      const pct = Math.round(top.p * 100);
+      numbers.push(pct);
+      const why = top.drivers.filter((d) => d.contribution > 0).slice(0, 2).map((d) => d.label);
+      for (const d of why) for (const m of d.matchAll(/\d+(?:\.\d+)?/g)) numbers.push(Number(m[0]));
+      weather = { key: "weather", label: "Weather ML (fog forecaster)", status: r.risk ? "elevated" : "normal", detail: `${top.station}: ${pct}% chance of dense fog within 3 h${why.length ? ` (${why.join(", ")})` : ""}${r.risk && r.evidence.length ? `; ${r.evidence[0]}` : ""}` };
+    } else weather = { ...weather, status: r.risk ? "elevated" : "normal", detail: r.evidence[0] ?? "Airport weather shows no fog" };
+  }
+
+  // 2. Edge computer vision: phone-camera readings, and frames refused for night or glare.
+  const cam = recent.filter((r) => r.source === "phone_camera" && r.visM != null);
+  const refused = w.cameraRefusals.filter((r) => now - r.at < WINDOW_MS);
+  let vision: Modality = { key: "vision", label: "Edge CV (phone camera)", status: "no_data", detail: "No camera reading in the last 20 min" };
+  if (cam.length) {
+    const worst = cam.reduce((a, b) => (b.visM! < a.visM! ? b : a));
+    numbers.push(worst.visM!, cam.length);
+    kms.push(worst.km);
+    const beta = (3 / worst.visM!).toFixed(3);
+    vision = { key: "vision", label: "Edge CV (phone camera)", status: worst.visM! < 200 ? "elevated" : "normal", detail: `${cam.length} reading${cam.length > 1 ? "s" : ""}; lowest ${worst.visM} m at km ${worst.km} (β ≈ ${beta} per m)${refused.length ? `; ${refused.length} frame${refused.length > 1 ? "s" : ""} refused (${[...new Set(refused.map((r) => r.flag))].join(", ")})` : ""}` };
+    numbers.push(Number(beta), refused.length);
+  } else if (refused.length) {
+    numbers.push(refused.length);
+    vision = { ...vision, detail: `Camera blind: ${refused.length} frame${refused.length > 1 ? "s" : ""} refused (${[...new Set(refused.map((r) => r.flag))].join(", ")}); drivers answer by voice` };
+  }
+
+  // 3. Telematics and kinematics: virtual tail-light closures and hard-stop (auto-flare) clusters.
+  const pos = [...w.positions.values()];
+  const closures: { km: number; tti: number }[] = [];
+  for (const me of pos) {
+    const sig = st.snapshot.signals.find((s) => s.dir === me.dir && me.km >= s.kmStart && me.km < s.kmEnd);
+    const a = virtualTailLight(me, pos, sig?.visM ?? null, now);
+    if (a && a.closingKmh > 0) closures.push({ km: me.km, tti: Math.round(a.distanceM / (a.closingKmh / 3.6)) });
+  }
+  const flares = recent.filter((r) => r.source === "auto_flare");
+  const flareKms = [...new Set(flares.map((r) => Math.round(r.km)))];
+  let kin: Modality = { key: "kinematics", label: "Telematics (closing speed, hard stops)", status: pos.length ? "normal" : "no_data", detail: pos.length ? `${pos.length} vehicles tracked; no closing hazard, no hard stops` : "No vehicles on the road" };
+  if (closures.length || flares.length) {
+    const c = closures.sort((a, b) => a.tti - b.tti)[0];
+    const parts: string[] = [];
+    if (c) { parts.push(`${closures.length} tail-light warning${closures.length > 1 ? "s" : ""}, closest ${c.tti} s to impact near km ${Math.round(c.km)}`); numbers.push(closures.length, c.tti); kms.push(Math.round(c.km)); }
+    if (flares.length) { parts.push(`hard stops at km ${flareKms.join(", ")}`); kms.push(...flareKms); }
+    kin = { ...kin, status: "elevated", detail: parts.join("; ") };
+  }
+
+  // 4. The human sensor network: roadside posts by SMS and drivers by voice, with trust.
+  const human = recent.filter((r) => r.source === "roadside_post" || r.source === "driver_voice");
+  let hum: Modality = { key: "human", label: "Human sensors (roadside posts, drivers)", status: "no_data", detail: "No post or driver report in the last 20 min" };
+  if (human.length) {
+    const senders = new Set(human.map((r) => r.senderId)).size;
+    const bad = human.filter((r) => r.kind === "stopped" || (r.kind === "visibility" && (r.visM ?? 1000) < 200));
+    const say = bad.slice(-3).map((r) => {
+      kms.push(r.km);
+      if (r.visM != null) numbers.push(r.visM);
+      const who = r.source === "roadside_post" ? named(r.km) ?? "a roadside post" : "a driver";
+      return `${who} reports ${r.kind === "stopped" ? "a stopped vehicle" : `${r.visM} m`} at km ${r.km}`;
+    });
+    numbers.push(senders);
+    hum = { key: "human", label: "Human sensors (roadside posts, drivers)", status: bad.length ? "elevated" : "normal", detail: `${say.length ? say.join("; ") : "Reports say the road is clear"} (${senders} independent sender${senders > 1 ? "s" : ""}, medium trust each; two agree to confirm)` };
+  }
+  return { modalities: [weather, vision, kin, hum], numbers, kms };
+}
+
+const SHORT: Record<ModalityKey, string> = { weather: "Weather ML", vision: "Camera CV", kinematics: "Physics", human: "SMS/driver sensors" };
+
+/** Every number in the text must be one the facts carry (within 1), or the text is not used. */
+export function numbersSupported(text: string, allowed: number[]): boolean {
+  for (const m of text.matchAll(/\d+(?:\.\d+)?/g)) {
+    const n = Number(m[0]);
+    if (!allowed.some((a) => Math.abs(a - n) <= Math.max(1, Math.abs(a) * 0.01))) return false;
+  }
+  return true;
+}
+
+/**
+ * Cross-modal risk synthesis. The rules count which inputs agree and write the brief; the model may
+ * reword it as JSON, and its words are used only if they are at most two sentences, name no speed,
+ * and every km and number in them is one the facts carry. Speeds stay with packages/brain.
+ */
+export async function fusionBrief(w: World, opts: { metars?: Metar[] | null; useModel?: boolean; timeoutMs?: number } = {}): Promise<Fusion> {
+  const { modalities, numbers, kms } = fusionInputs(w, opts.metars);
+  const withData = modalities.filter((m) => m.status !== "no_data");
+  const up = modalities.filter((m) => m.status === "elevated");
+  const agreement = {
+    agree: up.length,
+    of: withData.length,
+    label: withData.length === 0 ? "No input has data yet" : up.length === 0 ? `0/${withData.length} inputs see rising risk` : `${up.length}/${withData.length} inputs agree: ${up.map((m) => SHORT[m.key]).join(" + ")}`,
+  };
+  const st = w.publicState();
+  const red = st.snapshot.signals.filter((s) => s.state === "danger" || s.state === "hold").length;
+  const slow = st.snapshot.signals.filter((s) => s.state === "slow").length;
+  numbers.push(up.length, withData.length, red, slow);
+  const rules =
+    (up.length
+      ? `Risk is rising on ${up.length} of ${withData.length} inputs: ${up.map((m) => m.detail.split(";")[0]).join("; ")}.`
+      : withData.length
+        ? `No input sees rising risk (${withData.map((m) => SHORT[m.key]).join(", ")} checked).`
+        : "No input has data yet: no weather, camera, vehicle or human report.") +
+    ` The rules hold the speeds: ${red} block${red === 1 ? "" : "s"} red or on hold, ${slow} slow, fog watch ${st.fogWatchActive ? "on" : "off"}.`;
+  const base: Fusion = { modalities, agreement, aiConfidence: withData.length ? Math.round((100 * up.length) / withData.length) / 100 : 0, corridorRiskBrief: rules, by: "rules", speedAuthority: "packages/brain rules (stopping-sight physics, 40 → 30 → 20 step-down)", at: st.serverTime };
+  if (opts.useModel === false || !llmStatus().on) return base;
+  const r = await chat(
+    [
+      {
+        role: "system",
+        content: `You brief a highway control-room officer in India. From the FACTS, write why corridor risk is or is not rising, combining the inputs. Reply with JSON only: {"corridorRiskBrief": "at most two sentences"}. Start with the inputs that see rising risk and what they report. Use exact counts, never "multiple" or "several". Use only numbers and km that appear in the FACTS. Never state a speed limit: the rules set speeds.\nFACTS: ${JSON.stringify({
+          risingRisk: up.map((m) => `${SHORT[m.key]}: ${m.detail}`),
+          normal: modalities.filter((m) => m.status === "normal").map((m) => `${SHORT[m.key]}: ${m.detail}`),
+          noData: modalities.filter((m) => m.status === "no_data").map((m) => SHORT[m.key]),
+          agreement: agreement.label,
+          redOrHoldBlocks: red,
+          slowBlocks: slow,
+          fogWatch: st.fogWatchActive,
+        })}`,
+      },
+      { role: "user", content: "Corridor risk brief." },
+    ],
+    { maxTokens: 140, temperature: 0.1, json: true, timeoutMs: opts.timeoutMs ?? 15_000 },
+  );
+  const ai = r?.content;
+  if (!ai) return base;
+  try {
+    const j = JSON.parse(ai.slice(ai.indexOf("{"), ai.lastIndexOf("}") + 1)) as { corridorRiskBrief?: unknown };
+    const text = String(j.corridorRiskBrief ?? "").trim();
+    const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean).length;
+    const factKms = [...kms, ...st.snapshot.signals.filter((s) => s.state !== "nodata").flatMap((s) => [s.kmStart, s.kmEnd])];
+    // A brief that calls an input missing when it has data is wrong, however well worded.
+    const MISSING = /(no|not|without|lack|missing|unavailable)[^.]{0,40}(data|input|report|reading)|not providing/i;
+    const NAMES: Record<ModalityKey, RegExp> = { weather: /weather|forecast/i, vision: /camera|vision|cv\b/i, kinematics: /kinematic|physics|vehicle|telematic|traffic/i, human: /human|post|sms|driver/i };
+    const wrongGap = MISSING.test(text) && modalities.some((m) => m.status !== "no_data" && text.split(/(?<=[.!?])\s+/).some((sen) => MISSING.test(sen) && NAMES[m.key].test(sen)));
+    // The facts carry exact counts; "multiple" or "several" is where a small model exaggerates.
+    const vague = /\b(multiple|several|many|numerous|various)\b/i.test(text);
+    if (text && !wrongGap && !vague && sentences <= 2 && text.length <= 360 && !/km\s*\/\s*h|kmph|speed limit/i.test(text) && kmClaimsSupported(text, factKms.length ? factKms : [-99]) && numbersSupported(text.replace(/km\s*\d+(\.\d+)?/gi, ""), numbers))
+      return { ...base, corridorRiskBrief: text, by: "model" };
+    return { ...base, note: "The model's brief did not pass the fact check, so the rules wrote it." };
+  } catch {
+    return { ...base, note: "The model did not reply in JSON, so the rules wrote it." };
+  }
 }
