@@ -1,0 +1,56 @@
+# RoadSetu: idea submission
+
+**जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu sees for you.*
+Meenakshi Satpathy · BIT Mesra · working proof of concept: github.com/meenakshisatpathy20-del/ROADSETU-IIT-MADRAS
+
+## 1. Theme
+
+**Theme 1: Safer Speeds on Rural Roads and Highways**, all year, with a winter fog mode on top.
+
+## 2. Problem definition
+
+A speed sign is one fixed number, but the safe speed changes every kilometre: a village market, a school, a bend, a tractor-trolley with no tail-lights, a stopped truck, fog. Drivers have no way to know the safe speed for the next kilometre now, so a speed that was legal a minute ago becomes over-speeding, which is linked to 70.4% of road deaths in India.
+
+## 3. Road users and place
+
+- **Who:** car, bus and truck occupants in rear-end and run-into crashes; two-wheeler riders and tractor-trolleys on rural roads; people stopped in a queue after a crash.
+- **Where:** national and state highways and expressways, and the two-lane rural roads that join them (our pilot: Yamuna Expressway km 95–155, and the Shamli–Muzaffarnagar highway, 40 km).
+- **When:** all year, worst at night and from November to February in the fog belt of north India. On 16 December 2025 at milestone 127 of the Yamuna Expressway, buses and cars drove into a crash in dense fog; 13 people died (as reported).
+
+## 4. Proposed solution
+
+**Signals like trains and planes have, for the road, and the signboard inside the cab.**
+
+- Every carriageway is cut into **1 km blocks**, as on a railway. Each block has a live signal (clear, slow, danger, hold, no data) and a **safe speed for each vehicle type**, from stopping-sight physics, the reported visibility, a stopped vehicle ahead (step-down 40 → 30 → 20 km/h), and school, market and bend zones.
+- The phone in the cab **speaks the speed for this kilometre in Hindi** and warns only the driver who is above it. Riders feel it as vibration patterns. Roadside boards show the same numbers.
+- Like pilots reporting to the tower, drivers answer one spoken question, *"Kitni door tak dikh raha hai?"*, or point the **phone camera** at the road; computer vision turns the haze into metres of visibility.
+- A **control room** sees where drivers break their limit, gets an **ML fog forecast** 3 hours ahead, and asks a **Setu agent** (an open language model with tools over the live data) where to send a patrol. Public alerts and convoys are proposed and a person approves them.
+
+## 5. Novelty
+
+| Today | What it misses | RoadSetu |
+|---|---|---|
+| NHAI fog signboards and loudspeakers | One fixed speed at a few points | A live speed for every km, spoken in the cab |
+| Map-app fog and crash alerts | Anyone can report, nobody confirms, no speed | Trust levels, a second sender, expiry, a speed |
+| Mappls speed and blackspot alerts | Fixed points; nothing about now | Live and verified, about what is ahead now |
+| Europe's C-ITS in-vehicle signage | Needs radios in new cars and roads | Any phone today; basic phones get the alert |
+
+New: railway block signalling applied to roads; drivers and phone cameras as trusted visibility sensors; one rule feeding the cab, the boards and the public alert; AI that senses, forecasts and proposes while fixed rules and a person decide.
+
+## 6. Road safety impact
+
+- **Target:** fewer severe rear-end and run-into crashes, and more vehicles at or under the safe speed in fog, at night and in village zones.
+- **Measured by:** the share of moving time over the safe speed per km (computed live from the phones), the time from a stop to every driver behind being warned, and, in a pilot, severe crashes per million vehicle-km before and after.
+- **Modelled result (simulation, 40 m fog, a sudden stop, 900 vehicles/h):** severe impacts fall 63% with 25% of vehicles on the app, 77% with 50%.
+
+## 7. Evidence
+
+- MoRTH, *Road Accidents in India 2025*: over-speeding linked to 70.4% of deaths; rear-end crashes 44,114 deaths; fog and mist 17,015 deaths (+12.6%).
+- Airport weather (Iowa Environmental Mesonet): on 16 Dec 2025 Lucknow visibility fell from 1,200 m to under 50 m while Delhi read 1.2–1.5 km; fog is local, so the signal must come from the road.
+- Fog forecaster trained on 24,016 airport reports from seven winters: AUC 0.96 on two unseen winters, 85% of onsets caught with 62% fewer false alarms than the old rule.
+
+## 8. Feasibility
+
+- **Who deploys it:** NHAI or a state highway authority, through its existing control rooms, toll plazas and patrols (they become the high-trust senders), and Rajmargyatra or any map app through the open feed.
+- **Cost:** no roadside hardware. One small Azure VM runs the 60 km pilot, with the language model on it: roughly US$60–70 a month, about ₹95 per km per month, against NHAI's ₹23,720 per km per month benchmark for ATMS operations alone. Phones and drivers: ₹0 extra, no login.
+- **Pilot:** one expressway stretch and one rural road for one fog season with a control room; measure speeding share, warning time and crashes.

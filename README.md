@@ -167,6 +167,7 @@ This needs Node 20 or later. Open <http://localhost:8080>. Each visitor gets a p
 - **A web page sleeps with the screen locked.** The cab keeps the screen awake; a native app, or Rajmargyatra, is the next step.
 - **SMS to Indian numbers needs DLT registration.** In a pilot, the road authority sends alerts under its own registration.
 - **The camera estimator is tested on synthetic fog only.** It assumes a flat road and a level phone; night, headlights and rain on the windscreen are not handled yet. Its readings count as medium trust, so one camera alone never turns a block green.
+- **Hindi and English only.** Punjabi and Bengali, for the rest of the fog belt, are next; every spoken line comes from one phrase table, so a language is a translation, not new code.
 - **A small language model can be wrong.** It never sets a speed or a signal; it answers from tools and can only propose.
 
 The full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.md#5-results-tests-numbers-and-where-it-fails).
@@ -178,6 +179,7 @@ The full results, the load test and every condition: [docs/DETAILS.md](docs/DETA
 - Live demo: _link after Azure deploy_
 - Demo video (≤ 2 min): _link_
 - Pitch deck (≤ 10 slides): _link_
+- Drafts: [idea submission](docs/submission/IDEA.md) · [deck outline](docs/submission/DECK.md) · [video script](docs/submission/VIDEO.md) · [guidelines checklist](docs/submission/CHECKLIST.md)
 
 ## 8. Team: who built what
 
