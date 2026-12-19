@@ -157,7 +157,7 @@ export function Feed() {
             <a href={url} target="_blank" rel="noreferrer" className="note">open raw JSON</a>
           </div>
           <pre style={{ fontSize: 11.5, maxHeight: 520, overflow: "auto", background: "var(--frost)", padding: 12, borderRadius: 10 }}>
-            {feed ? JSON.stringify({ ...feed, blocks: feed.blocks.filter((b: any) => b.state !== "nodata").slice(0, 8) }, null, 2) : "loading…"}
+            {feed ? JSON.stringify({ ...feed, blocks: feed.blocks.filter((b: any) => b.state !== "nodata").slice(0, 8) }, null, 2) : "Loading the live feed…"}
           </pre>
           <p className="note">Shown: the first 8 blocks that have data. The raw feed has all {feed?.blocks.length ?? 120} blocks.</p>
         </div>

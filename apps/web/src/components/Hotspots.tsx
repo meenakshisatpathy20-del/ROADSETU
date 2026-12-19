@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { lowCostFix, GANTRY_COST_INR } from "@roadsetu/brain";
 import { dirName, type HotspotCell, type WorldState } from "../api";
+import { Empty } from "./Loading";
 
 /** Ordinal blue ramp (one hue, light → dark), checked for step gaps and contrast on white. */
 const BINS: { from: number; label: string; color: string }[] = [
@@ -52,7 +53,7 @@ export function Hotspots({ state, onPick }: { state: WorldState; onPick?: (block
   const [table, setTable] = useState(false);
   const c = state.corridor;
   const hs = state.hotspots;
-  if (!hs) return null;
+  if (!hs) return <Empty icon="📊" title="Speed hotspots appear here">Once phones have driven this road for a few minutes, each kilometre shows its share of time over the limit.</Empty>;
   const n = Math.ceil((c.kmEnd - c.kmStart) / c.blockKm);
   const byKey = new Map(hs.cells.map((x) => [`${x.dir}:${x.index}`, x]));
   const dirs = ["up", "down"] as const;

@@ -773,7 +773,6 @@ export function Cab() {
           RoadSetu · {KIND_LABEL[cab?.kind ?? kind].icon} {cab && !offRoad ? `km ${cab.km.toFixed(1)} → ${dirName(road?.corridor, cab.dir)}` : ""}
         </span>
         <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          {cab && <span aria-label="speed">{cab.speedKmh} km/h</span>}
           <button onClick={() => setAudioOnly(true)} aria-label="Audio only" style={{ background: "none", border: 0, fontSize: 18 }}>
             🔊
           </button>

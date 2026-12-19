@@ -5,6 +5,7 @@ import { Header } from "../components/Header";
 import { Legend, Strip } from "../components/Strip";
 import { WinterScene } from "../components/WinterScene";
 import { Hotspots } from "../components/Hotspots";
+import { Loading } from "../components/Loading";
 
 const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_camera: "medium", phone_line: "medium", roadside_post: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
 
@@ -49,7 +50,7 @@ export function Control() {
   }
 
   if (error) return (<><Header /><div className="section">Could not load this world: {error}. <a href="/control">Open the public world</a>.</div></>);
-  if (!state) return (<><Header /><div className="section note">Connecting to the control room…</div></>);
+  if (!state) return (<><Header /><div className="section"><Loading label="Connecting to the control room…" /></div></>);
 
   // Nothing picked: show the most urgent block, so its evidence and timers are visible at once.
   const worst = [...state.snapshot.signals].sort((a, b) => SEV[b.state] - SEV[a.state] || a.since - b.since)[0];

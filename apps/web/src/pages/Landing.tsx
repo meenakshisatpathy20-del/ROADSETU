@@ -8,6 +8,7 @@ import { SnowHills, Snowflake } from "../components/WinterArt";
 import { WinterScene } from "../components/WinterScene";
 import { LivePhone } from "../components/LivePhone";
 import { Legend, Strip } from "../components/Strip";
+import { Loading } from "../components/Loading";
 
 
 export function Landing() {
@@ -225,7 +226,7 @@ export function Landing() {
             <b style={{ color: "var(--navy)" }}>Block signals, km {state?.corridor.kmStart ?? 95}–{state?.corridor.kmEnd ?? 155}, both carriageways</b>
             <Legend />
           </div>
-          {state ? <Strip state={state} kmFrom={state.corridor.kmStart} kmTo={state.corridor.kmEnd} /> : <p className="note">Connecting…</p>}
+          {state ? <Strip state={state} kmFrom={state.corridor.kmStart} kmTo={state.corridor.kmEnd} /> : <Loading label="Connecting to the live road…" />}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 8, marginTop: 14 }}>
             {(steps.length ? steps : []).map((s) => {
               const ok = done.includes(s.label);

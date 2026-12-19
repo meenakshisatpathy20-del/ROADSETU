@@ -57,8 +57,9 @@ export function SignalIcon({ state, maxKmh }: { state: string; maxKmh?: number |
       return (
         <svg viewBox="0 0 120 120" aria-hidden="true">
           <circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="6" strokeDasharray="10 8" />
-          <text x="60" y="78" textAnchor="middle" fontSize="54" fontWeight="800" fill="currentColor" fontFamily="Noto Sans, sans-serif">
-            ?
+          {/* No live report: a dashed sign. With fog watch on it still carries the cautious number. */}
+          <text x="60" y={maxKmh ? 76 : 78} textAnchor="middle" fontSize={maxKmh ? 44 : 54} fontWeight="800" fill="currentColor" fontFamily="Noto Sans, sans-serif">
+            {maxKmh ?? "?"}
           </text>
         </svg>
       );

@@ -48,6 +48,10 @@ This post walks through what the driver and the road authority see, how it is bu
 | ![Cab: market 170 m ahead, the 500 m, 200 m, in-zone countdown, car 40 and truck 30](docs/img/cab-zone.png) | ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) |
 | *The road sign counts down **500 m → 200 m → in zone** with **both limits**; the line under the speed says **why** ("Fixed zone limit").* | *The distant warning comes kilometres early; the four "signals ahead" lamps show what is coming.* | *Stopped for 10 s in fog: hazard lights, out by the left door, behind the crash barrier, 112.* |
 
+**Two numbers, the same size.** The advised speed is the road sign on the left; your own speed is the dark dial beside it, just as large, and it turns red when you are more than 5 km/h over. One glance compares them. On a laptop half-screen or a phone on its side, the words move to the right:
+
+![Cab in a wide window: the 40 sign and your speed 40 side by side, then "slow, visibility about 67 m" and why](docs/img/cab-wide.png)
+
 Every speed on the cab says what it rests on, in one line:
 
 | What sets the speed | What the cab says under the number |

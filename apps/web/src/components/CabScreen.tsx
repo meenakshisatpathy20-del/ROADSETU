@@ -39,8 +39,17 @@ export function CabScreen({ msg, cab, lang, lost, nudging = false, offlineNote =
         </div>
       )}
       <div className={`cab-sig ${state}${nudging ? " nudging" : ""}`} role="status" aria-live="assertive" data-state={state} data-nudging={nudging || undefined}>
-        <SignalIcon state={state} maxKmh={msg?.maxKmh} />
-        <div className="t deva">{msg?.title}</div>
+        <div className="speed-pair">
+          <SignalIcon state={state} maxKmh={msg?.maxKmh} />
+          {cab && !lost && (
+            <div className={`speedo${msg?.maxKmh && cab.speedKmh > msg.maxKmh + 5 ? " over" : ""}`} data-speedo aria-label={`${L(lang, { hi: "आपकी स्पीड", en: "Your speed", pa: "ਤੁਹਾਡੀ ਸਪੀਡ", bn: "আপনার গতি" })} ${cab.speedKmh} km/h`}>
+              <span className="n">{Math.round(cab.speedKmh)}</span>
+              <span className="u deva">{L(lang, { hi: "आप · km/h", en: "you · km/h", pa: "ਤੁਸੀਂ · km/h", bn: "আপনি · km/h" })}</span>
+            </div>
+          )}
+        </div>
+        <div className="sig-text">
+        <div className="t deva">{msg?.title ?? L(lang, { hi: "आपका किलोमीटर ढूँढ रहे हैं…", en: "Finding your kilometre…", pa: "ਤੁਹਾਡਾ ਕਿਲੋਮੀਟਰ ਲੱਭ ਰਹੇ ਹਾਂ…", bn: "আপনার কিলোমিটার খোঁজা হচ্ছে…" })}</div>
         {msg?.big && <div className="b">{msg.big}</div>}
         <div className="l deva">{msg?.line}</div>
         {state === "clear" && msg?.maxKmh && (
@@ -50,6 +59,7 @@ export function CabScreen({ msg, cab, lang, lost, nudging = false, offlineNote =
         )}
         {msg && cab && !lost && <Basis msg={msg} cab={cab} lang={lang} />}
         {state === "slow" && <div className="l" style={{ fontSize: 14, opacity: 0.85 }}>{L(lang, { hi: "यह अधिकतम सीमा है, लक्ष्य नहीं", en: "A maximum, not a target", pa: "ਇਹ ਵੱਧ ਤੋਂ ਵੱਧ ਸੀਮਾ ਹੈ, ਟੀਚਾ ਨਹੀਂ", bn: "এটি সর্বোচ্চ সীমা, লক্ষ্য নয়" })}</div>}
+        </div>
       </div>
       {cab?.zone && !lost && <ZoneSign z={cab.zone} kind={cab.kind} lang={lang} />}
       {cab && !lost && <SignalsAhead signals={signals} cab={cab} lang={lang} />}
@@ -142,6 +152,8 @@ function Basis({ msg, cab, lang }: { msg: CabMessage; cab: CabState; lang: Lang 
     text = L(lang, { hi: `दृश्यता ≈ ${s.visM} m (${n} रिपोर्ट) → उतनी दूरी में रुक सकें`, en: `Visibility ≈ ${s.visM} m (${n} report${n === 1 ? "" : "s"}) → you can stop within sight`, pa: `ਦਿੱਖ ≈ ${s.visM} m (${n} ਰਿਪੋਰਟ) → ਓਨੀ ਦੂਰੀ ਵਿੱਚ ਰੁਕ ਸਕੋ`, bn: `দৃশ্যমানতা ≈ ${s.visM} m (${n}টি রিপোর্ট) → দেখার মধ্যে থামতে পারবেন` });
   else if (msg.state === "danger")
     text = L(lang, { hi: `आगे रुकी गाड़ी (${n} रिपोर्ट)`, en: `Stopped vehicle ahead (${n} report${n === 1 ? "" : "s"})`, pa: `ਅੱਗੇ ਰੁਕੀ ਗੱਡੀ (${n} ਰਿਪੋਰਟ)`, bn: `সামনে থেমে থাকা গাড়ি (${n}টি রিপোর্ট)` });
+  else if (msg.state === "nodata" && msg.maxKmh)
+    text = L(lang, { hi: "कोई रिपोर्ट नहीं, धुंध की चेतावनी: 75 m में रुक सकें", en: "No report, fog watch on: you can stop within 75 m", pa: "ਕੋਈ ਰਿਪੋਰਟ ਨਹੀਂ, ਧੁੰਦ ਦੀ ਚੇਤਾਵਨੀ: 75 m ਵਿੱਚ ਰੁਕ ਸਕੋ", bn: "কোনো রিপোর্ট নেই, কুয়াশা সতর্কতা: 75 m-এর মধ্যে থামতে পারবেন" });
   else if (msg.state === "nodata")
     text = L(lang, { hi: "इस km का ताज़ा डेटा नहीं: सिर्फ़ तय सीमा और ज़ोन नियम", en: "No live data for this km: posted limit and zone rules only", pa: "ਇਸ km ਦਾ ਤਾਜ਼ਾ ਡਾਟਾ ਨਹੀਂ: ਸਿਰਫ਼ ਤੈਅ ਸੀਮਾ ਅਤੇ ਜ਼ੋਨ ਨਿਯਮ", bn: "এই km-এর লাইভ তথ্য নেই: শুধু নির্দিষ্ট সীমা ও জোন নিয়ম" });
   if (cab.nightUnlit && (msg.state === "clear" || msg.state === "nodata" || (cab.zone && msg.maxKmh === cab.zone.kmh))) {

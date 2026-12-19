@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { get, STATE_LABEL, type Dir } from "../api";
 import { Header, Link } from "../components/Header";
 import { useTick } from "../hooks";
+import { Loading } from "../components/Loading";
 
 /**
  * The page behind a public alert's link: what a person sees when a relative forwards the alert
@@ -124,7 +125,7 @@ export function Alert() {
     return (
       <>
         <Header right={langToggle} />
-        <div className="section alert-page note" role="status">{lang === "hi" ? "चेतावनी खुल रही है…" : "Opening the alert…"}</div>
+        <div className="section alert-page"><Loading rows={1} label={lang === "hi" ? "चेतावनी खुल रही है…" : "Opening the alert…"} /></div>
       </>
     );
 
