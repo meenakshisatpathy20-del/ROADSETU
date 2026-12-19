@@ -228,7 +228,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/health") return json(res, 200, { ok: true, worlds: worlds.size });
   // What this server offers: GPS road lines, and whether the language model is answering.
-  if (req.method === "GET" && path === "/api/status") return json(res, 200, { gps: roads.size > 0, model: llmStatus() });
+  if (req.method === "GET" && path === "/api/status") return json(res, 200, { gps: roads.size > 0, model: llmStatus(), alertWebhook: !!process.env.ALERT_WEBHOOK_URL, persistent: !!process.env.STATE_DIR });
 
   if (req.method === "GET" && path === "/api/corridors") return json(res, 200, Object.values(CORRIDORS));
 

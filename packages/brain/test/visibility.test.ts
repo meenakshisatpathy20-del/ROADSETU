@@ -37,3 +37,25 @@ describe("camera visibility extremes", () => {
     expect(e.visM).toBeLessThanOrEqual(20);
   });
 });
+
+describe("the camera refuses night and glare instead of guessing", () => {
+  const W = 160, H = 120;
+  it("a night frame is flagged night, with no number", () => {
+    const night = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) night.set([20, 22, 30, 255], i * 4);
+    const e = estimateVisibility(night, W, H);
+    expect(e.visM).toBeNull();
+    expect(e.flag).toBe("night");
+  });
+  it("headlights in a dark frame are flagged glare, not read as fog", () => {
+    const f = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) f.set([40, 40, 48, 255], i * 4);
+    for (let y = 70; y < 80; y++) for (let x = 60; x < 100; x++) f.set([255, 255, 250, 255], (y * W + x) * 4); // oncoming lamps
+    const e = estimateVisibility(f, W, H);
+    expect(e.visM).toBeNull();
+    expect(e.flag).toBe("glare");
+  });
+  it("daylight fog frames still read", () => {
+    expect(estimateVisibility(syntheticFogFrame(W, H, 80), W, H).visM).not.toBeNull();
+  });
+});

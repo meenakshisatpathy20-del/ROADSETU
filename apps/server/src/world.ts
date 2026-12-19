@@ -3,6 +3,8 @@ import {
   cabMessage,
   zoneMessage,
   zoneNear,
+  type SpeedZone,
+  zoneKmh,
   computeSignals,
   CORRIDORS,
   detectSuddenStop,
@@ -88,6 +90,10 @@ export interface CabState {
   simulatedFleet: boolean;
   /** The cab should ask the driver, by voice, how far they can see (a grey block in fog watch). */
   askVisibility: boolean;
+  /** The village, school, market or bend this vehicle is in or within 500 m of, with both limits. */
+  zone: { kind: SpeedZone["kind"]; name: string; distanceM: number; kmh: number; carKmh: number; heavyKmh: number; source: "osm" | "example" | null } | null;
+  /** After dark (18:00–06:00 India time) on a road with no street lights. */
+  nightUnlit: boolean;
 }
 
 /** A control-room decision proposed by the rules and taken by a person (human in the loop). */
@@ -691,12 +697,14 @@ export class World {
     const lang = this.langByVehicle.get(vehicleId) ?? "hi";
     const signal = this.signalAt(me.km, me.dir);
     const now = this.clock();
+    const zn = zoneNear(this.corridor, me.km, me.dir, me.kind, now);
+    const istH = new Date(now + 5.5 * 3600_000).getUTCHours();
     let message = signal
       ? cabMessage(signal, me.kind, me.km, lang)
       : cabMessage({ state: "nodata" } as BlockSignal, me.kind, me.km, lang);
     // A village, school or bend ahead: its lower limit replaces a higher (or missing) block speed.
     if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
-      const z = zoneNear(this.corridor, me.km, me.dir, me.kind, now);
+      const z = zn;
       if (z && (message.maxKmh == null || z.kmh < message.maxKmh)) message = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
     }
     if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
@@ -727,6 +735,8 @@ export class World {
       ahead,
       notice: this.noticeFor(me, lang, now),
       stopped: this.isStoppedInFog(me, signal, now) ? stopAdvice(me.kind, lang) : null,
+      zone: zn ? { kind: zn.zone.kind, name: zn.zone.name, distanceM: Math.round(zn.distanceM), kmh: zn.kmh, carKmh: zoneKmh(zn.zone, "car", now), heavyKmh: zoneKmh(zn.zone, "truck", now), source: zn.zone.source ?? null } : null,
+      nightUnlit: this.corridor.layout === "two_way" && (istH >= 18 || istH < 6),
       limit: { kmh: postedNow(this.corridor, now)[me.kind], label: inSeason(this.corridor, now) ? this.corridor.season!.label : null },
       dataAgeMs: signal?.dataAt ? now - signal.dataAt : null,
       simulatedFleet: [...this.positions.values()].some((p) => p.simulated),

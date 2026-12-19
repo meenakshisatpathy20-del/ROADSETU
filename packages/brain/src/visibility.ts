@@ -23,7 +23,14 @@ export interface VisibilityEstimate {
   confidence: number;
   /** Plain reason when visM is null or confidence is low. */
   note: string | null;
+  /** Why the frame was refused: the haze method needs daylight, and glare fakes haze. */
+  flag?: "night" | "glare";
 }
+
+/** Mean brightness below this is night or dusk: the haze model (daylight scattering) does not hold. */
+export const NIGHT_MEAN = 0.15;
+/** Headlights or street lamps: this share of near-white pixels in a frame that is otherwise dark. */
+export const GLARE_SHARE = 0.01;
 
 export interface VisibilityOptions {
   /** Camera height above the road, metres (phone on a dashboard: about 1.3 m; truck cab: about 2.2 m). */
@@ -50,12 +57,19 @@ export function estimateVisibility(rgba: Uint8ClampedArray | Uint8Array, w: numb
   const n = w * h;
   const minc = new Float32Array(n);
   let brightSum = 0;
+  let saturated = 0;
   for (let i = 0; i < n; i++) {
     const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2];
     minc[i] = Math.min(r, g, b) / 255;
     brightSum += (r + g + b) / 765;
+    if (minc[i] > 0.96) saturated++;
   }
-  if (brightSum / n < 0.06) return { visM: null, confidence: 0, note: "Too dark to read: use the headlights or answer by voice" };
+  const mean = brightSum / n;
+  // Bright points in a dark frame are lamps: their bloom looks like fog to the haze model.
+  if (mean < 0.35 && saturated / n >= GLARE_SHARE)
+    return { visM: null, confidence: 0, flag: "glare", note: "Headlight or lamp glare: the camera cannot read fog now. Answer by voice; the night speed rule applies" };
+  if (mean < NIGHT_MEAN)
+    return { visM: null, confidence: 0, flag: "night", note: "Too dark: the camera reads fog only in daylight. Answer by voice; the night speed rule applies" };
 
   // Dark channel: patch minimum of the per-pixel minimum.
   // Every pixel in one image row of a flat road is at the same distance, so the patch runs along the row only.

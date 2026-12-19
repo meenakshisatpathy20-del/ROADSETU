@@ -84,7 +84,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 
 /* Signal strip (control room) */
 .strip-row { display: grid; gap: 3px; align-items: center; margin: 6px 0; }
-.blk { height: 34px; border-radius: 5px; position: relative; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; border: 0; padding: 0; }
+.blk { height: 34px; border-radius: 5px; position: relative; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; border: 0; padding: 0; }
 .blk.clear { background: var(--go); }
 .blk.slow { background: var(--slow); color: var(--slow-ink); }
 .blk.danger { background: var(--stop); }
@@ -92,7 +92,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .blk.nodata { background: repeating-linear-gradient(45deg, #c9d0da 0 5px, #e4e8ee 5px 10px); color: #475467; }
 .blk .veh { position: absolute; top: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--navy); border: 2px solid #fff; }
 .blk .veh.me { background: #ff9933; width: 11px; height: 11px; top: -8px; }
-.kmrow { display: grid; gap: 3px; font-size: 10px; color: var(--muted); text-align: center; }
+.kmrow { display: grid; gap: 3px; font-size: 11px; color: var(--muted); text-align: center; }
 
 /* Cab */
 .cab { min-height: 100vh; display: flex; flex-direction: column; background: #fff; }
@@ -431,3 +431,98 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .fix-card { margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--paper-2, #f4f7fb); border: 1px solid rgba(15,30,60,.08); display: grid; gap: 3px; font-size: 13px; line-height: 1.4; }
 .fix-k { display: inline-block; min-width: 58px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #5a6b85; }
 .fix-std { color: #5a6b85; font-size: 12px; }
+
+/* Why this speed */
+.basis { margin-top: 6px; font-size: 14px; line-height: 1.35; opacity: .9; max-width: 34ch; text-align: center; }
+/* In-cab road sign */
+.zone-sign { margin: 0 12px 8px; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; background: #fff; border: 3px solid #d6261c; box-shadow: 0 4px 14px rgba(0,0,0,.12); color: #10213f; }
+.zone-sign.curve { border-color: #e8a100; }
+.zs-icon { font-size: 34px; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: #fff3d6; }
+.zs-mid b { font-size: 18px; }
+.zs-mid small { display: block; color: #5a6b85; font-size: 12px; margin-top: 2px; }
+.zs-steps { display: flex; gap: 4px; margin-top: 4px; }
+.zs-steps span { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eef2f8; color: #5a6b85; font-weight: 600; }
+.zs-steps span.done { background: #dfe7f3; color: #8a97ab; text-decoration: line-through; }
+.zs-steps span.on { background: #d6261c; color: #fff; }
+.zone-sign.curve .zs-steps span.on { background: #b37a00; }
+.zs-limits { display: grid; gap: 4px; text-align: right; font-size: 13px; color: #5a6b85; }
+.zs-limits b { font-size: 22px; color: #10213f; font-variant-numeric: tabular-nums; }
+.zs-limits .me b { color: #d6261c; }
+.cab.night .zone-sign { background: #0b0f14; color: #e8eef8; box-shadow: none; }
+.cab.night .zs-icon { background: #1b2433; }
+.cab.night .zs-limits b, .cab.night .zs-mid b { color: #ffd479; }
+.cab.night .zs-steps span { background: #1b2433; color: #9fb0c8; }
+
+/* Alert pulse: each spoken line and vibration pattern, drawn for silent screens */
+.pulse-pill { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 520px); padding: 8px 14px 8px 10px; border-radius: 99px; background: #0b0f14; color: #f2f5fa; box-shadow: 0 8px 24px rgba(0,0,0,.3); font-size: 14px; animation: pill-in .25s ease-out; }
+.pulse-pill .pt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pulse-pill .wave { display: inline-flex; gap: 2px; align-items: center; height: 18px; }
+.pulse-pill .wave i { width: 3px; height: 6px; border-radius: 2px; background: currentColor; animation: wave .9s ease-in-out infinite; }
+.pulse-pill .wave i:nth-child(2) { animation-delay: .1s } .pulse-pill .wave i:nth-child(3) { animation-delay: .2s } .pulse-pill .wave i:nth-child(4) { animation-delay: .3s } .pulse-pill .wave i:nth-child(5) { animation-delay: .4s }
+.pulse-pill.danger .wave, .pulse-pill.danger .buzz b { color: #ff6b5e; background-color: currentColor; }
+.pulse-pill.caution .wave, .pulse-pill.caution .buzz b { color: #ffc940; background-color: currentColor; }
+.pulse-pill.info .wave, .pulse-pill.info .buzz b { color: #7fb6ff; background-color: currentColor; }
+.pulse-pill .wave { background: none !important; }
+.buzz, .pat { display: inline-flex; gap: 4px; align-items: center; }
+.buzz b, .pat b { display: inline-block; height: 8px; border-radius: 4px; animation: buzz .6s ease-in-out 3; }
+.pat b { animation: none; }
+.pat.danger b { background: #d6261c } .pat.caution b { background: #e8a100 } .pat.info b { background: #2370cd }
+.pattern-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.pattern-list .pat { min-width: 70px; }
+@keyframes wave { 0%,100% { height: 4px } 50% { height: 18px } }
+@keyframes buzz { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-1px) } 75% { transform: translateX(1px) } }
+@keyframes pill-in { from { opacity: 0; transform: translate(-50%, -8px) } to { opacity: 1; transform: translate(-50%, 0) } }
+
+/* Driving: one screen, no scrolling. The signal shrinks first; the voice buttons stay at the thumb. */
+.cab.driving { height: 100dvh; min-height: 0; overflow: hidden; }
+.cab.driving .cab-sig { min-height: 0; flex: 1 1 auto; overflow: hidden; padding: 12px; gap: 4px; }
+.cab.driving .cab-sig svg { width: min(30vw, 22dvh, 150px); height: min(30vw, 22dvh, 150px); }
+.cab.driving .cab-sig .t { font-size: clamp(34px, min(11vw, 7dvh), 72px); }
+.cab.driving .sig-ahead, .cab.driving .zone-sign, .cab.driving .cab-voice, .cab.driving .cab-foot, .cab.driving .cab-bar, .cab.driving .ahead-banner { flex: 0 0 auto; }
+.cab.driving .cab-voice button { min-height: 52px; }
+.cab.driving .cab-foot { padding-top: 4px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+@media (max-height: 740px) { .cab.driving .sig-ahead .sig-ahead-k { display: none } .cab.driving .basis { font-size: 12.5px } .cab.driving .zone-sign { padding: 6px 10px } .cab.driving .zs-icon { width: 40px; height: 40px; font-size: 26px } }
+/* Night: near-black, no glare on the windscreen */
+.cab.night { background: #05080c; }
+.cam-guide { font-size: 13px; color: #5a6b85; text-align: center; }
+.cam-warn { padding: 10px 12px; border-radius: 12px; background: #fff1ef; color: #8a1c12; border: 1px solid #f3b3aa; font-size: 14px; font-weight: 600; }
+.cam-result { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 14px; }
+.cam-result b { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+/* Trust & expiry pills */
+.trust-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tp { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; border: 1px solid transparent; }
+.tp.t-high { background: #e3f6ea; color: #0d5c2c; border-color: #a9dfbd; }
+.tp.t-medium { background: #fff6dc; color: #6b4a00; border-color: #f1d68a; }
+.tp.t-low { background: #fff1ef; color: #8a1c12; border-color: #f3b3aa; }
+.tp.t-none { background: #eef1f5; color: #344054; border: 1px dashed #98a2b3; }
+.tp.tp-time { background: #eef2fb; color: #1c3d7a; border-color: #cbd8f0; font-variant-numeric: tabular-nums; }
+/* Pilot readiness */
+.pilot-panel { margin-top: 16px; padding: 14px; border-radius: 14px; border: 1px solid rgba(15,30,60,.1); background: linear-gradient(180deg,#fbfcfe,#f3f6fb); }
+.pilot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 8px; }
+.pilot-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 13px; line-height: 1.4; }
+.pilot-list .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: 0; }
+.pilot-list .dot.ok { background: #1f9d55; } .pilot-list .dot.off { background: #b8c2d1; }
+.roles { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.roles th, .roles td { text-align: left; padding: 5px 6px; border-bottom: 1px solid rgba(15,30,60,.08); vertical-align: top; }
+.roles th { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: #5a6b85; }
+.credits ul { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 5px; font-size: 14px; line-height: 1.45; }
+
+/* Home: one-line mission and the two paths */
+.mission { font-size: 15px; line-height: 1.5; margin: 10px 0 12px; color: var(--ink, #10213f); }
+.paths { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.path { text-align: left; display: grid; gap: 3px; padding: 14px 16px; border-radius: 16px; border: 2px solid transparent; cursor: pointer; font: inherit; color: #10213f; box-shadow: 0 6px 18px rgba(11,61,145,.12); transition: transform .15s ease, box-shadow .15s ease; }
+.path:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(11,61,145,.18); }
+.path:disabled { opacity: .6; cursor: progress; }
+.path b { font-size: 18px; }
+.path span:last-child { font-size: 13px; color: #4a5a74; }
+.path-k { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.path.rural { background: linear-gradient(160deg, #10213f, #1d355e); color: #f5f8fd; }
+.path.rural span:last-child { color: #c3d0e6; }
+.path.rural .path-k { color: #ffc940; }
+.path.fog { background: linear-gradient(160deg, #ffffff, #e9f1fc); border-color: #cddcf3; }
+.path.fog .path-k { color: #2370cd; }
+.roles-cta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+@media (max-width: 520px) { .paths { grid-template-columns: 1fr; } }
+.hot-zlist { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #4a5a74; margin: 2px 0 4px; }
+.hot-zlist em { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 0 5px; border-radius: 6px; background: #eef2f8; color: #5a6b85; }

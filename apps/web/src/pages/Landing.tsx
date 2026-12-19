@@ -94,13 +94,24 @@ export function Landing() {
             </p>
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
             <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab: the safe speed for this kilometre, now.</p>
-            <div className="cta">
-              <button className="btn" onClick={run} disabled={busy}>
-                ▶ {rural ? "Run the expressway morning" : "Run the foggy morning"}
+            <p className="mission">
+              Protects <b>drivers, two-wheeler riders, truck and tractor crews</b>, and the people they cannot see: <b>schoolchildren, market crowds, a stalled vehicle</b>. Every visitor gets their own live sandbox.
+            </p>
+            <div className="paths" role="group" aria-label="Choose a scenario">
+              <button className="path rural" onClick={runRural} disabled={busy} data-path="rural">
+                <span className="path-k">🚜 Every night, all year</span>
+                <b>Rural road at night</b>
+                <span>Shamli → Muzaffarnagar · unlit tractor, mandi zone, bends</span>
               </button>
-              <button className="btn ghost" onClick={runRural} disabled={busy}>
-                🚜 Rural road at night
+              <button className="path fog" onClick={run} disabled={busy} data-path="fog">
+                <span className="path-k">❄ Winter fog mode</span>
+                <b>Foggy crash replay</b>
+                <span>Yamuna Expressway · 16 Dec 2025, km 127</span>
               </button>
+            </div>
+            <div className="roles-cta">
+              <Link to={`/cab?world=${world}`} className="btn small">📱 Be the driver · Setu Cab</Link>
+              <Link to={`/control?world=${world}`} className="btn small ghost">🖥 Be the authority · Setu Control</Link>
             </div>
             {err && <p style={{ color: "var(--stop)", fontSize: 13 }}>{err}</p>}
             <div className="story">

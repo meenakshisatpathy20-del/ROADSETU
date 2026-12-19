@@ -14,7 +14,7 @@ function line(turnDegTotal: number, arcM: number) {
     lat += step * Math.cos((h * Math.PI) / 180);
     lon += (step * Math.sin((h * Math.PI) / 180)) / Math.cos((lat * Math.PI) / 180);
   }
-  return { id: "t", kmAtStart: 0, coords: pts };
+  return { id: "t", kmAtStart: 0, coords: pts, source: "test" };
 }
 
 describe("real zones from OpenStreetMap", () => {

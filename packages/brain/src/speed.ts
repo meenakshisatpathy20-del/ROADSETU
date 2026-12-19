@@ -73,3 +73,15 @@ export function advisedMaxKmh(visM: number | null, kind: VehicleKind, postedKmh:
   const physics = floor10(physicsMaxKmh(visM! * SIGHT_FACTOR, kind));
   return Math.min(policy, physics, postedKmh);
 }
+
+/**
+ * Night on an unlit road: dipped headlights light about this far (UNECE R112 low-beam pattern
+ * on a flat road; less with oncoming glare). The usable sight is the whole beam, no 0.7 factor:
+ * the driver sees the edge of it.
+ */
+export const LOW_BEAM_M = 60;
+
+/** Highest speed that stops inside the low beam, rounded down to 5 km/h. */
+export function lowBeamKmh(kind: VehicleKind): number {
+  return Math.floor(physicsMaxKmh(LOW_BEAM_M, kind) / 5) * 5;
+}

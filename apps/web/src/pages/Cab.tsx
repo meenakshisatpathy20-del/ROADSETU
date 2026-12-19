@@ -267,9 +267,16 @@ function buzz(kind: "danger" | "caution" | "info") {
   }
 }
 
+/** Every alert also shows on screen as a pulse, for a muted laptop or a phone with no vibration motor. */
+export type AlertPulse = { kind: "danger" | "caution" | "info"; text: string; at: number };
+function pulse(kind: AlertPulse["kind"], text: string) {
+  window.dispatchEvent(new CustomEvent<AlertPulse>("roadsetu:alert", { detail: { kind, text, at: Date.now() } }));
+}
+
 function announce(kind: "danger" | "caution" | "info", text: string, lang: Lang, interrupt = true) {
   earcon(kind);
   buzz(kind);
+  pulse(kind, text);
   setTimeout(() => speak(text, lang, interrupt), kind === "danger" ? 700 : 400);
 }
 
@@ -458,6 +465,16 @@ export function Cab() {
     }
   });
 
+  // Entering a zone: one soft tone and tap, no words (the words came 500 m before). Avoids nagging.
+  const inZone = useRef("");
+  useEffect(() => {
+    const z = lost ? null : cab?.zone ?? null;
+    const key = z && z.distanceM <= 0 ? z.name : "";
+    if (key === inZone.current) return;
+    inZone.current = key;
+    if (key) { earcon("info"); buzz("info"); pulse("info", `${z!.name}: ${z!.kmh} km/h`); }
+  });
+
   // Control-room notices (approved by a person) are spoken once.
   const noticeKey = useRef("");
   useEffect(() => {
@@ -503,15 +520,22 @@ export function Cab() {
   // can see. The question is spoken, the phone listens for one word, and big buttons serve a co-passenger.
   const [asking, setAsking] = useState(false);
   const askOpen = !!cab?.askVisibility && !lost && !ended && !cab?.stopped && !offRoad;
+  // The server's ask is a one-off flag: once asked, the buttons stay up for 20 s or until answered,
+  // and close at once if the situation changes (stopped, offline, off the road, trip ended).
+  const blockedAsk = lost || !!ended || !!cab?.stopped || offRoad;
+  const askTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
-    if (!askOpen) { setAsking(false); return; }
-    if (asking) return;
+    if (blockedAsk) { setAsking(false); askTimers.current.forEach(clearTimeout); }
+  }, [blockedAsk]);
+  useEffect(() => {
+    if (!askOpen || asking) return;
     setAsking(true);
     announce("info", t.askVisSay, lang, false);
-    const id = setTimeout(() => listen(true), 4200);
-    return () => clearTimeout(id);
+    askTimers.current.forEach(clearTimeout);
+    askTimers.current = [setTimeout(() => listen(true), 4200), setTimeout(() => setAsking(false), 20_000)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askOpen]);
+  useEffect(() => () => askTimers.current.forEach(clearTimeout), []);
 
   // Trip report: each second, is the driver at or under the advised max (5 km/h tolerance)?
   useEffect(() => {
@@ -553,6 +577,7 @@ export function Cab() {
   /** A visibility answer, spoken or tapped: one medium-trust reading at this phone's position. */
   function answerVisibility(visM: number, camera = false) {
     setAsking(false);
+    askTimers.current.forEach(clearTimeout);
     setCam(false);
     intent("visibility", camera ? { visM, camera: true } : { visM });
   }
@@ -702,6 +727,8 @@ export function Cab() {
           </div>
         )}
         {road && <RouteCheck road={road} lang={lang} t={t} />}
+        <TestAlerts lang={lang} />
+        <PulsePill />
         <p className="note">{t.mount}</p>
         {server.gps && (
           <div className="chips" role="radiogroup" aria-label="Drive mode">
@@ -732,7 +759,8 @@ export function Cab() {
   const age = cab?.dataAgeMs != null ? Math.round(cab.dataAgeMs / 60000) : null;
   const state = msg?.state ?? "nodata";
   return (
-    <div className={`cab ${night ? "night" : ""}`}>
+    <div className={`cab driving ${night ? "night" : ""}`}>
+      <PulsePill />
       {audioOnly && (
         <button className="audio-only" onClick={() => setAudioOnly(false)} aria-label="Show the screen">
           <span className={`edge ${state}`} />
@@ -804,7 +832,7 @@ export function Cab() {
       </div>
       <div className="cab-foot">
         <span>
-          {lost ? "⚠ offline" : "● live"}
+          {lost ? "📵 offline · saved map" : "● live"}
           {age != null && !lost ? ` · ${t.data} ${age < 1 ? "<1" : age} min ${t.old}` : ""}
           {cab?.simulatedFleet ? " · 🎭 simulated fleet" : ""}
         </span>
@@ -855,12 +883,16 @@ function savedCorridor(world: string): Corridor | null {
  * and keep a danger that was reported before the signal dropped, with its age. Never a stale green.
  */
 function offlineView(cab: CabState, corridor: Corridor | null, gpsKmh: number | null, at: number, lang: Lang): { msg: CabMessage | null; note: string } {
-  const hi = lang === "hi";
   const minutes = Math.max(1, Math.round((Date.now() - at) / 60000));
   const elapsedS = (Date.now() - at) / 1000;
   const r = deadReckon({ km: cab.km, dir: cab.dir, lastKmh: cab.speedKmh, gpsKmh, elapsedS });
   const travelledM = r ? Math.abs(r.km - cab.km) * 1000 : 0;
-  const notes: string[] = [L(lang, { hi: `सिग्नल नहीं · ${minutes} मिनट`, en: `No signal · ${minutes} min`, pa: `ਸਿਗਨਲ ਨਹੀਂ · ${minutes} ਮਿੰਟ`, bn: `সংকেত নেই · ${minutes} মিনিট` })];
+  const notes: string[] = [L(lang, {
+    hi: `ऑफ़लाइन मोड: सहेजा नक्शा और ज़ोन सीमाएँ, आवाज़ चालू · आख़िरी सिंक ${minutes} मिनट पहले`,
+    en: `Offline mode: saved road map and zone limits, voice still on · last sync ${minutes} min ago`,
+    pa: `ਆਫ਼ਲਾਈਨ ਮੋਡ: ਸੰਭਾਲਿਆ ਨਕਸ਼ਾ ਅਤੇ ਜ਼ੋਨ ਸੀਮਾਵਾਂ, ਆਵਾਜ਼ ਚਾਲੂ · ਆਖ਼ਰੀ ਸਿੰਕ ${minutes} ਮਿੰਟ ਪਹਿਲਾਂ`,
+    bn: `অফলাইন মোড: সংরক্ষিত মানচিত্র ও জোন সীমা, শব্দ চালু · শেষ সিঙ্ক ${minutes} মিনিট আগে`,
+  })];
   if (r) {
     const pos = `km ${r.km.toFixed(1)} ± ${r.errM >= 1000 ? `${(r.errM / 1000).toFixed(1)} km` : `${Math.round(r.errM / 50) * 50} m`}`;
     notes.push(r.unsure ? (L(lang, { hi: `जगह पक्की नहीं (${pos}) · बोर्ड देखकर चलें`, en: `Position uncertain (${pos}) · go by the road signs`, pa: `ਥਾਂ ਪੱਕੀ ਨਹੀਂ (${pos}) · ਬੋਰਡ ਦੇਖ ਕੇ ਚੱਲੋ`, bn: `অবস্থান নিশ্চিত নয় (${pos}) · বোর্ড দেখে চালান` })) : L(lang, { hi: `अनुमान: ${pos}`, en: `Estimated ${pos}`, pa: `ਅੰਦਾਜ਼ਾ: ${pos}`, bn: `আনুমানিক: ${pos}` }));
@@ -878,4 +910,57 @@ function offlineView(cab: CabState, corridor: Corridor | null, gpsKmh: number | 
   const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
   const line = r.unsure ? `${z.zone.name} · ${L(lang, { hi: "आसपास हो सकता है", en: "may be near", pa: "ਨੇੜੇ ਹੋ ਸਕਦਾ ਹੈ", bn: "কাছাকাছি হতে পারে" })}` : m.line;
   return { msg: { ...m, line: `${line} · ${L(lang, { hi: "सहेजा नक्शा", en: "saved map", pa: "ਸੰਭਾਲਿਆ ਨਕਸ਼ਾ", bn: "সংরক্ষিত মানচিত্র" })}` }, note };
+}
+
+const PATTERN_LABEL: Record<AlertPulse["kind"], Record<Lang, string>> = {
+  danger: { hi: "तीन लंबे झटके · खतरा / रुकें", en: "three long pulses · danger / hold", pa: "ਤਿੰਨ ਲੰਬੇ ਝਟਕੇ · ਖ਼ਤਰਾ / ਰੁਕੋ", bn: "তিনটি লম্বা কম্পন · বিপদ / থামুন" },
+  caution: { hi: "दो छोटे झटके · धीरे करें", en: "two short pulses · slow down", pa: "ਦੋ ਛੋਟੇ ਝਟਕੇ · ਹੌਲੀ ਕਰੋ", bn: "দুটি ছোট কম্পন · ধীরে চালান" },
+  info: { hi: "एक हल्का झटका · जानकारी", en: "one tap · information", pa: "ਇੱਕ ਹਲਕਾ ਝਟਕਾ · ਜਾਣਕਾਰੀ", bn: "একটি হালকা কম্পন · তথ্য" },
+};
+
+/**
+ * What the phone just said and how it buzzed, drawn for a few seconds: a judge on a muted laptop,
+ * or a rider whose phone has no vibration motor, still sees each alert fire.
+ */
+function PulsePill() {
+  const [p, setP] = useState<AlertPulse | null>(null);
+  useEffect(() => {
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const on = (e: Event) => {
+      setP((e as CustomEvent<AlertPulse>).detail);
+      clearTimeout(id);
+      id = setTimeout(() => setP(null), 4500);
+    };
+    window.addEventListener("roadsetu:alert", on);
+    return () => { window.removeEventListener("roadsetu:alert", on); clearTimeout(id); };
+  }, []);
+  if (!p) return null;
+  const marks = HAPTIC[p.kind].filter((_, i) => i % 2 === 0);
+  return (
+    <div className={`pulse-pill ${p.kind}`} role="status" aria-live="polite" data-pulse={p.kind} key={p.at}>
+      <span className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+      <span className="buzz" aria-label={`vibration ${p.kind}`}>{marks.map((ms, i) => <b key={i} style={{ width: Math.max(6, ms / 12) }} />)}</span>
+      <span className="pt deva">{p.text}</span>
+    </div>
+  );
+}
+
+/** Feel (or see) the three alert patterns before driving: the two-wheeler rider learns them once. */
+function TestAlerts({ lang }: { lang: Lang }) {
+  const run = () => {
+    const seq: [AlertPulse["kind"], number][] = [["danger", 0], ["caution", 2600], ["info", 4800]];
+    seq.forEach(([k, at]) => setTimeout(() => { earcon(k); buzz(k); pulse(k, PATTERN_LABEL[k][lang]); }, at));
+  };
+  return (
+    <div className="card test-alerts" style={{ padding: 12 }}>
+      <b className="deva" style={{ color: "var(--navy)" }}>📳 {L(lang, { hi: "चेतावनी के पैटर्न जाँचें", en: "Test the alert patterns", pa: "ਚੇਤਾਵਨੀ ਦੇ ਪੈਟਰਨ ਜਾਂਚੋ", bn: "সতর্কতার ধরন পরীক্ষা করুন" })}</b>
+      <p className="note deva" style={{ margin: "4px 0 8px" }}>
+        {L(lang, { hi: "दोपहिया: फ़ोन जेब में, आवाज़ हेलमेट में न सुनें तो कंपन से जानें।", en: "Two-wheeler: phone in the pocket; if the helmet blocks the voice, the buzz tells you.", pa: "ਦੋ-ਪਹੀਆ: ਫ਼ੋਨ ਜੇਬ ਵਿੱਚ; ਹੈਲਮੇਟ ਵਿੱਚ ਆਵਾਜ਼ ਨਾ ਸੁਣੇ ਤਾਂ ਕੰਬਣੀ ਦੱਸੇਗੀ।", bn: "দু-চাকা: ফোন পকেটে; হেলমেটে শব্দ না শুনলে কম্পন জানাবে।" })}
+      </p>
+      <ul className="pattern-list deva">
+        {(["danger", "caution", "info"] as const).map((k) => <li key={k}><span className={`pat ${k}`}>{HAPTIC[k].filter((_, i) => i % 2 === 0).map((ms, i) => <b key={i} style={{ width: Math.max(6, ms / 12) }} />)}</span> {PATTERN_LABEL[k][lang]}</li>)}
+      </ul>
+      <button className="btn small ghost" onClick={run}>▶ {L(lang, { hi: "चलाकर देखें", en: "Play all three", pa: "ਚਲਾ ਕੇ ਦੇਖੋ", bn: "চালিয়ে দেখুন" })}</button>
+    </div>
+  );
 }

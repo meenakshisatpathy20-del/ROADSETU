@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KIND_LABEL, post, staffCode, STATE_LABEL, worldFromUrl, type BlockSignal, type VehicleKind, type RealUseMode, type WorldState, dirName } from "../api";
 import { ensureSandbox, useTick, useWorld } from "../hooks";
 import { Header } from "../components/Header";
@@ -50,7 +50,9 @@ export function Control() {
   if (error) return (<><Header /><div className="section">Could not load this world: {error}. <a href="/control">Open the public world</a>.</div></>);
   if (!state) return (<><Header /><div className="section note">Connecting to the control room…</div></>);
 
-  const sig: BlockSignal | undefined = state.snapshot.signals.find((s) => s.blockId === picked);
+  // Nothing picked: show the most urgent block, so its evidence and timers are visible at once.
+  const worst = [...state.snapshot.signals].sort((a, b) => SEV[b.state] - SEV[a.state] || a.since - b.since)[0];
+  const sig: BlockSignal | undefined = state.snapshot.signals.find((s) => s.blockId === picked) ?? (worst && SEV[worst.state] >= 2 ? worst : undefined);
   const counts = state.snapshot.signals.reduce<Record<string, number>>((a, s) => ((a[s.state] = (a[s.state] ?? 0) + 1), a), {});
   const offline = Date.now() - lastBeat > 20_000;
   const sim = state.vehicles.filter((v) => v.simulated).length;
@@ -118,13 +120,14 @@ export function Control() {
 
             <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
               <div className="action">
-                <div className="k">Selected block</div>
+                <div className="k">{picked ? "Selected block" : sig ? "Most urgent block" : "Selected block"}</div>
                 {sig ? (
                   <>
                     <h4>
                       km {sig.kmStart}–{sig.kmEnd} {sig.dir === "up" ? "→" : "←"} {dirName(state.corridor, sig.dir)} · {STATE_LABEL[sig.state].en}
                     </h4>
                     <p>{sig.reason}</p>
+                    <TrustPills sig={sig} state={state} />
                     <p>
                       Visibility: {sig.visM ?? "—"} m · since {ago(state.serverTime - sig.since)} · evidence {sig.dataAt ? ago(state.serverTime - sig.dataAt) : "none"}
                     </p>
@@ -168,6 +171,7 @@ export function Control() {
             </div>
             <Hotspots state={state} onPick={setPicked} />
             {state.realUse && <RealUse r={state.realUse} />}
+            <PilotPanel state={state} />
           </div>
 
           <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
@@ -325,7 +329,7 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
   return (
     <div className="card" style={{ padding: 16 }}>
       <div className="panel-k">SETU AGENT · WATCHES, PROPOSES; YOU DECIDE</div>
-      <p className="note" style={{ margin: "6px 0 0" }}>It reads airport weather and every report, and proposes fog watch, alerts, convoys, patrols and extensions above. Ask it anything about the road: it answers from the live data through tools. It never changes a signal by itself.</p>
+      <p className="note" style={{ margin: "6px 0 0" }}>It reads airport weather and every report, and proposes fog watch, alerts, convoys, patrols and extensions above. Ask it about the road: the code gathers the live facts, the rules pick any patrol, and the open model on this server only words the answer; an answer that names a kilometre not in the facts is replaced by the rules' answer. It never changes a signal by itself.</p>
       <div className="chips" style={{ marginTop: 8 }}>
         <button className="btn small ghost" disabled={!!busy} onClick={() => run("fog")}>{busy === "fog" ? "Checking…" : "🌫️ Check fog risk (Agra, Delhi airports)"}</button>
         <button className="btn small ghost" disabled={!!busy} onClick={() => run("summary")}>{busy === "summary" ? "Writing…" : "📝 Draft shift handover"}</button>
@@ -421,6 +425,85 @@ function Situation({ state, counts, act }: { state: WorldState; counts: Record<s
       {!state.fogWatchActive && danger === 0 && open === 0 && (
         <button className="btn small" onClick={() => act("/api/scenario", { speed: 1 })}>▶ Foggy morning</button>
       )}
+    </div>
+  );
+}
+
+const SEV: Record<string, number> = { clear: 0, nodata: 1, slow: 2, hold: 3, danger: 4 };
+const TTL_MS = 20 * 60_000;
+const HOLD_MS = 10 * 60_000;
+const mmss = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+/**
+ * Trust and expiry for one block, in plain pills: what the signal rests on, when that evidence
+ * expires (20-minute rule), and the 10-minute hold that stops a block flickering between states.
+ */
+function TrustPills({ sig, state }: { sig: BlockSignal; state: WorldState }) {
+  const ev = state.readings.filter((r) => sig.evidence.includes(r.id));
+  const high = ev.filter((r) => TRUST[r.source] === "high");
+  const medSenders = new Set(ev.filter((r) => TRUST[r.source] === "medium").map((r) => r.senderId ?? r.id)).size;
+  const trust =
+    high.length ? { cls: "t-high", text: `Verified · ${[...new Set(high.map((r) => SOURCE_SAY[r.source] ?? r.source))].join(", ")}` }
+    : medSenders >= 2 ? { cls: "t-medium", text: `${medSenders} independent drivers agree` }
+    : ev.length ? { cls: "t-low", text: "1 report · unconfirmed, needs a second sender" }
+    : { cls: "t-none", text: "No live data · posted limit and zone rules only" };
+  const left = sig.dataAt ? sig.dataAt + TTL_MS - state.serverTime : null;
+  const inState = state.serverTime - sig.since;
+  return (
+    <div className="trust-pills" data-trust={trust.cls}>
+      <span className={`tp ${trust.cls}`}>{trust.text}</span>
+      {left != null && <span className="tp tp-time" title="Evidence older than 20 minutes is dropped; the block turns grey, never green">⏳ evidence expires in {mmss(left)}</span>}
+      {sig.state !== "clear" && sig.state !== "nodata" && (
+        <span className="tp tp-time" title="A better state must hold 10 minutes before it shows, so a block does not flicker">
+          🔒 {inState < HOLD_MS ? `clear-hold: no quick green for ${mmss(HOLD_MS - inState)}` : "better evidence must hold 10 min to change it"}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Pilot cost: one Azure B4ms VM (Central India, pay-as-you-go, with disk and IP), both pilot roads. */
+const PILOT = { usdMonth: 130, inrPerUsd: 85, km: 100 };
+
+/** What it takes to run this after the pilot, and who does what: visible to the agency, not buried in a README. */
+function PilotPanel({ state }: { state: WorldState }) {
+  const [st, setSt] = useState<{ model?: { reachable: boolean; model: string }; alertWebhook?: boolean; persistent?: boolean } | null>(null);
+  useEffect(() => { fetch("/api/status").then((r) => r.json()).then(setSt).catch(() => setSt({})); }, []);
+  const c = state.corridor;
+  const blocks = state.snapshot.signals.length;
+  const live = state.snapshot.signals.filter((s) => s.state !== "nodata").length;
+  const inrKm = Math.round((PILOT.usdMonth * PILOT.inrPerUsd) / PILOT.km);
+  const row = (ok: boolean | undefined, label: string, detail: string) => (
+    <li><span className={`dot ${ok ? "ok" : "off"}`} aria-hidden="true" /> <b>{label}</b> · {detail}</li>
+  );
+  return (
+    <div className="pilot-panel">
+      <div className="k hot-k">PILOT READINESS · WHAT IT TAKES TO RUN</div>
+      <div className="pilot-grid">
+        <div>
+          <ul className="pilot-list">
+            <li><b>Coverage</b> · km {c.kmStart}–{c.kmEnd}, {blocks} blocks (both directions), {live} with live evidence now</li>
+            <li><b>Running cost</b> · one Azure VM, model included: ≈ ${PILOT.usdMonth}/month ≈ <b>₹{inrKm} per km per month</b> over both pilot roads ({PILOT.km} km). No per-request AI fees.</li>
+            {row(true, "CAP 1.2 feed", "live at /api/cap for SACHET / NDMA")}
+            {row(st?.alertWebhook, "Alert webhook", st?.alertWebhook ? "connected" : "not set (ALERT_WEBHOOK_URL); alerts are exercises")}
+            {row(false, "SMS (DLT)", "needs the agency's DLT sender ID and template approval")}
+            {row(st?.model?.reachable, "Language model", st?.model?.reachable ? `${st.model.model} on this server` : "off: every feature uses its rules")}
+            {row(st?.persistent, "State on disk", st?.persistent ? "survives restarts" : "in memory (demo)")}
+          </ul>
+        </div>
+        <div>
+          <table className="roles">
+            <thead><tr><th>Who</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td>NHAI / State PWD engineer</td><td>Owns the road map and zones; reads hotspots; orders rumble strips, chevrons, studs</td></tr>
+              <tr><td>Control room officer</td><td>Approves public alerts, convoys, patrol dispatch (staff code)</td></tr>
+              <tr><td>Highway patrol</td><td>High-trust reports; the only “road clear” besides toll staff; enforcement at hotspots</td></tr>
+              <tr><td>Toll plaza staff</td><td>High-trust visibility and stopped-vehicle reports; convoy entry</td></tr>
+              <tr><td>Drivers</td><td>Medium-trust voice reports; need two senders to count</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

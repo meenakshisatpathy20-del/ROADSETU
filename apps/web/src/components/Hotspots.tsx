@@ -90,7 +90,7 @@ export function Hotspots({ state, onPick }: { state: WorldState; onPick?: (block
                     style={{ left: `${(100 * (z.kmStart - c.kmStart)) / (c.kmEnd - c.kmStart)}%`, width: `${(100 * (z.kmEnd - z.kmStart)) / (c.kmEnd - c.kmStart)}%` }}
                     title={`${z.name}: ${z.kmh} km/h${z.heavyKmh ? `, heavy ${z.heavyKmh}` : ""} · ${z.source === "example" ? "example zone, not mapped yet" : "mapped in OpenStreetMap"}`}
                   >
-                    {z.kind === "school" ? "🏫" : z.kind === "market" ? "🛒" : z.kind === "curve" ? "↪" : "🏘"}<span className="hot-zname"> {z.name}{z.source === "example" ? " (example)" : ""}</span>
+                    {z.kind === "school" ? "🏫" : z.kind === "market" ? "🛒" : z.kind === "curve" ? "↪" : "🏘"}
                   </span>
                 ))}
               </div>
@@ -131,6 +131,19 @@ export function Hotspots({ state, onPick }: { state: WorldState; onPick?: (block
               ))}
             </div>
           </div>
+          {(c.zones ?? []).length > 0 && (
+            <div className="hot-row">
+              <span className="hot-lab" />
+              <div className="hot-zlist">
+                {c.zones!.map((z) => (
+                  <span key={z.name}>
+                    {z.kind === "school" ? "🏫" : z.kind === "market" ? "🛒" : z.kind === "curve" ? "↪" : "🏘"} km {z.kmStart}–{z.kmEnd} {z.name} · {z.kmh}
+                    {z.heavyKmh ? `/${z.heavyKmh}` : ""} km/h <em>{z.source === "example" ? "example" : "OSM"}</em>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="hot-tip" aria-live="polite">
             {hover ? (
               hover.secs < MIN_SECS ? (

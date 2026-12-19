@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { estimateVisibility, L, syntheticFogFrame, type Lang, type VisibilityEstimate } from "@roadsetu/brain";
+import { estimateVisibility, L, physicsMaxKmh, SIGHT_FACTOR, syntheticFogFrame, type Lang, type VehicleKind, type VisibilityEstimate } from "@roadsetu/brain";
 
 const W = 160, H = 120;
 
@@ -39,6 +39,13 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
   }, [lang]);
 
   function finish(list: VisibilityEstimate[]) {
+    // Night or glare in most frames: say so plainly, never a number.
+    const flagged = list.filter((e) => e.flag);
+    if (flagged.length >= 3) {
+      setEst({ visM: null, confidence: 0, note: flagged[0].note, flag: flagged[0].flag });
+      setStatus(L(lang, { hi: "कैमरा अभी भरोसेमंद नहीं", en: "Camera not reliable right now", pa: "ਕੈਮਰਾ ਹੁਣ ਭਰੋਸੇਯੋਗ ਨਹੀਂ", bn: "ক্যামেরা এখন নির্ভরযোগ্য নয়" }));
+      return;
+    }
     const good = list.filter((e) => e.visM != null && e.confidence >= 0.5).map((e) => e.visM!).sort((a, b) => a - b);
     if (good.length < 3) {
       setEst({ visM: null, confidence: 0, note: list.find((e) => e.note)?.note ?? null });
@@ -74,6 +81,17 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
     finish(list);
   }
 
+  /** A dark road with oncoming headlights: shows that the camera refuses glare instead of guessing. */
+  function sampleNight() {
+    const c = canvas.current;
+    if (!c) return;
+    const f = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < W * H; i++) f.set([28, 30, 38, 255], i * 4);
+    for (const [cx, cy] of [[70, 64], [88, 64]]) for (let y = cy - 4; y < cy + 4; y++) for (let x = cx - 6; x < cx + 6; x++) f.set([255, 255, 245, 255], (y * W + x) * 4);
+    c.getContext("2d")!.putImageData(new ImageData(f, W, H), 0, 0);
+    finish([0, 1, 2, 3, 4].map(() => estimateVisibility(f, W, H, { cameraHeightM: camH })));
+  }
+
   return (
     <div className="cam-fog" role="dialog" aria-label={L(lang, { hi: "कैमरे से दृश्यता", en: "Visibility from the camera", pa: "ਕੈਮਰੇ ਨਾਲ ਦਿੱਖ", bn: "ক্যামেরা দিয়ে দৃশ্যমানতা" })}>
       <div className="cam-view">
@@ -82,6 +100,32 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
         <span className="cam-horizon" aria-hidden="true" />
       </div>
       <b className="deva">{status}</b>
+      {!est && (
+        <span className="cam-guide deva">
+          {L(lang, {
+            hi: "फ़ोन सीधा रखें, सामने की सड़क की ओर · नतीजा मध्यम भरोसे का गिना जाएगा, जब तक कोई और पुष्टि न करे",
+            en: "Hold the phone level, pointed at the road ahead · counts as medium trust until someone else confirms",
+            pa: "ਫ਼ੋਨ ਸਿੱਧਾ ਰੱਖੋ, ਸਾਹਮਣੇ ਦੀ ਸੜਕ ਵੱਲ · ਨਤੀਜਾ ਦਰਮਿਆਨੇ ਭਰੋਸੇ ਦਾ, ਜਦੋਂ ਤੱਕ ਕੋਈ ਹੋਰ ਪੁਸ਼ਟੀ ਨਾ ਕਰੇ",
+            bn: "ফোন সোজা রাখুন, সামনের রাস্তার দিকে · অন্য কেউ নিশ্চিত না করা পর্যন্ত মাঝারি ভরসা",
+          })}
+        </span>
+      )}
+      {est?.flag && (
+        <div className="cam-warn deva" role="alert" data-flag={est.flag}>
+          ⚠ {L(lang, {
+            hi: est.flag === "glare" ? "रात/चकाचौंध: कैमरे की दृश्यता भरोसेमंद नहीं। बोलकर बताएँ; रात की गति का नियम लागू है।" : "बहुत अँधेरा: कैमरा दिन में ही धुंध नापता है। बोलकर बताएँ; रात की गति का नियम लागू है।",
+            en: est.flag === "glare" ? "Night / glare detected: camera visibility unreliable. Answer by voice; the night speed rule applies." : "Too dark: the camera measures fog only in daylight. Answer by voice; the night speed rule applies.",
+            pa: est.flag === "glare" ? "ਰਾਤ/ਚਮਕ: ਕੈਮਰੇ ਦੀ ਦਿੱਖ ਭਰੋਸੇਯੋਗ ਨਹੀਂ। ਬੋਲ ਕੇ ਦੱਸੋ; ਰਾਤ ਦਾ ਸਪੀਡ ਨਿਯਮ ਲਾਗੂ ਹੈ।" : "ਬਹੁਤ ਹਨੇਰਾ: ਕੈਮਰਾ ਦਿਨ ਵਿੱਚ ਹੀ ਧੁੰਦ ਮਾਪਦਾ ਹੈ। ਬੋਲ ਕੇ ਦੱਸੋ; ਰਾਤ ਦਾ ਸਪੀਡ ਨਿਯਮ ਲਾਗੂ ਹੈ।",
+            bn: est.flag === "glare" ? "রাত/ঝলক: ক্যামেরার দৃশ্যমানতা নির্ভরযোগ্য নয়। বলে জানান; রাতের গতির নিয়ম প্রযোজ্য।" : "খুব অন্ধকার: ক্যামেরা শুধু দিনে কুয়াশা মাপে। বলে জানান; রাতের গতির নিয়ম প্রযোজ্য।",
+          })}
+        </div>
+      )}
+      {est?.visM != null && (
+        <div className="cam-result" data-vis={est.visM}>
+          <span><b>{est.visM} m</b> {L(lang, { hi: "दृश्यता (Koschmieder: 3/β)", en: "visibility (Koschmieder: 3/β)", pa: "ਦਿੱਖ (Koschmieder: 3/β)", bn: "দৃশ্যমানতা (Koschmieder: 3/β)" })}</span>
+          <span>→ <b>≤ {Math.floor(physicsMaxKmh(est.visM * SIGHT_FACTOR, kind as VehicleKind) / 5) * 5} km/h</b> {L(lang, { hi: "पर इतने में रुक सकते हैं", en: "stops within it", pa: "'ਤੇ ਇੰਨੇ ਵਿੱਚ ਰੁਕ ਸਕਦੇ ਹੋ", bn: "গতিতে এর মধ্যে থামা যায়" })}</span>
+        </div>
+      )}
       {est?.visM != null ? (
         <div className="chips">
           <button className="btn small" onClick={() => onResult(est.visM!)}>{L(lang, { hi: `भेजें: ${est.visM} m`, en: `Send: ${est.visM} m`, pa: `ਭੇਜੋ: ${est.visM} m`, bn: `পাঠান: ${est.visM} m` })}</button>
@@ -94,6 +138,7 @@ export function CameraFog({ lang, kind, onResult, onClose }: { lang: Lang; kind:
             <>
               <button className="btn small ghost" onClick={() => sample(60)}>{L(lang, { hi: "डेमो: 60 m धुंध की तस्वीर", en: "Demo: generated 60 m fog frame", pa: "ਡੈਮੋ: 60 m ਧੁੰਦ ਦੀ ਤਸਵੀਰ", bn: "ডেমো: 60 m কুয়াশার ছবি" })}</button>
               <button className="btn small ghost" onClick={() => sample(180)}>{L(lang, { hi: "डेमो: 180 m", en: "Demo: 180 m", pa: "ਡੈਮੋ: 180 m", bn: "ডেমো: 180 m" })}</button>
+              <button className="btn small ghost" onClick={sampleNight}>{L(lang, { hi: "डेमो: रात, सामने की हेडलाइट", en: "Demo: night, oncoming headlights", pa: "ਡੈਮੋ: ਰਾਤ, ਸਾਹਮਣੇ ਦੀਆਂ ਹੈੱਡਲਾਈਟਾਂ", bn: "ডেমো: রাত, সামনের হেডলাইট" })}</button>
             </>
           )}
           <button className="btn small ghost" onClick={onClose}>{L(lang, { hi: "बंद करें", en: "Close", pa: "ਬੰਦ ਕਰੋ", bn: "বন্ধ করুন" })}</button>

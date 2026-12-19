@@ -39,6 +39,10 @@ export interface CabState {
   simulatedFleet: boolean;
   /** Ask the driver how far they can see (grey block, fog watch on). */
   askVisibility?: boolean;
+  /** A village, school, market or bend within 500 m ahead (or here), with car and heavy limits. */
+  zone?: { kind: "village" | "school" | "market" | "curve"; name: string; distanceM: number; kmh: number; carKmh: number; heavyKmh: number; source: "osm" | "example" | null } | null;
+  /** After dark on a road with no street lights. */
+  nightUnlit?: boolean;
 }
 
 export async function post<T = any>(path: string, body: unknown): Promise<T> {
