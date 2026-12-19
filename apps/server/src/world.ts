@@ -52,6 +52,7 @@ export const TRUST_BY_SOURCE: Record<Source, Trust> = {
   toll: "high",
   camera: "high",
   driver_voice: "medium",
+  phone_camera: "medium",
   phone_line: "medium",
   auto_flare: "medium",
   probe: "medium",
@@ -618,7 +619,7 @@ export class World {
     return { senderId: vehicleId, why: "driven" };
   }
 
-  reportVisibility(vehicleId: string, visM: number, net?: string): Reading | null {
+  reportVisibility(vehicleId: string, visM: number, net?: string, source: "driver_voice" | "phone_camera" = "driver_voice"): Reading | null {
     const me = this.positions.get(vehicleId);
     const now = this.clock();
     if (!me || !(visM >= 5 && visM <= 2000)) return null;
@@ -627,7 +628,7 @@ export class World {
     this.visAnswer.set(vehicleId, now);
     const who = this.senderFor(vehicleId, me.km, net);
     if (who.why !== "driven") this.log("report", `${vehicleId}: counted as ${who.why === "same-vehicle" ? `the same vehicle as ${who.senderId}` : "an anonymous citizen (has not driven this road yet)"}`);
-    return this.addReading({ kind: "visibility", source: "driver_voice", senderId: who.senderId, km: me.km, dir: me.dir, visM: Math.round(visM) });
+    return this.addReading({ kind: "visibility", source, senderId: who.senderId, km: me.km, dir: me.dir, visM: Math.round(visM) });
   }
 
   /** What one vehicle's cab should show now: the block signal, or a tail-light warning if more urgent. */

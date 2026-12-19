@@ -11,6 +11,8 @@ export type Source =
   | "toll"
   | "camera"
   | "driver_voice"
+  /** A visibility estimate from the phone camera (computer vision on the phone). */
+  | "phone_camera"
   | "phone_line"
   | "auto_flare"
   | "probe"

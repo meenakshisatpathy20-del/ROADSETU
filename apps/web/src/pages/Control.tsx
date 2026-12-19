@@ -6,7 +6,7 @@ import { Legend, Strip } from "../components/Strip";
 import { WinterScene } from "../components/WinterScene";
 import { Hotspots } from "../components/Hotspots";
 
-const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_line: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
+const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_camera: "medium", phone_line: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
 
 function ago(ms: number) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -18,6 +18,7 @@ const SOURCE_SAY: Record<string, string> = {
   toll: "🛂 Toll staff",
   camera: "📷 Camera",
   driver_voice: "🗣 Driver",
+  phone_camera: "📷 Phone camera",
   phone_line: "📞 Phone line",
   auto_flare: "⚠ Phone (hard stop)",
   probe: "📱 Moving phones",

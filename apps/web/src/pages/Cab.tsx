@@ -3,6 +3,7 @@ import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabSt
 import type { Corridor } from "@roadsetu/brain";
 import { deadReckon, haversineM, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneInWindow, zoneMessage, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
+import { CameraFog } from "../components/CameraFog";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
 
@@ -39,6 +40,7 @@ const T = {
     advisory: "सलाह मात्र · सड़क के संकेत और पुलिस के निर्देश सबसे ऊपर",
     route: "निकलने से पहले: अभी रास्ता कैसा है",
     co: "सहयात्री के लिए बटन",
+    camera: "कैमरे से धुंध नापें",
     end: "सफ़र खत्म",
     report: "सफ़र रिपोर्ट",
     useful: "क्या इस सफ़र में RoadSetu काम आया?",
@@ -81,6 +83,7 @@ const T = {
     advisory: "Advisory only · road signs and police instructions come first",
     route: "Before you leave: the road right now",
     co: "Buttons for a co-passenger",
+    camera: "Measure fog with the camera",
     end: "End trip",
     report: "Trip report",
     useful: "Was RoadSetu useful on this trip?",
@@ -462,10 +465,12 @@ export function Cab() {
   }
 
   /** A visibility answer, spoken or tapped: one medium-trust reading at this phone's position. */
-  function answerVisibility(visM: number) {
+  function answerVisibility(visM: number, camera = false) {
     setAsking(false);
-    intent("visibility", { visM });
+    setCam(false);
+    intent("visibility", camera ? { visM, camera: true } : { visM });
   }
+  const [cam, setCam] = useState(false);
 
   /** The screen must stay on while driving; the browser drops the lock whenever the page is hidden. */
   const wake = useRef<any>(null);
@@ -682,9 +687,11 @@ export function Cab() {
               <button key={label} onClick={() => answerVisibility(v as number)}>{label}</button>
             ))}
           </div>
+          <button className="cam-btn deva" onClick={() => setCam(true)}>📷 {t.camera}</button>
           <span className="note deva">{t.askVisHint}</span>
         </div>
       )}
+      {cam && <CameraFog lang={lang} kind={kind} onResult={(v) => answerVisibility(v, true)} onClose={() => setCam(false)} />}
       {reply && (
         <div className="note deva" role="status" style={{ margin: "0 12px 8px", padding: 10, borderRadius: 10, background: night ? "#12203a" : "var(--ice)", color: night ? "#dbe6f7" : "var(--navy)", fontSize: 15 }}>
           🔊 {reply}
@@ -702,6 +709,7 @@ export function Cab() {
             <button onClick={() => intent("ahead")}>{t.ahead}</button>
             <button onClick={() => intent("report_stop")}>{t.stop}</button>
             <button onClick={() => intent("help")}>{t.help}</button>
+            <button onClick={() => setCam(true)}>📷 {t.camera}</button>
           </>
         )}
       </div>
