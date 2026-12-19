@@ -106,12 +106,12 @@ export const STATE_LABEL: Record<string, { hi: string; en: string }> = {
   nodata: { hi: "जानकारी नहीं", en: "No data" },
 };
 
-export const KIND_LABEL: Record<VehicleKind, { hi: string; en: string; icon: string }> = {
-  car: { hi: "कार", en: "Car", icon: "🚗" },
-  truck: { hi: "ट्रक", en: "Truck", icon: "🚚" },
-  bus: { hi: "बस", en: "Bus", icon: "🚌" },
-  two_wheeler: { hi: "दो-पहिया", en: "Two-wheeler", icon: "🏍️" },
-  tractor: { hi: "ट्रैक्टर", en: "Tractor", icon: "🚜" },
+export const KIND_LABEL: Record<VehicleKind, { hi: string; en: string; pa: string; bn: string; icon: string }> = {
+  car: { hi: "कार", en: "Car", pa: "ਕਾਰ", bn: "গাড়ি", icon: "🚗" },
+  truck: { hi: "ट्रक", en: "Truck", pa: "ਟਰੱਕ", bn: "ট্রাক", icon: "🚚" },
+  bus: { hi: "बस", en: "Bus", pa: "ਬੱਸ", bn: "বাস", icon: "🚌" },
+  two_wheeler: { hi: "दो-पहिया", en: "Two-wheeler", pa: "ਦੋ-ਪਹੀਆ", bn: "দু-চাকা", icon: "🏍️" },
+  tractor: { hi: "ट्रैक्टर", en: "Tractor", pa: "ਟਰੈਕਟਰ", bn: "ট্রাক্টর", icon: "🚜" },
 };
 
 /** Staff codes are kept per world in this browser only (a sandbox's code is given to its creator). */

@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { KIND_LABEL, liveSocket, post, worldFromUrl, type CabMessage, type CabState, type VehicleKind, dirName } from "../api";
 import type { Corridor } from "@roadsetu/brain";
-import { deadReckon, haversineM, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneInWindow, zoneMessage, type SpeedSample } from "@roadsetu/brain";
+import { deadReckon, haversineM, L, LANG_LOCALE, type Lang, isVisibilityReport, nudgeDue, nudgePhrase, visibilityFromWords, zoneInWindow, zoneMessage, type SpeedSample } from "@roadsetu/brain";
 import { useTick, useWorld } from "../hooks";
 import { CameraFog } from "../components/CameraFog";
 import { Logo } from "../components/Header";
 import { CabScreen } from "../components/CabScreen";
 
-type Lang = "hi" | "en";
 const LOST_AFTER_MS = 20_000; // 4 missed heartbeats
 
-const T = {
-  hi: {
+const T_HI = {
     who: "आप क्या चला रहे हैं?",
     lang: "भाषा",
     start: "सफ़र शुरू करें",
@@ -53,8 +51,8 @@ const T = {
     within: "समय सलाह की गति के अंदर",
     nudges: "बार गति याद दिलाई",
     again: "नया सफ़र",
-  },
-  en: {
+  };
+const T_EN: typeof T_HI = {
     who: "What are you driving?",
     lang: "Language",
     start: "Start trip",
@@ -96,18 +94,111 @@ const T = {
     within: "of the time within the advised max",
     nudges: "speed reminders",
     again: "New trip",
-  },
+  };
+const T_PA: typeof T_HI = {
+    who: "ਤੁਸੀਂ ਕੀ ਚਲਾ ਰਹੇ ਹੋ?",
+    lang: "ਭਾਸ਼ਾ",
+    start: "ਸਫ਼ਰ ਸ਼ੁਰੂ ਕਰੋ",
+    mount: "ਫ਼ੋਨ ਨੂੰ ਹੋਲਡਰ ਵਿੱਚ ਲਾਓ। ਚੱਲਦੇ ਸਮੇਂ ਸਕ੍ਰੀਨ ਨਾ ਛੂਹੋ, ਬੋਲ ਕੇ ਪੁੱਛੋ।",
+    demo: "ਡੈਮੋ ਡਰਾਈਵ (ਸਿਮੂਲੇਟਿਡ): ਗੱਡੀ ਘਟਨਾ ਤੋਂ ਕੁਝ km ਪਹਿਲਾਂ ਤੋਂ ਚੱਲੇਗੀ, ਅਸਲ ਸਮੇਂ ਤੋਂ 4 ਗੁਣਾ ਤੇਜ਼।",
+    demoBtn: "ਡੈਮੋ ਡਰਾਈਵ",
+    gpsBtn: "ਅਸਲ ਡਰਾਈਵ (GPS)",
+    gps: "ਅਸਲ ਡਰਾਈਵ: ਤੁਹਾਡੇ ਫ਼ੋਨ ਦਾ GPS ਤੁਹਾਡੀ km ਅਤੇ ਦਿਸ਼ਾ ਦੱਸਦਾ ਹੈ (OpenStreetMap ਦੀ ਅਸਲ ਸੜਕ ਰੇਖਾ 'ਤੇ)। ਲੋਕੇਸ਼ਨ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ।",
+    lost: "ਸਿਗਨਲ ਨਹੀਂ ਮਿਲ ਰਿਹਾ",
+    lostLine: "ਜੋ ਦਿਸੇ ਉਸ ਹਿਸਾਬ ਨਾਲ ਚੱਲੋ · ਧੁੰਦ ਵਿੱਚ ਹੌਲੀ ਚੱਲੋ",
+    ack: "ਠੀਕ ਹੈ",
+    ahead: "ਅੱਗੇ ਕੀ ਹੈ?",
+    stop: "ਗੱਡੀ ਰੁਕੀ ਹੈ",
+    help: "ਮਦਦ",
+    mic: "🎤 ਬੋਲੋ",
+    listening: "🎤 ਸੁਣ ਰਿਹਾ ਹੈ…",
+    notHeard: "ਸੁਣਾਈ ਨਹੀਂ ਦਿੱਤਾ। ਹੇਠਾਂ ਦਾ ਬਟਨ ਦਬਾਓ।",
+    notHeardLine: "ਸੁਣਾਈ ਨਹੀਂ ਦਿੱਤਾ · ਹੇਠਾਂ ਦਾ ਬਟਨ ਦਬਾਓ",
+    install: "📲 ਹੋਮ ਸਕ੍ਰੀਨ 'ਤੇ ਜੋੜੋ",
+    askVis: "ਕਿੰਨੀ ਦੂਰ ਤੱਕ ਦਿਸ ਰਿਹਾ ਹੈ?",
+    askVisSay: "ਕਿੰਨੀ ਦੂਰ ਤੱਕ ਦਿਸ ਰਿਹਾ ਹੈ? ਬੋਲੋ: ਪੰਜਾਹ, ਸੌ, ਜਾਂ ਦੋ ਸੌ।",
+    askVisHint: "ਬੋਲੋ: “ਪੰਜਾਹ”, “ਸੌ”, “ਦੋ ਸੌ” · ਜਾਂ ਸਾਥੀ ਬਟਨ ਦਬਾਏ",
+    visGiven: "ਵਾਰ ਦਿੱਖ ਦੱਸੀ",
+    data: "ਡਾਟਾ",
+    old: "ਪੁਰਾਣਾ",
+    advisory: "ਸਿਰਫ਼ ਸਲਾਹ · ਸੜਕ ਦੇ ਸੰਕੇਤ ਅਤੇ ਪੁਲਿਸ ਦੀਆਂ ਹਦਾਇਤਾਂ ਸਭ ਤੋਂ ਉੱਪਰ",
+    route: "ਨਿਕਲਣ ਤੋਂ ਪਹਿਲਾਂ: ਹੁਣ ਰਸਤਾ ਕਿਵੇਂ ਹੈ",
+    co: "ਸਾਥੀ ਯਾਤਰੀ ਲਈ ਬਟਨ",
+    camera: "ਕੈਮਰੇ ਨਾਲ ਧੁੰਦ ਮਾਪੋ",
+    end: "ਸਫ਼ਰ ਖ਼ਤਮ",
+    report: "ਸਫ਼ਰ ਰਿਪੋਰਟ",
+    useful: "ਕੀ ਇਸ ਸਫ਼ਰ ਵਿੱਚ RoadSetu ਕੰਮ ਆਇਆ?",
+    yes: "👍 ਹਾਂ",
+    no: "👎 ਨਹੀਂ",
+    whatWrong: "ਕੀ ਗੜਬੜ ਹੋਈ?",
+    issues: { too_many: "ਬਹੁਤ ਜ਼ਿਆਦਾ ਚੇਤਾਵਨੀਆਂ", wrong_place: "ਗਲਤ ਥਾਂ ਦੱਸਿਆ", could_not_hear: "ਸੁਣਾਈ ਨਹੀਂ ਦਿੱਤਾ", too_late: "ਦੇਰ ਨਾਲ ਦੱਸਿਆ" },
+    thanks: "ਧੰਨਵਾਦ! ਤੁਹਾਡਾ ਜਵਾਬ ਪਾਇਲਟ ਦੀ ਅਸਲ ਰਿਪੋਰਟ ਵਿੱਚ ਗਿਣਿਆ ਜਾਵੇਗਾ।",
+    warnings: "ਚੇਤਾਵਨੀਆਂ ਮਿਲੀਆਂ",
+    within: "ਸਮਾਂ ਸਲਾਹ ਦੀ ਸਪੀਡ ਦੇ ਅੰਦਰ",
+    nudges: "ਵਾਰ ਸਪੀਡ ਯਾਦ ਕਰਾਈ",
+    again: "ਨਵਾਂ ਸਫ਼ਰ",
+  };
+const T_BN: typeof T_HI = {
+    who: "আপনি কী চালাচ্ছেন?",
+    lang: "ভাষা",
+    start: "যাত্রা শুরু করুন",
+    mount: "ফোনটি হোল্ডারে রাখুন। চলার সময় স্ক্রিন ছোঁবেন না, বলে জিজ্ঞেস করুন।",
+    demo: "ডেমো ড্রাইভ (সিমুলেটেড): গাড়ি ঘটনার কয়েক km আগে থেকে চলবে, আসল সময়ের চেয়ে ৪ গুণ দ্রুত।",
+    demoBtn: "ডেমো ড্রাইভ",
+    gpsBtn: "আসল ড্রাইভ (GPS)",
+    gps: "আসল ড্রাইভ: আপনার ফোনের GPS আপনার km ও দিক জানায় (OpenStreetMap-এর আসল রাস্তার রেখায়)। লোকেশনের অনুমতি দিন।",
+    lost: "সংকেত পাওয়া যাচ্ছে না",
+    lostLine: "যা দেখছেন সেই মতো চালান · কুয়াশায় ধীরে চালান",
+    ack: "ঠিক আছে",
+    ahead: "সামনে কী আছে?",
+    stop: "গাড়ি থেমে আছে",
+    help: "সাহায্য",
+    mic: "🎤 বলুন",
+    listening: "🎤 শুনছি…",
+    notHeard: "শুনতে পাইনি। নিচের বোতাম টিপুন।",
+    notHeardLine: "শুনতে পাইনি · নিচের বোতাম টিপুন",
+    install: "📲 হোম স্ক্রিনে যোগ করুন",
+    askVis: "কত দূর পর্যন্ত দেখা যাচ্ছে?",
+    askVisSay: "কত দূর পর্যন্ত দেখা যাচ্ছে? বলুন: পঞ্চাশ, একশো, বা দুশো।",
+    askVisHint: "বলুন: “পঞ্চাশ”, “একশো”, “দুশো” · বা সহযাত্রী বোতাম টিপুন",
+    visGiven: "বার দৃশ্যমানতা জানিয়েছেন",
+    data: "তথ্য",
+    old: "পুরনো",
+    advisory: "শুধু পরামর্শ · রাস্তার সংকেত ও পুলিশের নির্দেশ সবার আগে",
+    route: "বেরোনোর আগে: এখন রাস্তা কেমন",
+    co: "সহযাত্রীর জন্য বোতাম",
+    camera: "ক্যামেরা দিয়ে কুয়াশা মাপুন",
+    end: "যাত্রা শেষ",
+    report: "যাত্রার রিপোর্ট",
+    useful: "এই যাত্রায় RoadSetu কি কাজে এসেছে?",
+    yes: "👍 হ্যাঁ",
+    no: "👎 না",
+    whatWrong: "কী সমস্যা হয়েছিল?",
+    issues: { too_many: "অনেক বেশি সতর্কতা", wrong_place: "ভুল জায়গা বলেছে", could_not_hear: "শুনতে পাইনি", too_late: "দেরিতে বলেছে" },
+    thanks: "ধন্যবাদ! আপনার উত্তর পাইলটের আসল রিপোর্টে গোনা হবে।",
+    warnings: "সতর্কতা পেয়েছেন",
+    within: "সময় পরামর্শের গতির মধ্যে",
+    nudges: "বার গতি মনে করানো হয়েছে",
+    again: "নতুন যাত্রা",
+  };
+const T: Record<Lang, typeof T_HI> = {
+  hi: T_HI,
+  en: T_EN,
+  pa: T_PA,
+  bn: T_BN,
 };
+
 
 /** Fixed voice intents, matched from what the driver says (Hindi, Hinglish or English). Never free text. */
 export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "confirm_crash" | "help" | "visibility" | null {
   const t = text.toLowerCase();
   if (isVisibilityReport(t)) return "visibility";
-  if (/accident|एक्सीडेंट|दुर्घटना|haan|हाँ|हां/.test(t)) return "confirm_crash";
-  if (/madad|मदद|help|bachao|बचाओ/.test(t)) return "help";
-  if (/ruk|रुक|stop|khada|खड़ा|band/.test(t)) return "report_stop";
-  if (/aage|आगे|ahead|kya hai|क्या है/.test(t)) return "ahead";
-  if (/theek|ठीक|ok|okay|samajh|समझ|haan ji/.test(t)) return "ack";
+  // Hindi, Hinglish, English, Punjabi (ਗੁਰਮੁਖੀ) and Bengali (বাংলা).
+  if (/accident|एक्सीडेंट|दुर्घटना|haan|हाँ|हां|ਹਾਦਸਾ|ਟੱਕਰ|ਐਕਸੀਡੈਂਟ|ਹਾਂ|দুর্ঘটনা|অ্যাক্সিডেন্ট|ধাক্কা|হ্যাঁ/.test(t)) return "confirm_crash";
+  if (/madad|मदद|help|bachao|बचाओ|ਮਦਦ|ਬਚਾਓ|সাহায্য|বাঁচাও/.test(t)) return "help";
+  if (/ruk|रुक|stop|khada|खड़ा|band|ਰੁਕ|ਖੜ੍ਹੀ|ਖ਼ਰਾਬ|থেমে|দাঁড়িয়ে|খারাপ/.test(t)) return "report_stop";
+  if (/aage|आगे|ahead|kya hai|क्या है|ਅੱਗੇ|ਕੀ ਹੈ|সামনে|কী আছে/.test(t)) return "ahead";
+  if (/theek|ठीक|ok|okay|samajh|समझ|haan ji|ਠੀਕ|ਸਮਝ|ঠিক|বুঝেছি/.test(t)) return "ack";
   return null;
 }
 
@@ -127,7 +218,7 @@ function speak(text: string, lang: Lang, interrupt = true) {
 function speakLocal(text: string, lang: Lang, interrupt = true) {
   if (!text || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang === "hi" ? "hi-IN" : "en-IN";
+  u.lang = LANG_LOCALE[lang];
   const voice = speechSynthesis.getVoices().find((v) => v.lang === u.lang) ?? speechSynthesis.getVoices().find((v) => v.lang.startsWith(lang));
   if (voice) u.voice = voice;
   u.rate = 0.95;
@@ -224,7 +315,7 @@ export function Cab() {
   async function start() {
     setErr("");
     earcon("info"); // unlocks audio on mobile browsers (needs a tap)
-    speak(lang === "hi" ? "RoadSetu shuru. Surakshit safar." : "RoadSetu started. Safe journey.", lang);
+    speak(L(lang, { hi: "RoadSetu shuru. Surakshit safar.", en: "RoadSetu started. Safe journey.", pa: "ਰੋਡਸੇਤੂ ਸ਼ੁਰੂ। ਸੁਰੱਖਿਅਤ ਸਫ਼ਰ।", bn: "রোডসেতু শুরু হল। নিরাপদে যাত্রা করুন।" }), lang);
     try {
       const r = await post<{ vehicleId: string; state: CabState }>("/api/cab/join", { world, kind, lang, mode, hurry: new URLSearchParams(location.search).has("hurry") });
       setVehicleId(r.vehicleId);
@@ -245,7 +336,7 @@ export function Cab() {
    */
   function startGps(id: string) {
     if (!("geolocation" in navigator)) {
-      setGpsNote(lang === "hi" ? "इस फ़ोन में GPS नहीं मिला।" : "No GPS on this device.");
+      setGpsNote(L(lang, { hi: "इस फ़ोन में GPS नहीं मिला।", en: "No GPS on this device.", pa: "ਇਸ ਫ਼ੋਨ ਵਿੱਚ GPS ਨਹੀਂ ਮਿਲਿਆ।", bn: "এই ফোনে GPS পাওয়া যায়নি।" }));
       return;
     }
     let speedNow = 0;
@@ -293,8 +384,8 @@ export function Cab() {
           const roadName = road?.corridor.shortName ?? road?.corridor.name ?? "";
           const span = road ? `km ${road.corridor.kmStart}–${road.corridor.kmEnd}` : "";
           setOffRoad(!r.onRoad);
-          if (!r.onRoad) setGpsNote(lang === "hi" ? `आप ${roadName} पर नहीं हैं। सड़क पर आते ही संकेत शुरू होंगे।` : `You are not on ${roadName}. Signals start once you are on it.`);
-          else if (!r.inPilot) setGpsNote(lang === "hi" ? `पायलट हिस्सा ${span} है। अभी आपके लिए डेटा नहीं।` : `The pilot stretch is ${span}. No data for your km yet.`);
+          if (!r.onRoad) setGpsNote(L(lang, { hi: `आप ${roadName} पर नहीं हैं। सड़क पर आते ही संकेत शुरू होंगे।`, en: `You are not on ${roadName}. Signals start once you are on it.`, pa: `ਤੁਸੀਂ ${roadName} 'ਤੇ ਨਹੀਂ ਹੋ। ਸੜਕ 'ਤੇ ਆਉਂਦੇ ਹੀ ਸੰਕੇਤ ਸ਼ੁਰੂ ਹੋਣਗੇ।`, bn: `আপনি ${roadName}-এ নেই। রাস্তায় উঠলেই সংকেত শুরু হবে।` }));
+          else if (!r.inPilot) setGpsNote(L(lang, { hi: `पायलट हिस्सा ${span} है। अभी आपके लिए डेटा नहीं।`, en: `The pilot stretch is ${span}. No data for your km yet.`, pa: `ਪਾਇਲਟ ਹਿੱਸਾ ${span} ਹੈ। ਹਾਲੇ ਤੁਹਾਡੇ ਲਈ ਡਾਟਾ ਨਹੀਂ।`, bn: `পাইলট অংশ ${span}। এখনও আপনার জন্য তথ্য নেই।` }));
           else setGpsNote("");
           if (r.state) {
             cabAt.current = Date.now();
@@ -305,7 +396,7 @@ export function Cab() {
           setGpsNote((e as Error).message);
         }
       },
-      (e) => setGpsNote(lang === "hi" ? `GPS चालू करें (${e.message})` : `Turn on location (${e.message})`),
+      (e) => setGpsNote(L(lang, { hi: `GPS चालू करें (${e.message})`, en: `Turn on location (${e.message})`, pa: `GPS ਚਾਲੂ ਕਰੋ (${e.message})`, bn: `GPS চালু করুন (${e.message})` })),
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
     );
   }
@@ -325,7 +416,7 @@ export function Cab() {
   const lost = vehicleId != null && Date.now() - lastBeat > LOST_AFTER_MS;
   const offline = lost && cab ? offlineView(cab, road?.corridor ?? savedCorridor(world), gpsSpeed.current, cabAt.current, lang) : null;
   const msg: CabMessage | null = offRoad
-    ? { state: "nodata", title: lang === "hi" ? "इस सड़क पर नहीं" : "Not on this road", line: gpsNote, big: null, maxKmh: null, spoken: "" }
+    ? { state: "nodata", title: L(lang, { hi: "इस सड़क पर नहीं", en: "Not on this road", pa: "ਇਸ ਸੜਕ 'ਤੇ ਨਹੀਂ", bn: "এই রাস্তায় নেই" }), line: gpsNote, big: null, maxKmh: null, spoken: "" }
     : lost
       ? offline?.msg ?? { state: "nodata", title: t.lost, line: t.lostLine, big: null, maxKmh: null, spoken: "" }
       : cab?.message ?? null;
@@ -341,7 +432,7 @@ export function Cab() {
     if (!lost) { lostSpoken.current = false; return; }
     if (lostSpoken.current || !vehicleId) return;
     lostSpoken.current = true;
-    announce("caution", lang === "hi" ? "RoadSetu ka signal nahin mil raha. Live chetavani band hai. Dhyaan se chalein." : "RoadSetu signal lost. Live warnings are off. Drive carefully.", lang, false);
+    announce("caution", L(lang, { hi: "RoadSetu ka signal nahin mil raha. Live chetavani band hai. Dhyaan se chalein.", en: "RoadSetu signal lost. Live warnings are off. Drive carefully.", pa: "ਰੋਡਸੇਤੂ ਦਾ ਸਿਗਨਲ ਨਹੀਂ ਮਿਲ ਰਿਹਾ। ਲਾਈਵ ਚੇਤਾਵਨੀ ਬੰਦ ਹੈ। ਧਿਆਨ ਨਾਲ ਚੱਲੋ।", bn: "রোডসেতুর সংকেত পাওয়া যাচ্ছে না। লাইভ সতর্কতা বন্ধ। সাবধানে চালান।" }), lang, false);
   });
 
   // Speak each new instruction once (fixed templates from the server; never generated text).
@@ -494,11 +585,11 @@ export function Cab() {
   function listen(answerMode = false) {
     const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!SR) {
-      setReply(lang === "hi" ? "इस ब्राउज़र में बोलकर पूछना उपलब्ध नहीं। बटन दबाएँ।" : "Voice input is not available in this browser. Use the buttons.");
+      setReply(L(lang, { hi: "इस ब्राउज़र में बोलकर पूछना उपलब्ध नहीं। बटन दबाएँ।", en: "Voice input is not available in this browser. Use the buttons.", pa: "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਬੋਲ ਕੇ ਪੁੱਛਣਾ ਉਪਲਬਧ ਨਹੀਂ। ਬਟਨ ਦਬਾਓ।", bn: "এই ব্রাউজারে বলে জিজ্ঞেস করা যায় না। বোতাম টিপুন।" }));
       return;
     }
     const rec = new SR();
-    rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
+    rec.lang = LANG_LOCALE[lang];
     rec.interimResults = false;
     rec.maxAlternatives = 3;
     setListening(true);
@@ -518,9 +609,9 @@ export function Cab() {
       if (hit) intent(hit);
       else if (server.model.reachable)
         post<{ intent: string | null; visM: number | null }>("/api/voice/understand", { world, text: texts[0] })
-          .then((r) => (r.intent === "visibility" && r.visM ? answerVisibility(r.visM) : r.intent ? intent(r.intent) : setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`)))
+          .then((r) => (r.intent === "visibility" && r.visM ? answerVisibility(r.visM) : r.intent ? intent(r.intent) : setReply(L(lang, { hi: `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”`, en: `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`, pa: `ਸਮਝ ਨਹੀਂ ਆਇਆ: “${texts[0]}”। ਕਹੋ: “ਅੱਗੇ ਕੀ ਹੈ?”`, bn: `বুঝতে পারিনি: “${texts[0]}”। বলুন: “সামনে কী আছে?”` }))))
           .catch(() => setReply(texts[0]));
-      else setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`);
+      else setReply(L(lang, { hi: `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”`, en: `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`, pa: `ਸਮਝ ਨਹੀਂ ਆਇਆ: “${texts[0]}”। ਕਹੋ: “ਅੱਗੇ ਕੀ ਹੈ?”`, bn: `বুঝতে পারিনি: “${texts[0]}”। বলুন: “সামনে কী আছে?”` }));
     };
     rec.onend = () => {
       setListening(false);
@@ -544,8 +635,11 @@ export function Cab() {
         <div>
           <p style={{ fontWeight: 700, margin: "0 0 8px" }}>{t.lang}</p>
           <div className="choice">
-            <button className={lang === "hi" ? "on" : ""} onClick={() => setLang("hi")}>हिंदी</button>
-            <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>English</button>
+            {([["hi", "हिंदी"], ["en", "English"], ["pa", "ਪੰਜਾਬੀ"], ["bn", "বাংলা"]] as [Lang, string][]).map(([l, name]) => (
+              <button key={l} className={lang === l ? "on" : ""} onClick={() => setLang(l)} aria-pressed={lang === l} lang={l}>
+                {name}
+              </button>
+            ))}
           </div>
         </div>
         <div>
@@ -568,8 +662,8 @@ export function Cab() {
         </div>
         {road?.corridor.layout === "divided" && (
           <p className="note" style={{ marginTop: -8 }}>
-            🚜 {lang === "hi" ? "एक्सप्रेसवे पर ट्रैक्टर की अनुमति नहीं।" : "Tractors are not allowed on expressways."}{" "}
-            <a href="/?road=rural">{lang === "hi" ? "गाँव की सड़क आज़माएँ →" : "Try the rural road →"}</a>
+            🚜 {L(lang, { hi: "एक्सप्रेसवे पर ट्रैक्टर की अनुमति नहीं।", en: "Tractors are not allowed on expressways.", pa: "ਐਕਸਪ੍ਰੈਸਵੇ 'ਤੇ ਟਰੈਕਟਰ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ।", bn: "এক্সপ্রেসওয়েতে ট্রাক্টরের অনুমতি নেই।" })}{" "}
+            <a href="/?road=rural">{L(lang, { hi: "गाँव की सड़क आज़माएँ →", en: "Try the rural road →", pa: "ਪਿੰਡ ਦੀ ਸੜਕ ਅਜ਼ਮਾਓ →", bn: "গ্রামের রাস্তা চেষ্টা করুন →" })}</a>
           </p>
         )}
         <p className="note" style={{ margin: 0 }}>{road?.corridor.name}</p>
@@ -597,7 +691,7 @@ export function Cab() {
                 <>
                   <p>{t.whatWrong}</p>
                   <div className="chips">
-                    {(Object.keys(t.issues) as (keyof typeof t.issues)[]).map((k) => (
+                    {(Object.keys(t.issues) as ("too_many" | "wrong_place" | "could_not_hear" | "too_late")[]).map((k) => (
                       <button key={k} className="btn small ghost" onClick={() => sendFeedback(false, k)}>{t.issues[k]}</button>
                     ))}
                   </div>
@@ -642,8 +736,8 @@ export function Cab() {
       {audioOnly && (
         <button className="audio-only" onClick={() => setAudioOnly(false)} aria-label="Show the screen">
           <span className={`edge ${state}`} />
-          <span>🔊 {lang === "hi" ? "सिर्फ़ आवाज़ · RoadSetu बोलकर बताएगा" : "Audio only · RoadSetu will speak"}</span>
-          <small>{lang === "hi" ? "स्क्रीन देखने के लिए छुएँ" : "Tap to show the screen"}</small>
+          <span>🔊 {L(lang, { hi: "सिर्फ़ आवाज़ · RoadSetu बोलकर बताएगा", en: "Audio only · RoadSetu will speak", pa: "ਸਿਰਫ਼ ਆਵਾਜ਼ · ਰੋਡਸੇਤੂ ਬੋਲ ਕੇ ਦੱਸੇਗਾ", bn: "শুধু শব্দ · রোডসেতু বলে জানাবে" })}</span>
+          <small>{L(lang, { hi: "स्क्रीन देखने के लिए छुएँ", en: "Tap to show the screen", pa: "ਸਕ੍ਰੀਨ ਦੇਖਣ ਲਈ ਛੂਹੋ", bn: "স্ক্রিন দেখতে ছুঁয়ে দিন" })}</small>
         </button>
       )}
       <div className="cab-bar">
@@ -729,10 +823,10 @@ function RouteCheck({ road, lang, t }: { road: import("../api").WorldState; lang
     const slow = sig.filter((s) => s.state === "slow");
     const span = (xs: typeof sig) => `km ${Math.min(...xs.map((x) => x.kmStart))}–${Math.max(...xs.map((x) => x.kmEnd))}`;
     const parts: string[] = [];
-    if (red.length) parts.push(lang === "hi" ? `🔴 खतरा ${span(red)}` : `🔴 danger ${span(red)}`);
-    if (hold.length) parts.push(lang === "hi" ? `🟣 बहुत कम दृश्यता ${span(hold)}` : `🟣 very low visibility ${span(hold)}`);
-    if (slow.length) parts.push(lang === "hi" ? `🟡 ${slow.length} km धीमे` : `🟡 ${slow.length} km slow`);
-    if (!parts.length) parts.push(sig.some((s) => s.state === "clear") ? (lang === "hi" ? "🟢 सामान्य" : "🟢 normal") : lang === "hi" ? "⚪ ताज़ा जानकारी नहीं" : "⚪ no fresh data");
+    if (red.length) parts.push(L(lang, { hi: `🔴 खतरा ${span(red)}`, en: `🔴 danger ${span(red)}`, pa: `🔴 ਖ਼ਤਰਾ ${span(red)}`, bn: `🔴 বিপদ ${span(red)}` }));
+    if (hold.length) parts.push(L(lang, { hi: `🟣 बहुत कम दृश्यता ${span(hold)}`, en: `🟣 very low visibility ${span(hold)}`, pa: `🟣 ਬਹੁਤ ਘੱਟ ਦਿੱਖ ${span(hold)}`, bn: `🟣 দৃশ্যমানতা খুব কম ${span(hold)}` }));
+    if (slow.length) parts.push(L(lang, { hi: `🟡 ${slow.length} km धीमे`, en: `🟡 ${slow.length} km slow`, pa: `🟡 ${slow.length} km ਹੌਲੀ`, bn: `🟡 ${slow.length} km ধীর` }));
+    if (!parts.length) parts.push(sig.some((s) => s.state === "clear") ? (L(lang, { hi: "🟢 सामान्य", en: "🟢 normal", pa: "🟢 ਆਮ", bn: "🟢 স্বাভাবিক" })) : L(lang, { hi: "⚪ ताज़ा जानकारी नहीं", en: "⚪ no fresh data", pa: "⚪ ਤਾਜ਼ਾ ਜਾਣਕਾਰੀ ਨਹੀਂ", bn: "⚪ নতুন তথ্য নেই" }));
     return parts.join(" · ");
   };
   return (
@@ -766,22 +860,22 @@ function offlineView(cab: CabState, corridor: Corridor | null, gpsKmh: number | 
   const elapsedS = (Date.now() - at) / 1000;
   const r = deadReckon({ km: cab.km, dir: cab.dir, lastKmh: cab.speedKmh, gpsKmh, elapsedS });
   const travelledM = r ? Math.abs(r.km - cab.km) * 1000 : 0;
-  const notes: string[] = [hi ? `सिग्नल नहीं · ${minutes} मिनट` : `No signal · ${minutes} min`];
+  const notes: string[] = [L(lang, { hi: `सिग्नल नहीं · ${minutes} मिनट`, en: `No signal · ${minutes} min`, pa: `ਸਿਗਨਲ ਨਹੀਂ · ${minutes} ਮਿੰਟ`, bn: `সংকেত নেই · ${minutes} মিনিট` })];
   if (r) {
     const pos = `km ${r.km.toFixed(1)} ± ${r.errM >= 1000 ? `${(r.errM / 1000).toFixed(1)} km` : `${Math.round(r.errM / 50) * 50} m`}`;
-    notes.push(r.unsure ? (hi ? `जगह पक्की नहीं (${pos}) · बोर्ड देखकर चलें` : `Position uncertain (${pos}) · go by the road signs`) : hi ? `अनुमान: ${pos}` : `Estimated ${pos}`);
+    notes.push(r.unsure ? (L(lang, { hi: `जगह पक्की नहीं (${pos}) · बोर्ड देखकर चलें`, en: `Position uncertain (${pos}) · go by the road signs`, pa: `ਥਾਂ ਪੱਕੀ ਨਹੀਂ (${pos}) · ਬੋਰਡ ਦੇਖ ਕੇ ਚੱਲੋ`, bn: `অবস্থান নিশ্চিত নয় (${pos}) · বোর্ড দেখে চালান` })) : L(lang, { hi: `अनुमान: ${pos}`, en: `Estimated ${pos}`, pa: `ਅੰਦਾਜ਼ਾ: ${pos}`, bn: `আনুমানিক: ${pos}` }));
   }
   if (cab.ahead && cab.ahead.distanceM - travelledM > 0)
-    notes.push(hi ? `पिछली ख़बर: लगभग ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km आगे खतरा` : `Last known: danger about ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km ahead`);
+    notes.push(L(lang, { hi: `पिछली ख़बर: लगभग ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km आगे खतरा`, en: `Last known: danger about ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km ahead`, pa: `ਪਿਛਲੀ ਖ਼ਬਰ: ਲਗਭਗ ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km ਅੱਗੇ ਖ਼ਤਰਾ`, bn: `শেষ খবর: প্রায় ${Math.round((cab.ahead.distanceM - travelledM) / 100) / 10} km সামনে বিপদ` }));
   const note = notes.join(" · ");
   const was = cab.message;
   // A red or hold from before the dropout stays until we know better.
-  if (was.state === "danger" || was.state === "hold") return { msg: { ...was, line: `${was.line} · ${hi ? "पिछली ख़बर" : "last known"}`, spoken: "" }, note };
+  if (was.state === "danger" || was.state === "hold") return { msg: { ...was, line: `${was.line} · ${L(lang, { hi: "पिछली ख़बर", en: "last known", pa: "ਪਿਛਲੀ ਖ਼ਬਰ", bn: "শেষ খবর" })}`, spoken: "" }, note };
   if (!r || !corridor) return { msg: null, note };
   // Any zone inside the error window counts, so the warning comes early, never late.
   const z = zoneInWindow(corridor, r, cab.dir, cab.kind, Date.now());
   if (!z) return { msg: null, note };
   const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
-  const line = r.unsure ? `${z.zone.name} · ${hi ? "आसपास हो सकता है" : "may be near"}` : m.line;
-  return { msg: { ...m, line: `${line} · ${hi ? "सहेजा नक्शा" : "saved map"}` }, note };
+  const line = r.unsure ? `${z.zone.name} · ${L(lang, { hi: "आसपास हो सकता है", en: "may be near", pa: "ਨੇੜੇ ਹੋ ਸਕਦਾ ਹੈ", bn: "কাছাকাছি হতে পারে" })}` : m.line;
+  return { msg: { ...m, line: `${line} · ${L(lang, { hi: "सहेजा नक्शा", en: "saved map", pa: "ਸੰਭਾਲਿਆ ਨਕਸ਼ਾ", bn: "সংরক্ষিত মানচিত্র" })}` }, note };
 }

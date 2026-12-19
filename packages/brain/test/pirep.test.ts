@@ -64,3 +64,18 @@ describe("visibility words: the number the driver says wins", () => {
     expect(visibilityFromWords("do sau meter")).toBe(200);
   });
 });
+
+describe("visibility words in Punjabi and Bengali", () => {
+  it("reads numbers in words and in native digits", async () => {
+    const { visibilityFromWords, isVisibilityReport } = await import("../src/pirep.js");
+    expect(visibilityFromWords("ਪੰਜਾਹ ਮੀਟਰ ਤੱਕ ਦਿਸਦਾ ਹੈ")).toBe(50);
+    expect(visibilityFromWords("ਦੋ ਸੌ")).toBe(200);
+    expect(visibilityFromWords("ਕੁਝ ਨਹੀਂ ਦਿਸਦਾ")).toBe(20);
+    expect(visibilityFromWords("প্রায় একশো মিটার দেখা যাচ্ছে")).toBe(100);
+    expect(visibilityFromWords("দুশো")).toBe(200);
+    expect(visibilityFromWords("৫০ মিটার")).toBe(50);
+    expect(visibilityFromWords("੮੦ ਮੀਟਰ")).toBe(80);
+    expect(visibilityFromWords("কিছুই দেখা যাচ্ছে না")).toBe(20);
+    expect(isVisibilityReport("চল্লিশ মিটার দেখা যাচ্ছে")).toBe(true);
+  });
+});

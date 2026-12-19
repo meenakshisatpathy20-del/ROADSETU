@@ -2,7 +2,14 @@ import { distanceAheadM } from "./corridor.js";
 import type { BlockSignal, SpeedZone, VehicleKind } from "./types.js";
 import type { TailLightAlert } from "./vehicles.js";
 
-export type Lang = "hi" | "en";
+/** Hindi, English, Punjabi (Gurmukhi) and Bengali: the languages of the north Indian fog belt. */
+export type Lang = "hi" | "en" | "pa" | "bn";
+export const LANGS: Lang[] = ["hi", "en", "pa", "bn"];
+/** Speech and recognition locale for each language. */
+export const LANG_LOCALE: Record<Lang, string> = { hi: "hi-IN", en: "en-IN", pa: "pa-IN", bn: "bn-IN" };
+export type Tr = Record<Lang, string>;
+/** One phrase in the driver's language. */
+export const L = (lang: Lang, t: Tr): string => t[lang] ?? t.hi;
 
 export interface CabMessage {
   state: BlockSignal["state"] | "tail";
@@ -49,64 +56,82 @@ export function roundDist(m: number): number {
   return Math.floor(x / 100) * 100;
 }
 
-const KIND_HI: Record<VehicleKind, string> = { car: "gaadi", truck: "truck", bus: "bus", two_wheeler: "do-pahiya", tractor: "tractor" };
-const KIND_EN: Record<VehicleKind, string> = { car: "car", truck: "truck", bus: "bus", two_wheeler: "two-wheeler", tractor: "tractor" };
+const KIND_WORD: Record<VehicleKind, Tr> = {
+  car: { hi: "gaadi", en: "car", pa: "ਗੱਡੀ", bn: "গাড়ি" },
+  truck: { hi: "truck", en: "truck", pa: "ਟਰੱਕ", bn: "ট্রাক" },
+  bus: { hi: "bus", en: "bus", pa: "ਬੱਸ", bn: "বাস" },
+  two_wheeler: { hi: "do-pahiya", en: "two-wheeler", pa: "ਦੋ-ਪਹੀਆ", bn: "দু-চাকা" },
+  tractor: { hi: "tractor", en: "tractor", pa: "ਟਰੈਕਟਰ", bn: "ট্রাক্টর" },
+};
+const KIND_HI_SCRIPT: Record<VehicleKind, string> = { car: "गाड़ी", truck: "ट्रक", bus: "बस", two_wheeler: "दो-पहिया", tractor: "ट्रैक्टर" };
 
 /** The message for one vehicle in one block. `myKm` is where the vehicle is now. */
 export function cabMessage(sig: BlockSignal, kind: VehicleKind, myKm: number, lang: Lang): CabMessage {
   const max = sig.maxKmh?.[kind] ?? null;
-  const hi = lang === "hi";
   switch (sig.state) {
     case "danger": {
       const d = sig.hazardKm == null ? null : Math.max(0, distanceAheadM(sig.dir, myKm, sig.hazardKm));
       const dist = d == null ? null : roundDist(d);
+      const m = max ?? 20;
       return {
         state: "danger",
-        title: hi ? "खतरा आगे" : "Danger ahead",
-        line: hi ? `वाहन रुका है · ${max ?? 20} तक धीमे` : `Vehicle stopped · slow to ${max ?? 20}`,
+        title: L(lang, { hi: "खतरा आगे", en: "Danger ahead", pa: "ਅੱਗੇ ਖ਼ਤਰਾ", bn: "সামনে বিপদ" }),
+        line: L(lang, { hi: `वाहन रुका है · ${m} तक धीमे`, en: `Vehicle stopped · slow to ${m}`, pa: `ਗੱਡੀ ਰੁਕੀ ਹੈ · ${m} ਤੱਕ ਹੌਲੀ`, bn: `গাড়ি থেমে আছে · ${m} পর্যন্ত ধীরে` }),
         big: dist == null ? null : `${dist} m`,
         maxKmh: max,
-        spoken: hi
-          ? `Khatra aage. Vaahan ruka hai${d == null ? "" : `, ${hiMetres(d)}`}. Speed ${hiNumber(max ?? 20)} tak kam karein.`
-          : `Danger ahead. A vehicle has stopped${dist == null ? "" : `, ${dist} metres ahead`}. Slow down to ${max ?? 20}.`,
+        spoken: L(lang, {
+          hi: `Khatra aage. Vaahan ruka hai${d == null ? "" : `, ${hiMetres(d)}`}. Speed ${hiNumber(m)} tak kam karein.`,
+          en: `Danger ahead. A vehicle has stopped${dist == null ? "" : `, ${dist} metres ahead`}. Slow down to ${m}.`,
+          pa: `ਅੱਗੇ ਖ਼ਤਰਾ। ਗੱਡੀ ਰੁਕੀ ਹੈ${dist == null ? "" : `, ${dist} ਮੀਟਰ ਅੱਗੇ`}। ਸਪੀਡ ${m} ਤੱਕ ਘਟਾਓ।`,
+          bn: `সামনে বিপদ। একটি গাড়ি থেমে আছে${dist == null ? "" : `, ${dist} মিটার সামনে`}। গতি ${m}-এ নামান।`,
+        }),
       };
     }
     case "hold":
       return {
         state: "hold",
-        title: hi ? "बहुत कम दृश्यता" : "Very low visibility",
-        line: hi ? "हैज़र्ड लाइट जलाएँ · कॉन्वॉय का पालन करें" : "Hazard lights on · follow the convoy",
+        title: L(lang, { hi: "बहुत कम दृश्यता", en: "Very low visibility", pa: "ਬਹੁਤ ਘੱਟ ਦਿੱਖ", bn: "দৃশ্যমানতা খুব কম" }),
+        line: L(lang, { hi: "हैज़र्ड लाइट जलाएँ · कॉन्वॉय का पालन करें", en: "Hazard lights on · follow the convoy", pa: "ਹੈਜ਼ਰਡ ਲਾਈਟ ਜਗਾਓ · ਕਾਨਵਾਏ ਦੇ ਪਿੱਛੇ ਚੱਲੋ", bn: "হ্যাজার্ড লাইট জ্বালান · কনভয়ের পিছনে চলুন" }),
         big: null,
         maxKmh: null,
-        spoken: hi
-          ? "Dekhne ki doori pachaas metre se kam hai. Hazard light jalaayein, beech sadak par na rukein, convoy ke saath chalein."
-          : "Visibility is under fifty metres. Hazard lights on. Do not stop in the carriageway. Follow the convoy.",
+        spoken: L(lang, {
+          hi: "Dekhne ki doori pachaas metre se kam hai. Hazard light jalaayein, beech sadak par na rukein, convoy ke saath chalein.",
+          en: "Visibility is under fifty metres. Hazard lights on. Do not stop in the carriageway. Follow the convoy.",
+          pa: "ਦਿੱਖ ਪੰਜਾਹ ਮੀਟਰ ਤੋਂ ਘੱਟ ਹੈ। ਹੈਜ਼ਰਡ ਲਾਈਟ ਜਗਾਓ, ਸੜਕ ਦੇ ਵਿਚਕਾਰ ਨਾ ਰੁਕੋ, ਕਾਨਵਾਏ ਦੇ ਨਾਲ ਚੱਲੋ।",
+          bn: "দৃশ্যমানতা পঞ্চাশ মিটারের কম। হ্যাজার্ড লাইট জ্বালান, রাস্তার মাঝে থামবেন না, কনভয়ের সঙ্গে চলুন।",
+        }),
       };
     case "slow":
       return {
         state: "slow",
-        title: hi ? "धीरे" : "Slow",
-        line: sig.visM != null ? (hi ? `दृश्यता लगभग ${sig.visM} m` : `Visibility about ${sig.visM} m`) : hi ? "आगे धीमा यातायात" : "Traffic slowing ahead",
+        title: L(lang, { hi: "धीरे", en: "Slow", pa: "ਹੌਲੀ", bn: "ধীরে" }),
+        line:
+          sig.visM != null
+            ? L(lang, { hi: `दृश्यता लगभग ${sig.visM} m`, en: `Visibility about ${sig.visM} m`, pa: `ਦਿੱਖ ਲਗਭਗ ${sig.visM} m`, bn: `দৃশ্যমানতা প্রায় ${sig.visM} m` })
+            : L(lang, { hi: "आगे धीमा यातायात", en: "Traffic slowing ahead", pa: "ਅੱਗੇ ਟ੍ਰੈਫ਼ਿਕ ਹੌਲੀ", bn: "সামনে যানবাহন ধীর" }),
         big: null,
         maxKmh: max,
-        spoken: hi
-          ? `Dheere chalein. ${max ? `${hiNumber(max)} se zyada nahin.` : ""}`
-          : `Slow down. ${max ? `Not more than ${max}.` : ""}`,
+        spoken: L(lang, {
+          hi: `Dheere chalein. ${max ? `${hiNumber(max)} se zyada nahin.` : ""}`,
+          en: `Slow down. ${max ? `Not more than ${max}.` : ""}`,
+          pa: `ਹੌਲੀ ਚੱਲੋ। ${max ? `${max} ਤੋਂ ਵੱਧ ਨਹੀਂ।` : ""}`,
+          bn: `ধীরে চালান। ${max ? `${max}-এর বেশি নয়।` : ""}`,
+        }),
       };
     case "nodata":
       return {
         state: "nodata",
-        title: hi ? "ताज़ा जानकारी नहीं" : "No fresh data",
-        line: hi ? "जो दिखे उसी हिसाब से चलें · धीरे चलें" : "Drive by what you can see · go slow",
+        title: L(lang, { hi: "ताज़ा जानकारी नहीं", en: "No fresh data", pa: "ਤਾਜ਼ਾ ਜਾਣਕਾਰੀ ਨਹੀਂ", bn: "নতুন তথ্য নেই" }),
+        line: L(lang, { hi: "जो दिखे उसी हिसाब से चलें · धीरे चलें", en: "Drive by what you can see · go slow", pa: "ਜੋ ਦਿਸੇ ਉਸ ਹਿਸਾਬ ਨਾਲ ਚੱਲੋ · ਹੌਲੀ ਚੱਲੋ", bn: "যা দেখছেন সেই মতো চালান · ধীরে চালান" }),
         big: null,
         maxKmh: null,
-        spoken: hi ? "Taaza jaankari nahin hai. Dhyaan se chalein." : "No fresh information. Drive carefully.",
+        spoken: L(lang, { hi: "Taaza jaankari nahin hai. Dhyaan se chalein.", en: "No fresh information. Drive carefully.", pa: "ਤਾਜ਼ਾ ਜਾਣਕਾਰੀ ਨਹੀਂ ਹੈ। ਧਿਆਨ ਨਾਲ ਚੱਲੋ।", bn: "নতুন তথ্য নেই। সাবধানে চালান।" }),
       };
     default:
       return {
         state: "clear",
-        title: hi ? "साफ़" : "Clear",
-        line: hi ? "आगे सामान्य यातायात" : "Normal traffic ahead",
+        title: L(lang, { hi: "साफ़", en: "Clear", pa: "ਸਾਫ਼", bn: "পরিষ্কার" }),
+        line: L(lang, { hi: "आगे सामान्य यातायात", en: "Normal traffic ahead", pa: "ਅੱਗੇ ਆਮ ਟ੍ਰੈਫ਼ਿਕ", bn: "সামনে স্বাভাবিক যানবাহন" }),
         big: null,
         maxKmh: max,
         spoken: "",
@@ -114,11 +139,11 @@ export function cabMessage(sig: BlockSignal, kind: VehicleKind, myKm: number, la
   }
 }
 
-const ZONE_WORD: Record<SpeedZone["kind"], { hi: string; hiSpoken: string; en: string }> = {
-  village: { hi: "गाँव", hiSpoken: "gaon", en: "Village" },
-  market: { hi: "बाज़ार", hiSpoken: "bazaar", en: "Market" },
-  school: { hi: "स्कूल", hiSpoken: "school", en: "School" },
-  curve: { hi: "तीखा मोड़", hiSpoken: "tez mod", en: "Sharp bend" },
+const ZONE_WORD: Record<SpeedZone["kind"], { title: Tr; spoken: Tr }> = {
+  village: { title: { hi: "गाँव", en: "Village", pa: "ਪਿੰਡ", bn: "গ্রাম" }, spoken: { hi: "gaon", en: "Village", pa: "ਪਿੰਡ", bn: "গ্রাম" } },
+  market: { title: { hi: "बाज़ार", en: "Market", pa: "ਬਾਜ਼ਾਰ", bn: "বাজার" }, spoken: { hi: "bazaar", en: "Market", pa: "ਬਾਜ਼ਾਰ", bn: "বাজার" } },
+  school: { title: { hi: "स्कूल", en: "School", pa: "ਸਕੂਲ", bn: "স্কুল" }, spoken: { hi: "school", en: "School", pa: "ਸਕੂਲ", bn: "স্কুল" } },
+  curve: { title: { hi: "तीखा मोड़", en: "Sharp bend", pa: "ਤਿੱਖਾ ਮੋੜ", bn: "তীক্ষ্ণ বাঁক" }, spoken: { hi: "tez mod", en: "Sharp bend", pa: "ਤਿੱਖਾ ਮੋੜ", bn: "তীক্ষ্ণ বাঁক" } },
 };
 
 /**
@@ -127,31 +152,41 @@ const ZONE_WORD: Record<SpeedZone["kind"], { hi: string; hiSpoken: string; en: s
  */
 export function zoneMessage(z: SpeedZone, kmh: number, distanceM: number, lang: Lang): CabMessage {
   const w = ZONE_WORD[z.kind];
-  const hi = lang === "hi";
-  const where = distanceM > 0 ? (hi ? `${roundDist(distanceM)} m आगे` : `in ${roundDist(distanceM)} m`) : hi ? "आप इसमें हैं" : "you are in it";
-  const people = z.kind === "curve" ? "" : hi ? " Log aur jaanwar sadak par ho sakte hain." : " People and animals may be on the road.";
+  const d = roundDist(distanceM);
+  const where =
+    distanceM > 0
+      ? L(lang, { hi: `${d} m आगे`, en: `in ${d} m`, pa: `${d} m ਅੱਗੇ`, bn: `${d} m সামনে` })
+      : L(lang, { hi: "आप इसमें हैं", en: "you are in it", pa: "ਤੁਸੀਂ ਇਸ ਵਿੱਚ ਹੋ", bn: "আপনি এর মধ্যে আছেন" });
+  const people =
+    z.kind === "curve"
+      ? ""
+      : L(lang, { hi: " Log aur jaanwar sadak par ho sakte hain.", en: " People and animals may be on the road.", pa: " ਲੋਕ ਅਤੇ ਜਾਨਵਰ ਸੜਕ 'ਤੇ ਹੋ ਸਕਦੇ ਹਨ।", bn: " রাস্তায় মানুষ ও পশু থাকতে পারে।" });
   return {
     state: "slow",
-    title: hi ? w.hi : w.en,
+    title: L(lang, w.title),
     line: `${z.name} · ${where}`,
     big: null,
     maxKmh: kmh,
-    spoken: hi
-      ? `Aage ${w.hiSpoken}, ${z.name}. Speed ${hiNumber(kmh)} tak rakhein.${people}`
-      : `${w.en} ahead, ${z.name}. Keep to ${kmh}.${people}`,
+    spoken:
+      L(lang, {
+        hi: `Aage ${w.spoken.hi}, ${z.name}. Speed ${hiNumber(kmh)} tak rakhein.`,
+        en: `${w.spoken.en} ahead, ${z.name}. Keep to ${kmh}.`,
+        pa: `ਅੱਗੇ ${w.spoken.pa}, ${z.name}। ਸਪੀਡ ${kmh} ਤੱਕ ਰੱਖੋ।`,
+        bn: `সামনে ${w.spoken.bn}, ${z.name}। গতি ${kmh}-এর মধ্যে রাখুন।`,
+      }) + people,
   };
 }
 
 export function tailLightMessage(a: TailLightAlert, lang: Lang): CabMessage {
   const d = roundDist(a.distanceM);
-  const hi = lang === "hi";
+  const k = KIND_WORD[a.otherKind];
   return {
     state: "tail",
-    title: hi ? "धीमा वाहन" : "Slow vehicle",
-    line: hi ? `आगे ${KIND_HI[a.otherKind]} · इसी तरफ़` : `${KIND_EN[a.otherKind]} ahead · same side`,
+    title: L(lang, { hi: "धीमा वाहन", en: "Slow vehicle", pa: "ਹੌਲੀ ਗੱਡੀ", bn: "ধীর গাড়ি" }),
+    line: L(lang, { hi: `आगे ${KIND_HI_SCRIPT[a.otherKind]} · इसी तरफ़`, en: `${k.en} ahead · same side`, pa: `ਅੱਗੇ ${k.pa} · ਇਸੇ ਪਾਸੇ`, bn: `সামনে ${k.bn} · একই দিকে` }),
     big: `${d} m`,
     maxKmh: null,
-    spoken: hi ? `Dheema vaahan, ${hiMetres(a.distanceM)} aage.` : `Slow ${KIND_EN[a.otherKind]}, ${d} metres ahead.`,
+    spoken: L(lang, { hi: `Dheema vaahan, ${hiMetres(a.distanceM)} aage.`, en: `Slow ${k.en}, ${d} metres ahead.`, pa: `ਹੌਲੀ ${k.pa}, ${d} ਮੀਟਰ ਅੱਗੇ।`, bn: `ধীর ${k.bn}, ${d} মিটার সামনে।` }),
   };
 }
 
@@ -169,19 +204,28 @@ export const DISTANT_SIGNAL_M = 5000;
 export function aheadNote(state: "danger" | "hold", distanceM: number, lang: Lang): AheadNote {
   const d = roundDist(distanceM);
   const km = d >= 1000 ? `${(d / 1000).toFixed(1).replace(".0", "")} km` : `${d} m`;
-  const hi = lang === "hi";
   if (state === "danger")
     return {
       state,
       distanceM: d,
-      text: hi ? `आगे ${km} पर खतरा · वाहन रुका है` : `Danger ${km} ahead · vehicle stopped`,
-      spoken: hi ? `Saavdhaan. ${hiMetres(distanceM)} aage vaahan ruka hai. Abhi se dheere ho jaayein.` : `Caution. A vehicle has stopped ${km} ahead. Start slowing down now.`,
+      text: L(lang, { hi: `आगे ${km} पर खतरा · वाहन रुका है`, en: `Danger ${km} ahead · vehicle stopped`, pa: `ਅੱਗੇ ${km} 'ਤੇ ਖ਼ਤਰਾ · ਗੱਡੀ ਰੁਕੀ ਹੈ`, bn: `সামনে ${km}-এ বিপদ · গাড়ি থেমে আছে` }),
+      spoken: L(lang, {
+        hi: `Saavdhaan. ${hiMetres(distanceM)} aage vaahan ruka hai. Abhi se dheere ho jaayein.`,
+        en: `Caution. A vehicle has stopped ${km} ahead. Start slowing down now.`,
+        pa: `ਸਾਵਧਾਨ। ${km} ਅੱਗੇ ਗੱਡੀ ਰੁਕੀ ਹੈ। ਹੁਣੇ ਤੋਂ ਹੌਲੀ ਹੋ ਜਾਓ।`,
+        bn: `সাবধান। ${km} সামনে একটি গাড়ি থেমে আছে। এখনই গতি কমান।`,
+      }),
     };
   return {
     state,
     distanceM: d,
-    text: hi ? `आगे ${km} पर बहुत कम दृश्यता` : `Very low visibility ${km} ahead`,
-    spoken: hi ? `Saavdhaan. ${hiMetres(distanceM)} aage dekhne ki doori bahut kam hai.` : `Caution. Very low visibility ${km} ahead.`,
+    text: L(lang, { hi: `आगे ${km} पर बहुत कम दृश्यता`, en: `Very low visibility ${km} ahead`, pa: `ਅੱਗੇ ${km} 'ਤੇ ਬਹੁਤ ਘੱਟ ਦਿੱਖ`, bn: `সামনে ${km}-এ দৃশ্যমানতা খুব কম` }),
+    spoken: L(lang, {
+      hi: `Saavdhaan. ${hiMetres(distanceM)} aage dekhne ki doori bahut kam hai.`,
+      en: `Caution. Very low visibility ${km} ahead.`,
+      pa: `ਸਾਵਧਾਨ। ${km} ਅੱਗੇ ਦਿੱਖ ਬਹੁਤ ਘੱਟ ਹੈ।`,
+      bn: `সাবধান। ${km} সামনে দৃশ্যমানতা খুব কম।`,
+    }),
   };
 }
 
@@ -199,23 +243,32 @@ export interface StopAdvice {
 }
 
 export function stopAdvice(kind: VehicleKind, lang: Lang): StopAdvice {
-  const bus = kind === "bus";
-  const two = kind === "two_wheeler";
-  if (lang === "hi") {
-    const out = bus
-      ? "यात्रियों को बाएँ दरवाज़े से उतारें"
-      : two
-        ? "बाइक किनारे लगाएँ, सड़क से हटें"
-        : "सब लोग बाएँ दरवाज़े से उतरें";
-    const steps = ["हैज़र्ड लाइट जलाएँ", out, "रेलिंग के पीछे जाएँ, गाड़ी के पीछे खड़े न हों", "मदद: 112 · हाईवे: 1033"];
-    return { title: "रुके हैं? पहले बाहर, सुरक्षित जगह", steps, speak: `रुके हैं तो ${steps[0]}। ${out}। रेलिंग के पीछे जाएँ। गाड़ी के पीछे खड़े न हों।` };
-  }
-  const out = bus ? "Get passengers out by the left door" : two ? "Move the bike to the edge, step off the road" : "Everyone out by the left door";
-  const steps = ["Hazard lights on", out, "Go behind the crash barrier; never stand behind a vehicle", "Help: 112 · Highway: 1033"];
-  return { title: "Stopped? Get out to safety first", steps, speak: `If you are stopped: ${steps[0]}. ${out}. Go behind the crash barrier. Do not stand behind the vehicle.` };
+  const v = kind === "bus" ? "bus" : kind === "two_wheeler" ? "two" : "car";
+  const OUT: Record<typeof v, Tr> = {
+    bus: { hi: "यात्रियों को बाएँ दरवाज़े से उतारें", en: "Get passengers out by the left door", pa: "ਸਵਾਰੀਆਂ ਨੂੰ ਖੱਬੇ ਦਰਵਾਜ਼ੇ ਤੋਂ ਉਤਾਰੋ", bn: "যাত্রীদের বাঁ দরজা দিয়ে নামান" },
+    two: { hi: "बाइक किनारे लगाएँ, सड़क से हटें", en: "Move the bike to the edge, step off the road", pa: "ਬਾਈਕ ਕਿਨਾਰੇ ਲਾਓ, ਸੜਕ ਤੋਂ ਹਟੋ", bn: "বাইক ধারে রাখুন, রাস্তা থেকে সরে যান" },
+    car: { hi: "सब लोग बाएँ दरवाज़े से उतरें", en: "Everyone out by the left door", pa: "ਸਾਰੇ ਖੱਬੇ ਦਰਵਾਜ਼ੇ ਤੋਂ ਉਤਰੋ", bn: "সবাই বাঁ দরজা দিয়ে নামুন" },
+  };
+  const out = L(lang, OUT[v]);
+  const steps = [
+    L(lang, { hi: "हैज़र्ड लाइट जलाएँ", en: "Hazard lights on", pa: "ਹੈਜ਼ਰਡ ਲਾਈਟ ਜਗਾਓ", bn: "হ্যাজার্ড লাইট জ্বালান" }),
+    out,
+    L(lang, { hi: "रेलिंग के पीछे जाएँ, गाड़ी के पीछे खड़े न हों", en: "Go behind the crash barrier; never stand behind a vehicle", pa: "ਰੇਲਿੰਗ ਦੇ ਪਿੱਛੇ ਜਾਓ, ਗੱਡੀ ਦੇ ਪਿੱਛੇ ਨਾ ਖੜ੍ਹੋ", bn: "রেলিংয়ের পিছনে যান, গাড়ির পিছনে দাঁড়াবেন না" }),
+    L(lang, { hi: "मदद: 112 · हाईवे: 1033", en: "Help: 112 · Highway: 1033", pa: "ਮਦਦ: 112 · ਹਾਈਵੇ: 1033", bn: "সাহায্য: 112 · হাইওয়ে: 1033" }),
+  ];
+  return {
+    title: L(lang, { hi: "रुके हैं? पहले बाहर, सुरक्षित जगह", en: "Stopped? Get out to safety first", pa: "ਰੁਕੇ ਹੋ? ਪਹਿਲਾਂ ਬਾਹਰ, ਸੁਰੱਖਿਅਤ ਥਾਂ", bn: "থেমে আছেন? আগে বাইরে, নিরাপদ জায়গায়" }),
+    steps,
+    speak: L(lang, {
+      hi: `रुके हैं तो ${steps[0]}। ${out}। रेलिंग के पीछे जाएँ। गाड़ी के पीछे खड़े न हों।`,
+      en: `If you are stopped: ${steps[0]}. ${out}. Go behind the crash barrier. Do not stand behind the vehicle.`,
+      pa: `ਰੁਕੇ ਹੋ ਤਾਂ ${steps[0]}। ${out}। ਰੇਲਿੰਗ ਦੇ ਪਿੱਛੇ ਜਾਓ। ਗੱਡੀ ਦੇ ਪਿੱਛੇ ਨਾ ਖੜ੍ਹੋ।`,
+      bn: `থেমে থাকলে ${steps[0]}। ${out}। রেলিংয়ের পিছনে যান। গাড়ির পিছনে দাঁড়াবেন না।`,
+    }),
+  };
 }
 
 /** The over-speed nudge, spoken after a short caution tone. */
 export function nudgePhrase(maxKmh: number, lang: Lang): string {
-  return lang === "hi" ? `Speed zyada hai. Yahan ${hiNumber(maxKmh)} tak.` : `Too fast. ${maxKmh} here.`;
+  return L(lang, { hi: `Speed zyada hai. Yahan ${hiNumber(maxKmh)} tak.`, en: `Too fast. ${maxKmh} here.`, pa: `ਸਪੀਡ ਜ਼ਿਆਦਾ ਹੈ। ਇੱਥੇ ${maxKmh} ਤੱਕ।`, bn: `গতি বেশি। এখানে ${maxKmh} পর্যন্ত।` });
 }

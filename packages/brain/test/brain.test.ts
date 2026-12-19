@@ -364,3 +364,19 @@ describe("public alerts for phones without the app (CAP 1.2 and SMS)", () => {
     expect(xml).not.toMatch(/&(?!amp;|lt;|gt;|quot;)/);
   });
 });
+
+describe("the cab speaks Punjabi and Bengali", () => {
+  it("gives the same speed in every language, in its own script", async () => {
+    const { cabMessage, nudgePhrase, stopAdvice } = await import("../src/phrases.js");
+    const sig = { id: "down-32", dir: "down", index: 32, kmStart: 127, kmEnd: 128, state: "danger", maxKmh: { car: 30, truck: 20, bus: 20, two_wheeler: 30, tractor: 20 }, hazardKm: 127.4, visM: null, reason: "", dataAt: 0 } as never;
+    for (const [lang, script] of [["pa", /[\u0A00-\u0A7F]/], ["bn", /[\u0980-\u09FF]/]] as const) {
+      const m = cabMessage(sig, "truck", 128.5, lang);
+      expect(m.maxKmh).toBe(20);
+      expect(m.title).toMatch(script);
+      expect(m.spoken).toMatch(script);
+      expect(m.spoken).toContain("20");
+      expect(nudgePhrase(40, lang)).toContain("40");
+      expect(stopAdvice("bus", lang).steps[3]).toContain("112");
+    }
+  });
+});

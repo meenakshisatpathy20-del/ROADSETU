@@ -141,6 +141,8 @@ export interface Notice {
   beforeKm: number;
   hi: string;
   en: string;
+  pa?: string;
+  bn?: string;
   until: number;
 }
 
@@ -569,6 +571,8 @@ export class World {
         beforeKm: p.atKm,
         hi: `कंट्रोल रूम: पेट्रोल गाड़ी km ${p.atKm} की ओर आ रही है। रास्ता दें।`,
         en: `Control room: a patrol is on its way to km ${p.atKm}. Give way.`,
+        pa: `ਕੰਟਰੋਲ ਰੂਮ: ਪੈਟਰੋਲ ਗੱਡੀ km ${p.atKm} ਵੱਲ ਆ ਰਹੀ ਹੈ। ਰਾਹ ਦਿਓ।`,
+        bn: `কন্ট্রোল রুম: প্যাট্রোল গাড়ি km ${p.atKm}-এর দিকে আসছে। পথ ছেড়ে দিন।`,
         until: now + 45 * 60_000,
       });
     if (approve && p.kind === "convoy")
@@ -577,6 +581,8 @@ export class World {
         beforeKm: p.atKm,
         hi: `कंट्रोल रूम: ${p.place === "Agra toll plaza" ? "आगरा टोल" : p.place === "Mathura toll plaza" ? "मथुरा टोल" : "टोल"} पर कॉन्वॉय। पेट्रोल गाड़ी के पीछे चलें।`,
         en: `Control room: convoy at the ${p.place}. Follow the patrol vehicle.`,
+        pa: `ਕੰਟਰੋਲ ਰੂਮ: ${p.place} 'ਤੇ ਕਾਨਵਾਏ। ਪੈਟਰੋਲ ਗੱਡੀ ਦੇ ਪਿੱਛੇ ਚੱਲੋ।`,
+        bn: `কন্ট্রোল রুম: ${p.place}-এ কনভয়। প্যাট্রোল গাড়ির পিছনে চলুন।`,
         until: now + 2 * 3600_000,
       });
     this.notify();
@@ -726,7 +732,7 @@ export class World {
 
   private noticeFor(me: VehiclePosition, lang: Lang, now: number): string | null {
     const n = this.notices.find((x) => x.until > now && x.dir === me.dir && distanceAheadM(me.dir, me.km, x.beforeKm) >= 0 && distanceAheadM(me.dir, me.km, x.beforeKm) <= 30_000);
-    return n ? (lang === "hi" ? n.hi : n.en) : null;
+    return n ? (lang === "en" ? n.en : lang === "pa" ? (n.pa ?? n.hi) : lang === "bn" ? (n.bn ?? n.hi) : n.hi) : null;
   }
 
   acknowledge(vehicleId: string) {

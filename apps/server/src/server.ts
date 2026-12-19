@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { chainage, CORRIDORS, directionOf, distanceAheadM, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, type RoadLine, type VehicleKind } from "@roadsetu/brain";
+import { chainage, CORRIDORS, directionOf, distanceAheadM, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, L, LANGS, type RoadLine, type VehicleKind } from "@roadsetu/brain";
 import { askAgent, fogBriefing, shiftSummary, understand } from "./agents.js";
 import { llmStatus } from "./llm.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
@@ -184,7 +184,7 @@ const isDir = (x: unknown): x is Dir => x === "up" || x === "down";
 /** Spoken answer to "aage kya hai?" (what's ahead?): the next 3 km, from the block states only. */
 function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
   const me = e.world.positions.get(vehicleId);
-  if (!me) return lang === "hi" ? "Aapki location nahin mili." : "Your location is not known.";
+  if (!me) return L(lang, { hi: "Aapki location nahin mili.", en: "Your location is not known.", pa: "ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਨਹੀਂ ਮਿਲੀ।", bn: "আপনার অবস্থান পাওয়া যায়নি।" });
   const ahead = e.world.snapshot.signals
     .filter((s) => s.dir === me.dir)
     .map((s) => ({ s, d: distanceAheadM(me.dir, me.km, me.dir === "up" ? s.kmStart : s.kmEnd) }))
@@ -196,20 +196,20 @@ function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
     const mine = e.world.signalAt(me.km, me.dir);
     const max = mine?.state === "danger" ? mine.maxKmh?.[me.kind] : null;
     if (!max)
-      return lang === "hi" ? `Aage ${d} metre par vaahan ruka hai. Abhi se dheere ho jaayein.` : `A vehicle has stopped ${d} metres ahead. Start slowing down now.`;
+      return L(lang, { hi: `Aage ${d} metre par vaahan ruka hai. Abhi se dheere ho jaayein.`, en: `A vehicle has stopped ${d} metres ahead. Start slowing down now.`, pa: `ਅੱਗੇ ${d} ਮੀਟਰ 'ਤੇ ਗੱਡੀ ਰੁਕੀ ਹੈ। ਹੁਣੇ ਤੋਂ ਹੌਲੀ ਹੋ ਜਾਓ।`, bn: `${d} মিটার সামনে একটি গাড়ি থেমে আছে। এখনই গতি কমান।` });
     const hiNum: Record<number, string> = { 20: "bees", 30: "tees", 40: "chaalis" };
-    return lang === "hi" ? `Aage ${d} metre par vaahan ruka hai. Speed ${hiNum[max] ?? max} tak rakhein.` : `A vehicle has stopped ${d} metres ahead. Keep to ${max}.`;
+    return L(lang, { hi: `Aage ${d} metre par vaahan ruka hai. Speed ${hiNum[max] ?? max} tak rakhein.`, en: `A vehicle has stopped ${d} metres ahead. Keep to ${max}.`, pa: `ਅੱਗੇ ${d} ਮੀਟਰ 'ਤੇ ਗੱਡੀ ਰੁਕੀ ਹੈ। ਸਪੀਡ ${max} ਤੱਕ ਰੱਖੋ।`, bn: `${d} মিটার সামনে একটি গাড়ি থেমে আছে। গতি ${max}-এর মধ্যে রাখুন।` });
   }
   const hold = ahead.find((x) => x.s.state === "hold");
-  if (hold) return lang === "hi" ? "Aage dekhne ki doori pachaas metre se kam hai. Convoy ke saath chalein." : "Visibility under fifty metres ahead. Follow the convoy.";
+  if (hold) return L(lang, { hi: "Aage dekhne ki doori pachaas metre se kam hai. Convoy ke saath chalein.", en: "Visibility under fifty metres ahead. Follow the convoy.", pa: "ਅੱਗੇ ਦਿੱਖ ਪੰਜਾਹ ਮੀਟਰ ਤੋਂ ਘੱਟ ਹੈ। ਕਾਨਵਾਏ ਦੇ ਨਾਲ ਚੱਲੋ।", bn: "সামনে দৃশ্যমানতা পঞ্চাশ মিটারের কম। কনভয়ের সঙ্গে চলুন।" });
   const slow = ahead.find((x) => x.s.state === "slow");
   if (slow) {
     const max = slow.s.maxKmh?.[me.kind];
-    return lang === "hi" ? `Aage dheema chalna hai${max ? `, ${max} se zyada nahin` : ""}.` : `Slow ahead${max ? `, not more than ${max}` : ""}.`;
+    return L(lang, { hi: `Aage dheema chalna hai${max ? `, ${max} se zyada nahin` : ""}.`, en: `Slow ahead${max ? `, not more than ${max}` : ""}.`, pa: `ਅੱਗੇ ਹੌਲੀ ਚੱਲਣਾ ਹੈ${max ? `, ${max} ਤੋਂ ਵੱਧ ਨਹੀਂ` : ""}।`, bn: `সামনে ধীরে চালাতে হবে${max ? `, ${max}-এর বেশি নয়` : ""}।` });
   }
   const nodata = ahead.find((x) => x.s.state === "nodata");
-  if (nodata) return lang === "hi" ? "Aage ki taaza jaankari nahin hai. Dhyaan se chalein." : "No fresh information ahead. Drive carefully.";
-  return lang === "hi" ? "Agle teen kilometre saaf hain." : "The next three kilometres are clear.";
+  if (nodata) return L(lang, { hi: "Aage ki taaza jaankari nahin hai. Dhyaan se chalein.", en: "No fresh information ahead. Drive carefully.", pa: "ਅੱਗੇ ਦੀ ਤਾਜ਼ਾ ਜਾਣਕਾਰੀ ਨਹੀਂ ਹੈ। ਧਿਆਨ ਨਾਲ ਚੱਲੋ।", bn: "সামনের নতুন তথ্য নেই। সাবধানে চালান।" });
+  return L(lang, { hi: "Agle teen kilometre saaf hain.", en: "The next three kilometres are clear.", pa: "ਅਗਲੇ ਤਿੰਨ ਕਿਲੋਮੀਟਰ ਸਾਫ਼ ਹਨ।", bn: "পরের তিন কিলোমিটার পরিষ্কার।" });
 }
 
 /** The public origin of this server as the caller sees it (a reverse proxy such as Caddy sets the forwarded headers). */
@@ -325,7 +325,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === "/api/cab/join") {
     const kind: VehicleKind = KINDS.includes(body.kind) ? body.kind : "car";
     if (kind === "tractor" && c.layout === "divided") return json(res, 400, { error: "Tractors are not allowed on expressways. Try the rural road." });
-    const lang: Lang = body.lang === "en" ? "en" : "hi";
+    const lang: Lang = LANGS.includes(body.lang) ? body.lang : "hi";
     if (e.sim.vehicles.filter((v) => v.id.startsWith("phone-")).length >= MAX_DEMO_PHONES) return json(res, 503, { error: "This road is full of demo phones right now. Open your own sandbox from the home page." });
     const vehicleId = `phone-${kind}-${Math.random().toString(36).slice(2, 7)}`;
     const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart + (c.kmEnd - c.kmStart) * 0.5;
@@ -400,45 +400,49 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 
   if (path === "/api/voice") {
     const id = String(body.vehicleId ?? "");
-    const lang: Lang = body.lang === "en" ? "en" : "hi";
+    const lang: Lang = LANGS.includes(body.lang) ? body.lang : "hi";
     const me = e.world.positions.get(id);
     if (!me) return json(res, 404, { error: "Unknown vehicle" });
     switch (body.intent) {
       case "ack":
         e.world.acknowledge(id);
-        return json(res, 200, { reply: lang === "hi" ? "Theek hai, dhyaan se." : "Acknowledged. Drive carefully." });
+        return json(res, 200, { reply: L(lang, { hi: "Theek hai, dhyaan se.", en: "Acknowledged. Drive carefully.", pa: "ਠੀਕ ਹੈ, ਧਿਆਨ ਨਾਲ।", bn: "ঠিক আছে, সাবধানে চালান।" }) });
       case "ahead":
         e.world.log("voice", `"Aage kya hai?" from ${id}`);
         return json(res, 200, { reply: aheadSummary(e, id, lang) });
       case "report_stop":
         e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: e.world.senderFor(id, me.km, citizenId(req)).senderId, km: Math.round((me.km + (me.dir === "up" ? 0.1 : -0.1)) * 10) / 10, dir: me.dir });
-        return json(res, 200, { reply: lang === "hi" ? "Dhanyavaad. Peeche ki gaadiyon ko bata diya jaayega. Aap ruke hain to hazard light jalayen aur railing ke peeche jaayein." : "Thank you. Vehicles behind will be warned. If you stop, hazard lights on and get behind the barrier." });
+        return json(res, 200, { reply: L(lang, { hi: "Dhanyavaad. Peeche ki gaadiyon ko bata diya jaayega. Aap ruke hain to hazard light jalayen aur railing ke peeche jaayein.", en: "Thank you. Vehicles behind will be warned. If you stop, hazard lights on and get behind the barrier.", pa: "ਧੰਨਵਾਦ। ਪਿੱਛੇ ਦੀਆਂ ਗੱਡੀਆਂ ਨੂੰ ਦੱਸਿਆ ਜਾਵੇਗਾ। ਜੇ ਤੁਸੀਂ ਰੁਕੇ ਹੋ ਤਾਂ ਹੈਜ਼ਰਡ ਲਾਈਟ ਜਗਾਓ ਅਤੇ ਰੇਲਿੰਗ ਦੇ ਪਿੱਛੇ ਜਾਓ।", bn: "ধন্যবাদ। পিছনের গাড়িগুলিকে জানানো হবে। থেমে থাকলে হ্যাজার্ড লাইট জ্বালান এবং রেলিংয়ের পিছনে যান।" }) });
       case "confirm_crash":
         e.world.addReading({ kind: "stopped", source: "driver_voice", senderId: e.world.senderFor(id, me.km, citizenId(req)).senderId, km: me.km, dir: me.dir });
         // First the warning behind, then what keeps this driver alive: out of the vehicle, behind the barrier.
         return json(res, 200, {
-          reply:
-            lang === "hi"
-              ? `Peeche ki gaadiyon ko khatra bataya ja raha hai. ${me.kind === "bus" ? "Yatriyon ko" : "Sab log"} baayein darwaze se utar kar railing ke peeche jaayein. Gaadi ke peeche khade na hon. 112 par call karein.`
-              : `Warning vehicles behind you. ${me.kind === "bus" ? "Get passengers" : "Everyone"} out by the left door and behind the crash barrier. Do not stand behind the vehicle. Call 112.`,
+          reply: L(lang, {
+            hi: `Peeche ki gaadiyon ko khatra bataya ja raha hai. ${me.kind === "bus" ? "Yatriyon ko" : "Sab log"} baayein darwaze se utar kar railing ke peeche jaayein. Gaadi ke peeche khade na hon. 112 par call karein.`,
+            en: `Warning vehicles behind you. ${me.kind === "bus" ? "Get passengers" : "Everyone"} out by the left door and behind the crash barrier. Do not stand behind the vehicle. Call 112.`,
+            pa: `ਪਿੱਛੇ ਦੀਆਂ ਗੱਡੀਆਂ ਨੂੰ ਖ਼ਤਰਾ ਦੱਸਿਆ ਜਾ ਰਿਹਾ ਹੈ। ${me.kind === "bus" ? "ਸਵਾਰੀਆਂ ਨੂੰ" : "ਸਾਰੇ"} ਖੱਬੇ ਦਰਵਾਜ਼ੇ ਤੋਂ ਉਤਰ ਕੇ ਰੇਲਿੰਗ ਦੇ ਪਿੱਛੇ ਜਾਓ। ਗੱਡੀ ਦੇ ਪਿੱਛੇ ਨਾ ਖੜ੍ਹੋ। 112 'ਤੇ ਕਾਲ ਕਰੋ।`,
+            bn: `পিছনের গাড়িগুলিকে বিপদের কথা জানানো হচ্ছে। ${me.kind === "bus" ? "যাত্রীদের" : "সবাই"} বাঁ দরজা দিয়ে নেমে রেলিংয়ের পিছনে যান। গাড়ির পিছনে দাঁড়াবেন না। 112-এ ফোন করুন।`,
+          }),
         });
       case "visibility": {
         const visM = Number(body.visM);
         const camera = body.camera === true;
         const r = e.world.reportVisibility(id, visM, citizenId(req), camera ? "phone_camera" : "driver_voice");
-        if (!r) return json(res, 429, { reply: lang === "hi" ? "Aapki jaankari mil chuki hai. Dhanyavaad." : "We already have your report. Thank you." });
+        if (!r) return json(res, 429, { reply: L(lang, { hi: "Aapki jaankari mil chuki hai. Dhanyavaad.", en: "We already have your report. Thank you.", pa: "ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਮਿਲ ਚੁੱਕੀ ਹੈ। ਧੰਨਵਾਦ।", bn: "আপনার তথ্য পেয়েছি। ধন্যবাদ।" }) });
         return json(res, 200, {
-          reply:
-            lang === "hi"
-              ? `${camera ? "Camera se" : "Dhanyavaad."} Lagbhag ${r.visM} meter. Doosri gaadi ki pushti par yeh peeche ki gaadiyon ko bataya jaayega.`
-              : `${camera ? "Camera reading" : "Thank you"}: about ${r.visM} metres. Once another driver agrees, vehicles behind will be told.`,
+          reply: L(lang, {
+            hi: `${camera ? "Camera se" : "Dhanyavaad."} Lagbhag ${r.visM} meter. Doosri gaadi ki pushti par yeh peeche ki gaadiyon ko bataya jaayega.`,
+            en: `${camera ? "Camera reading" : "Thank you"}: about ${r.visM} metres. Once another driver agrees, vehicles behind will be told.`,
+            pa: `${camera ? "ਕੈਮਰੇ ਤੋਂ:" : "ਧੰਨਵਾਦ।"} ਲਗਭਗ ${r.visM} ਮੀਟਰ। ਦੂਜੀ ਗੱਡੀ ਦੀ ਪੁਸ਼ਟੀ 'ਤੇ ਪਿੱਛੇ ਦੀਆਂ ਗੱਡੀਆਂ ਨੂੰ ਦੱਸਿਆ ਜਾਵੇਗਾ।`,
+            bn: `${camera ? "ক্যামেরা অনুযায়ী" : "ধন্যবাদ।"} প্রায় ${r.visM} মিটার। আরেকটি গাড়ি নিশ্চিত করলে পিছনের গাড়িগুলিকে জানানো হবে।`,
+          }),
         });
       }
       case "help":
         e.world.log("voice", `"Madad" from ${id} at km ${me.km.toFixed(1)}: control room alerted`);
         // The control room sees it as a decision waiting, not only a log line.
         e.world.proposePatrol(me.km, me.dir, "A driver asked for help (said “madad”). Call back through the helpline, or send the nearest patrol.", [`${id} at km ${me.km.toFixed(1)}`], "rules", "Driver's help request");
-        return json(res, 200, { reply: lang === "hi" ? "Control room ko bata diya hai. Emergency ke liye 112 par call karein." : "The control room has been told. For an emergency call 112." });
+        return json(res, 200, { reply: L(lang, { hi: "Control room ko bata diya hai. Emergency ke liye 112 par call karein.", en: "The control room has been told. For an emergency call 112.", pa: "ਕੰਟਰੋਲ ਰੂਮ ਨੂੰ ਦੱਸ ਦਿੱਤਾ ਹੈ। ਐਮਰਜੈਂਸੀ ਲਈ 112 'ਤੇ ਕਾਲ ਕਰੋ।", bn: "কন্ট্রোল রুমকে জানানো হয়েছে। জরুরি প্রয়োজনে 112-এ ফোন করুন।" }) });
       default:
         return json(res, 400, { error: "Unknown intent" });
     }
