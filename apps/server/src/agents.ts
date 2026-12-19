@@ -358,7 +358,7 @@ function patrolPick(w: World): { km: number; dir: "up" | "down"; why: string } |
  *  - the model writes two or three sentences from those facts, in the officer's language;
  *  - the answer is used only if every km it names is in the facts; otherwise the rules answer.
  */
-export async function askAgent(w: World, question: string, opts: { metars?: Metar[]; maxSteps?: number } = {}): Promise<AgentAnswer> {
+export async function askAgent(w: World, question: string, opts: { metars?: Metar[]; maxSteps?: number; useModel?: boolean } = {}): Promise<AgentAnswer> {
   const q = question.slice(0, 300);
   const lang = questionLanguage(q);
   const wantsPatrol = /patrol|गश्त|पेट्रोल|police|pcr|kahan bhej|where.*send/i.test(q);
@@ -432,7 +432,7 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
 
   // 3. The model writes; the fact check decides whether its words are used.
   const langLine = lang === "hinglish" ? "Answer in Hinglish: simple Hindi written in English letters." : "Answer in English.";
-  const r = await chat(
+  const r = opts.useModel === false ? null : await chat(
     [
       {
         role: "system",

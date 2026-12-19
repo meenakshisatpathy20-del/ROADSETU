@@ -304,6 +304,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const e = getWorld(url.searchParams.get("world"));
     if (!e) return json(res, 404, { error: "Unknown world" });
     refreshWeather();
+    // model=0: the rules' brief at once (the 1-click test shows it without waiting for the model).
+    if (url.searchParams.get("model") === "0") return json(res, 200, await fusionBrief(e.world, { useModel: false }));
     const now = Date.now();
     const c = fusionCache.get(e.world.id);
     if (c && now - c.at < 30_000) return json(res, 200, await c.value);
@@ -539,7 +541,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const q = String(body.question ?? "").trim();
     if (!q) return json(res, 400, { error: "Ask a question" });
     e.world.log("voice", `Officer asked the Setu agent: "${q.slice(0, 120)}"`);
-    return json(res, 200, await askAgent(e.world, q));
+    return json(res, 200, await askAgent(e.world, q, { useModel: body.useModel !== false }));
   }
 
   if (path === "/api/fogcheck") {

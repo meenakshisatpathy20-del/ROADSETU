@@ -119,7 +119,7 @@ Every speed on the cab says what it rests on, in one line:
 ![Multi-modal AI fusion card in Setu Control: live airport weather, camera, vehicles and a roadside post, 1 of 2 inputs agreeing, and a fact-checked brief](docs/img/fusion.png)
 *The fusion card on the rural road: live Delhi airport weather (normal), no camera or vehicles yet, and Butrara panchayat office's DHUND 50 (risk rising). The brief was worded by Qwen 2.5 3B and passed the fact check.*
 
-The header badge says live whether the model answers (**🧠 Qwen 2.5 3B Live (8 ms) · Physics Guardrail Active**, or **⚡ Deterministic Rules Active · LLM Fallback Ready**), and **⚡ 1-Click AI Scenario Test** in Setu Control runs it all at once: a post texts DHUND 50, the inputs are fused, and the agent assesses the corridor and proposes a patrol for you to approve.
+The header badge says live whether the model answers (**🧠 Qwen 2.5 3B Live (8 ms) · Physics Guardrail Active**, or **⚡ Deterministic Rules Active · LLM Fallback Ready**), and **⚡ 1-Click AI Scenario Test** in Setu Control runs it all at once: a post texts DHUND 50, the inputs are fused, and the agent assesses the corridor and proposes a patrol for you to approve. All three steps show in under a second from the rules; on the CPU-only Azure VM, Qwen's fact-checked wording replaces the agent's answer about 10–15 s later.
 
 | The camera refuses glare | The agent puts a proposal in front of the officer |
 |---|---|

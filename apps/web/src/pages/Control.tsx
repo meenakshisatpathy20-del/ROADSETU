@@ -650,10 +650,26 @@ function AIScenario({ world, state, setWorld, store }: { world: string; state: W
       if (!p) throw new Error("No Butrara post on this road");
       const sms = await post<{ reply: string; triage?: { intent: string; visibilityEst: number | null; confidence: number; by: string; ms: number } }>("/api/sms/inbound", { world: id, staffCode: code, postId: p.id, text: "DHUND 50" });
       add("1", `📩 SMS sensor · ${p.name} texts “DHUND 50”`, `${sms.reply}${sms.triage ? ` · triage ${JSON.stringify({ intent: sms.triage.intent, visibilityEst: sms.triage.visibilityEst, confidence: sms.triage.confidence, by: sms.triage.by })} in ${sms.triage.ms} ms` : ""}`);
-      const f = await get<FusionView>(`/api/fusion?world=${encodeURIComponent(id)}`);
+      // The rules answer at once; the model's wording (slow on a CPU server) replaces step 3 when it passes the fact check.
+      const f = await get<FusionView>(`/api/fusion?world=${encodeURIComponent(id)}&model=0`);
       add("2", `🧠 Fusion · ${f.agreement.label}`, f.corridorRiskBrief);
-      const a = await post<{ answer: string; by: string; used: string[]; note?: string }>("/api/agent", { world: id, staffCode: code, question: "Assess corridor risk and recommend patrol action" });
-      add("3", `🤖 Setu agent · ${a.by === "model" ? "worded by Qwen 2.5 3B, fact-checked" : "answered by the rules"}`, `${a.answer}${a.note ? ` (${a.note})` : ""} · tools: ${a.used.join(", ")}`);
+      const question = "Assess corridor risk and recommend patrol action";
+      type Ans = { answer: string; by: string; used: string[]; note?: string };
+      const show = (a: Ans, wait?: string) => `${a.answer}${a.note ? ` (${a.note})` : ""} · tools: ${a.used.join(", ")}${wait ?? ""}`;
+      const fast = await post<Ans>("/api/agent", { world: id, staffCode: code, question, useModel: false });
+      const live = !!(await get<{ online: boolean }>("/api/health/ai").catch(() => null))?.online;
+      add("3", "🤖 Setu agent · answered by the rules", show(fast, live ? " · Qwen 2.5 3B is now wording it on the server…" : ""));
+      setBusy(false);
+      if (!live) return;
+      const a = await post<Ans>("/api/agent", { world: id, staffCode: code, question }).catch(() => null);
+      setStore((x) => ({
+        ...x,
+        steps: x.steps.map((st) =>
+          st.k !== "3" ? st : a?.by === "model"
+            ? { k: "3", text: "🤖 Setu agent · worded by Qwen 2.5 3B, fact-checked", sub: show(a) }
+            : { k: "3", text: "🤖 Setu agent · answered by the rules", sub: show(fast, " · the model's wording did not pass the fact check, so the rules' answer stands") },
+        ),
+      }));
     } catch (e) {
       add("!", "Could not finish", (e as Error).message);
     } finally {
