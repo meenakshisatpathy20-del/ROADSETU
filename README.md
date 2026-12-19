@@ -149,7 +149,7 @@ This needs Node 20 or later. Open <http://localhost:8080>. Each visitor gets a p
 
 ## 6. Results: tests, conditions, numbers and where it fails
 
-- **115 automated tests**, all passing (75 on the rules and the camera estimator, 40 on the server and the agent), plus a phone GPS end-to-end run.
+- **116 automated tests**, all passing (75 on the rules and the camera estimator, 41 on the server and the agent), plus a phone GPS end-to-end run.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96; it catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall. On the crash night it stayed below its threshold at Delhi (peak 47%), and Delhi had no dense fog: the crash fog was local, which is why road reports decide each block.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
 

@@ -504,7 +504,7 @@ export class World {
    * The Setu agent suggests sending a patrol to one place, with its reasons. Approving it only records
    * the dispatch in the audit log: the agent cannot move a signal or reach the public.
    */
-  proposePatrol(km: number, dir: Dir, reason: string, evidence: string[]): Proposal | null {
+  proposePatrol(km: number, dir: Dir, reason: string, evidence: string[], writtenBy: "rules" | "model" = "model", by = "Setu agent"): Proposal | null {
     if (!(km >= this.corridor.kmStart && km <= this.corridor.kmEnd)) return null;
     const now = this.clock();
     if (this.proposals.some((p) => p.kind === "patrol" && p.status === "open" && Math.abs(p.atKm - km) < 1 && p.dir === dir)) return null;
@@ -516,12 +516,12 @@ export class World {
       place: `km ${km.toFixed(1)}`,
       text: `Send a patrol to km ${km.toFixed(1)} towards ${this.corridor.dirNames?.[dir] ?? dir}? ${reason}`.slice(0, 400),
       evidence: evidence.slice(0, 5),
-      writtenBy: "model",
+      writtenBy,
       status: "open",
       createdAt: now,
     };
     this.proposals.push(p);
-    this.log("policy", `Setu agent proposed a patrol at km ${p.atKm}. Waiting for a person to approve.`);
+    this.log("policy", `${by} proposed a patrol at km ${p.atKm}. Waiting for a person to approve.`);
     this.notify();
     return p;
   }
@@ -562,6 +562,15 @@ export class World {
       }
     }
     if (approve && p.kind === "fogwatch") this.setFogWatch(true);
+    // A patrol approved: drivers approaching that km hear it, so a stopped or struggling driver knows help is coming.
+    if (approve && p.kind === "patrol")
+      this.notices.push({
+        dir: p.dir,
+        beforeKm: p.atKm,
+        hi: `कंट्रोल रूम: पेट्रोल गाड़ी km ${p.atKm} की ओर आ रही है। रास्ता दें।`,
+        en: `Control room: a patrol is on its way to km ${p.atKm}. Give way.`,
+        until: now + 45 * 60_000,
+      });
     if (approve && p.kind === "convoy")
       this.notices.push({
         dir: p.dir,

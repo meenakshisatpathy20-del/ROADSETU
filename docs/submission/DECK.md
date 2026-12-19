@@ -5,7 +5,7 @@
 3. **The solution: what the driver gets.** Cab screenshot (40, धीरे, next signals). One Hindi sentence; warns only the driver above the speed; vibration for riders; roadside boards with the same numbers.
 4. **How it works.** Architecture: sources with trust levels → 1 km blocks → cab, boards, control room, public alert. The rules decide; AI senses, forecasts, proposes.
 5. **AI on our own server.** Camera visibility (CV), fog forecaster (AUC 0.96, 85% caught, 62% fewer alarms), Setu agent (open LLM with tools). Screenshot of the agent.
-6. **Current stage.** Working PoC on two real roads (OpenStreetMap), real phone GPS, 115 automated tests, Azure deploy. Screenshots of control room and gantries.
+6. **Current stage.** Working PoC on two real roads (OpenStreetMap), real phone GPS, 116 automated tests, Azure deploy. Screenshots of control room and gantries.
 7. **Road safety impact.** Simulation: −63% severe impacts at 25% adoption, −77% at 50%; robustness (night, rain, half compliance). What we measure in a pilot.
 8. **Feasibility and adoption.** Who deploys (NHAI, state authority, Rajmargyatra); ≈ ₹95 per km per month vs ₹23,720 ATMS O&M; no hardware, no login.
 9. **Scalability.** Any road from an OpenStreetMap line; one process per stretch; basic phones by CAP alert; more languages through the phrase table.

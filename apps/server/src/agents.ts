@@ -345,7 +345,7 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
           ? { km: gap.km, dir: gap.dir, why: `${gap.len} km in a row with no fresh report; one patrol report there turns them from grey into a real signal.` }
           : null;
     if (pick) {
-      const p = w.proposePatrol(pick.km, pick.dir, pick.why, ["Rules: stopped vehicles first, then speeding hotspots, then gaps in reports"]);
+      const p = w.proposePatrol(pick.km, pick.dir, pick.why, ["Rules: stopped vehicles first, then speeding hotspots, then gaps in reports"], "rules");
       parts.push(`Patrol: km ${pick.km.toFixed(1)} ${pick.dir === "up" ? "→" : "←"}. ${pick.why}${p ? " Proposal waiting above for you." : ""}`);
       ruleUsed.push("propose_patrol");
     } else parts.push("No place needs a patrol more than another right now.");

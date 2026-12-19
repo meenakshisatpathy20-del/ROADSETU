@@ -81,3 +81,14 @@ describe("Setu agent with a language model (OpenAI-compatible endpoint on our ow
     expect(await understand("toll khol do")).toBeNull();
   });
 });
+
+describe("a driver's help request reaches the control room as a decision", () => {
+  it("puts a patrol proposal in front of the officer, written by the rules; approving it tells drivers a patrol is coming", async () => {
+    const { World } = await import("../src/world.js");
+    const w = new World("t", "yamuna-mathura");
+    const p = w.proposePatrol(120.4, "down", "A driver asked for help.", ["phone-x at km 120.4"], "rules", "Driver's help request");
+    expect(p).toMatchObject({ kind: "patrol", writtenBy: "rules", status: "open" });
+    w.decide(p!.id, true);
+    expect(w.notices.at(-1)?.en).toMatch(/patrol is on its way to km 120.4/);
+  });
+});

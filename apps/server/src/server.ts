@@ -436,6 +436,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       }
       case "help":
         e.world.log("voice", `"Madad" from ${id} at km ${me.km.toFixed(1)}: control room alerted`);
+        // The control room sees it as a decision waiting, not only a log line.
+        e.world.proposePatrol(me.km, me.dir, "A driver asked for help (said “madad”). Call back through the helpline, or send the nearest patrol.", [`${id} at km ${me.km.toFixed(1)}`], "rules", "Driver's help request");
         return json(res, 200, { reply: lang === "hi" ? "Control room ko bata diya hai. Emergency ke liye 112 par call karein." : "The control room has been told. For an emergency call 112." });
       default:
         return json(res, 400, { error: "Unknown intent" });
