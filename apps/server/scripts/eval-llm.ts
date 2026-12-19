@@ -4,9 +4,9 @@
  * Result on a 4-vCPU machine with Qwen 2.5 3B: voice commands 10/10; agent answers in 3–10 s,
  * correct in English and Hinglish; Devanagari questions are answered by the rules in Hindi.
  */
-import { askAgent, understand } from "./src/agents.js";
-import { llmConfig } from "./src/llm.js";
-import { World } from "./src/world.js";
+import { askAgent, understand } from "../src/agents.js";
+import { llmConfig } from "../src/llm.js";
+import { World } from "../src/world.js";
 if (process.env.M) llmConfig.model = process.env.M;
 const w = new World("t", "yamuna-mathura");
 w.addReading({ source: "toll", kind: "stopped", senderId: "toll-1", km: 127.4, dir: "down" });
