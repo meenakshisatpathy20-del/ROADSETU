@@ -1,11 +1,13 @@
 /**
- * Small AI helpers, each with a fixed job and a rule-based fallback. None of them sets a signal:
- *  1. Fog-risk briefing: airport weather → rules decide whether to propose fog watch; the model
- *     only writes the two sentences a person reads before approving.
+ * The AI around the signal, each part with a fixed job and a rule-based fallback. None of them sets a signal:
+ *  1. Fog-risk briefing: airport weather → the fog-onset forecaster (machine learning, ml/train_fog.py)
+ *     and the observations decide whether to propose fog watch; the language model only words it.
  *  2. Shift summary: the audit log → a short handover note for the next officer.
- *  3. Voice fallback: words the fixed phrase matcher did not catch → one of the fixed intents, or none.
+ *  3. Voice understanding: words the fixed phrase matcher did not catch → one fixed intent, or none.
+ *  4. The Setu agent: answers the officer's question by calling read-only tools, and may only propose.
+ * The language model runs on our own server (src/llm.ts); with none reachable, the rules write everything.
  */
-import { draft } from "./aws.js";
+import { chat, draft, type ChatMessage, type ToolSpec } from "./llm.js";
 import type { World } from "./world.js";
 import { FOG_MODEL, fogOnsetProbability } from "./fogModel.js";
 
@@ -138,13 +140,13 @@ export async function fogBriefing(w: World, obs?: Metar[]): Promise<{ risk: bool
     `Corridor: ${w.corridor.name}.\nObservations (METAR):\n${metars.map((m) => m.raw).join("\n")}\nRule findings: ${evidence.join("; ")}`,
     160,
   );
-  const p = w.proposeFogWatch(ai ? `Turn fog watch on? ${ai}` : `Turn fog watch on? ${rules}`, evidence, ai ? "bedrock" : "rules");
+  const p = w.proposeFogWatch(ai ? `Turn fog watch on? ${ai}` : `Turn fog watch on? ${rules}`, evidence, ai ? "model" : "rules");
   return { risk, evidence, proposed: !!p, raw: metars.map((m) => m.raw), forecast, model };
 }
 
 // ---------- 2. Shift summary ----------
 
-export async function shiftSummary(w: World): Promise<{ text: string; by: "bedrock" | "rules" }> {
+export async function shiftSummary(w: World): Promise<{ text: string; by: "model" | "rules" }> {
   const st = w.publicState();
   const counts: Record<string, number> = {};
   for (const s of st.snapshot.signals) counts[s.state] = (counts[s.state] ?? 0) + 1;
@@ -168,27 +170,157 @@ export async function shiftSummary(w: World): Promise<{ text: string; by: "bedro
     `Counts: ${rules}\nAudit log (UTC):\n${log}`,
     300,
   );
-  return ai ? { text: ai, by: "bedrock" } : { text: rules, by: "rules" };
+  return ai ? { text: ai, by: "model" } : { text: rules, by: "rules" };
 }
 
 // ---------- 3. Voice fallback ----------
 
-export const INTENTS = ["ack", "ahead", "report_stop", "confirm_crash", "help"] as const;
+export const INTENTS = ["ack", "ahead", "report_stop", "confirm_crash", "help", "visibility"] as const;
 export type Intent = (typeof INTENTS)[number];
 
-export async function understand(text: string): Promise<Intent | null> {
+/**
+ * Free speech → one fixed intent (and, for visibility, the metres), checked against a fixed list.
+ * "Lagta hai pachas meter tak hi dikh raha hai" → { intent: "visibility", visM: 50 }.
+ */
+export async function understand(text: string): Promise<{ intent: Intent; visM?: number } | null> {
   const t = text.slice(0, 200);
   const ai = await draft(
-    `A driver spoke to a road-safety app in Hindi, Hinglish or English. Map the words to exactly one label, or NONE:
+    `A driver spoke to a road-safety app in Hindi, Hinglish or English. Reply with JSON only: {"intent": LABEL, "visM": NUMBER or null}.
+LABEL is exactly one of:
 ack = okay / understood
 ahead = asking what is ahead on the road
 report_stop = a vehicle is stopped or broken down on the road
 confirm_crash = there has been an accident or collision
 help = asking for help / emergency
-Reply with the label only.`,
+visibility = saying how far they can see (put the metres in visM; "pachas" = 50, "sau" = 100, "do sau" = 200)
+none = anything else`,
     t,
-    5,
+    40,
   );
-  const label = ai?.trim().toLowerCase().replace(/[^a-z_]/g, "");
-  return (INTENTS as readonly string[]).includes(label ?? "") ? (label as Intent) : null;
+  if (!ai) return null;
+  try {
+    const j = JSON.parse(ai.slice(ai.indexOf("{"), ai.lastIndexOf("}") + 1)) as { intent?: string; visM?: number | null };
+    const label = String(j.intent ?? "").toLowerCase();
+    if (!(INTENTS as readonly string[]).includes(label)) return null;
+    if (label === "visibility") {
+      const v = Number(j.visM);
+      return v >= 5 && v <= 2000 ? { intent: "visibility", visM: Math.round(v) } : null;
+    }
+    return { intent: label as Intent };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- 4. The Setu agent ----------
+
+const AGENT_TOOLS: ToolSpec[] = [
+  { type: "function", function: { name: "road_status", description: "Counts of block signals, red zones, open decisions and active public alerts on the corridor now.", parameters: { type: "object", properties: {} } } },
+  {
+    type: "function",
+    function: {
+      name: "block",
+      description: "The signal, reason, visibility and advised speed for each vehicle type at one km and direction.",
+      parameters: { type: "object", properties: { km: { type: "number" }, dir: { type: "string", enum: ["up", "down"] } }, required: ["km", "dir"] },
+    },
+  },
+  { type: "function", function: { name: "speed_hotspots", description: "Where moving vehicles spent the most time above the limit in the last hour, with the limit that applied.", parameters: { type: "object", properties: {} } } },
+  { type: "function", function: { name: "recent_reports", description: "The latest reports from toll staff, patrol, cameras, drivers and phone cameras.", parameters: { type: "object", properties: {} } } },
+  { type: "function", function: { name: "fog_forecast", description: "Airport weather near the road and the fog-onset forecaster's chance of dense fog within 3 hours.", parameters: { type: "object", properties: {} } } },
+  {
+    type: "function",
+    function: {
+      name: "propose_patrol",
+      description: "Put a proposal to send a patrol to one place in front of the officer, with the reason. The officer approves or rejects it. Use only when the data supports it.",
+      parameters: { type: "object", properties: { km: { type: "number" }, dir: { type: "string", enum: ["up", "down"] }, reason: { type: "string" } }, required: ["km", "dir", "reason"] },
+    },
+  },
+];
+
+/** The tools run here, on the server's own data. Only propose_patrol changes anything, and only as a proposal. */
+export async function runTool(w: World, name: string, args: Record<string, unknown>, metars?: Metar[]): Promise<unknown> {
+  const st = w.publicState();
+  switch (name) {
+    case "road_status": {
+      const counts: Record<string, number> = {};
+      for (const s of st.snapshot.signals) counts[s.state] = (counts[s.state] ?? 0) + 1;
+      const red = st.snapshot.signals.filter((s) => s.state === "danger" || s.state === "hold").map((s) => `km ${s.kmStart}-${s.kmEnd} ${s.dir}`);
+      return { corridor: w.corridor.name, fogWatch: st.fogWatchActive, blocks: counts, redOrHold: red.slice(0, 12), openDecisions: st.proposals.filter((p) => p.status === "open").map((p) => p.text), activeAlerts: st.broadcasts.filter((b) => st.serverTime < b.expires).length };
+    }
+    case "block": {
+      const km = Number(args.km), dir = args.dir === "down" ? "down" : "up";
+      const s = st.snapshot.signals.find((x) => x.dir === dir && km >= x.kmStart && km < x.kmEnd);
+      return s ? { km: `${s.kmStart}-${s.kmEnd}`, dir, state: s.state, reason: s.reason, visibilityM: s.visM, maxKmh: s.maxKmh } : { error: "No block at that km" };
+    }
+    case "speed_hotspots":
+      return st.hotspots.top.map((h) => ({ km: `${h.kmStart}-${h.kmEnd}`, dir: h.dir, overPct: Math.round((100 * h.overSecs) / h.secs), limit: h.reason }));
+    case "recent_reports":
+      return st.readings.slice(-10).map((r) => ({ source: r.source, kind: r.kind, km: r.km, dir: r.dir, visM: r.visM ?? null, minutesAgo: Math.round((st.serverTime - r.at) / 60_000) }));
+    case "fog_forecast": {
+      const obs = metars ?? (await fetchMetars().catch(() => []));
+      const r = fogRisk(obs, istHourNow());
+      return { forecast: r.forecast, findings: r.evidence };
+    }
+    case "propose_patrol": {
+      const p = w.proposePatrol(Number(args.km), args.dir === "down" ? "down" : "up", String(args.reason ?? "").slice(0, 240), ["Setu agent"]);
+      return p ? { proposed: true, id: p.id, note: "Waiting for the officer" } : { proposed: false, note: "Not proposed: outside the corridor or already open" };
+    }
+    default:
+      return { error: "Unknown tool" };
+  }
+}
+
+export interface AgentAnswer {
+  answer: string;
+  by: "model" | "rules";
+  /** Which tools the agent used, in order, so the officer can see what it looked at. */
+  used: string[];
+}
+
+/**
+ * The officer asks in plain words ("Where should patrol go?", "Fog watch lagaun?"); the agent looks
+ * at the data through its tools and answers in two or three sentences. Without a model, the rules
+ * answer with the same facts.
+ */
+export async function askAgent(w: World, question: string, opts: { metars?: Metar[]; maxSteps?: number } = {}): Promise<AgentAnswer> {
+  const q = question.slice(0, 300);
+  const used: string[] = [];
+  const messages: ChatMessage[] = [
+    {
+      role: "system",
+      content:
+        "You are the Setu agent in a highway control room in India. Answer the officer in two or three short sentences, in the language of the question (Hindi, Hinglish or English). Use the tools to look at the data before answering; quote km and numbers from the tools only, never invent. You cannot change a signal or alert the public. You may propose a patrol with propose_patrol when hotspots, reports or red zones support it; the officer decides.",
+    },
+    { role: "user", content: q },
+  ];
+  for (let step = 0; step < (opts.maxSteps ?? 5); step++) {
+    const r = await chat(messages, { tools: AGENT_TOOLS, maxTokens: 300 });
+    if (!r) break;
+    if (!r.toolCalls.length) {
+      if (r.content) return { answer: r.content, by: "model", used };
+      break;
+    }
+    messages.push({ role: "assistant", content: r.content, tool_calls: r.toolCalls });
+    for (const call of r.toolCalls) {
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(call.function.arguments || "{}");
+      } catch {
+        /* the tool reports bad arguments */
+      }
+      used.push(call.function.name);
+      const out = await runTool(w, call.function.name, args, opts.metars);
+      messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify(out).slice(0, 4000) });
+    }
+  }
+  // Rules: the same facts, plainly.
+  const s = (await runTool(w, "road_status", {})) as { fogWatch: boolean; blocks: Record<string, number>; redOrHold: string[]; openDecisions: string[] };
+  const hs = (await runTool(w, "speed_hotspots", {})) as { km: string; dir: string; overPct: number; limit: string }[];
+  const parts = [
+    `Fog watch ${s.fogWatch ? "on" : "off"}; ${s.blocks.danger ?? 0} red, ${s.blocks.slow ?? 0} slow, ${s.blocks.nodata ?? 0} without a fresh report.`,
+    s.redOrHold.length ? `Red or hold: ${s.redOrHold.slice(0, 4).join(", ")}.` : "",
+    hs.length ? `Most speeding: km ${hs[0].km} ${hs[0].dir === "up" ? "→" : "←"}, ${hs[0].overPct}% of moving time over the ${hs[0].limit}.` : "",
+    s.openDecisions.length ? `${s.openDecisions.length} decision${s.openDecisions.length > 1 ? "s" : ""} waiting.` : "",
+  ];
+  return { answer: parts.filter(Boolean).join(" "), by: "rules", used: used.length ? used : ["road_status", "speed_hotspots"] };
 }

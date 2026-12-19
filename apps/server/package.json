@@ -1,21 +1,16 @@
 {
   "name": "@roadsetu/server",
   "version": "0.1.0",
-  "description": "RoadSetu local server: runs the whole system on one machine with no AWS account (judge and reviewer mode).",
+  "description": "RoadSetu server: signals, trust, alerts, the fog forecaster and the Setu agent, on one machine.",
   "type": "module",
   "private": true,
   "scripts": {
     "start": "tsx src/server.ts",
-    "build-road": "tsx scripts/build-road.ts",
     "impact": "tsx scripts/impact.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock-runtime": "^3.1193.0",
-    "@aws-sdk/client-geo-routes": "^3.1193.0",
-    "@aws-sdk/client-polly": "^3.1193.0",
-    "@aws-sdk/client-sns": "^3.1193.0",
     "@roadsetu/brain": "0.1.0",
     "tsx": "^4.19.2",
     "ws": "^8.18.0"

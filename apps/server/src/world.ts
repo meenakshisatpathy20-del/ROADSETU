@@ -91,7 +91,7 @@ export interface CabState {
 /** A control-room decision proposed by the rules and taken by a person (human in the loop). */
 export interface Proposal {
   id: string;
-  kind: "convoy" | "broadcast" | "fogwatch" | "extend";
+  kind: "convoy" | "broadcast" | "fogwatch" | "extend" | "patrol";
   /** For extensions: the public alert to extend. */
   broadcastId?: string;
   /** For extensions: the deadline this proposal is about (one question per deadline). */
@@ -105,7 +105,7 @@ export interface Proposal {
   text: string;
   /** Fog-risk briefings: the observations behind the proposal, and who wrote the text. */
   evidence?: string[];
-  writtenBy?: "rules" | "bedrock";
+  writtenBy?: "rules" | "model";
   status: "open" | "approved" | "rejected";
   createdAt: number;
   decidedAt?: number;
@@ -128,7 +128,7 @@ export interface Broadcast {
   withdrawnAt?: number;
   text: string;
   sms: string;
-  /** Set once the alert has been handed to a real channel (an Amazon SNS message id). */
+  /** Set once the alert has been handed to a real channel (a gateway message id). */
   delivered?: { via: string; ref: string } | null;
   xml: string;
   sentAt: number;
@@ -488,14 +488,40 @@ export class World {
     };
   }
 
-  /** Fog-risk briefing from airport weather (rules decide; text may be drafted by Bedrock). One open at a time. */
-  proposeFogWatch(text: string, evidence: string[], writtenBy: "rules" | "bedrock"): Proposal | null {
+  /** Fog-risk briefing from airport weather (rules and the forecaster decide; the model may word it). One open at a time. */
+  proposeFogWatch(text: string, evidence: string[], writtenBy: "rules" | "model"): Proposal | null {
     if (this.fogWatchActive) return null;
     const now = this.clock();
     if (this.proposals.some((p) => p.kind === "fogwatch" && (p.status === "open" || now - (p.decidedAt ?? p.createdAt) < 3 * 3600_000))) return null;
     const p: Proposal = { id: newId("p"), kind: "fogwatch", dir: "up", atKm: this.corridor.kmStart, place: "whole corridor", text, evidence, writtenBy, status: "open", createdAt: now };
     this.proposals.push(p);
     this.log("policy", `Proposed: turn fog watch on. ${evidence.join("; ")}. Waiting for a person to approve.`);
+    this.notify();
+    return p;
+  }
+
+  /**
+   * The Setu agent suggests sending a patrol to one place, with its reasons. Approving it only records
+   * the dispatch in the audit log: the agent cannot move a signal or reach the public.
+   */
+  proposePatrol(km: number, dir: Dir, reason: string, evidence: string[]): Proposal | null {
+    if (!(km >= this.corridor.kmStart && km <= this.corridor.kmEnd)) return null;
+    const now = this.clock();
+    if (this.proposals.some((p) => p.kind === "patrol" && p.status === "open" && Math.abs(p.atKm - km) < 1 && p.dir === dir)) return null;
+    const p: Proposal = {
+      id: newId("p"),
+      kind: "patrol",
+      dir,
+      atKm: Math.round(km * 10) / 10,
+      place: `km ${km.toFixed(1)}`,
+      text: `Send a patrol to km ${km.toFixed(1)} towards ${this.corridor.dirNames?.[dir] ?? dir}? ${reason}`.slice(0, 400),
+      evidence: evidence.slice(0, 5),
+      writtenBy: "model",
+      status: "open",
+      createdAt: now,
+    };
+    this.proposals.push(p);
+    this.log("policy", `Setu agent proposed a patrol at km ${p.atKm}. Waiting for a person to approve.`);
     this.notify();
     return p;
   }

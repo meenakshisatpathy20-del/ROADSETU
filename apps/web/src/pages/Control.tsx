@@ -181,7 +181,7 @@ export function Control() {
                       {p.text}
                     </p>
                     {p.evidence && <p className="note" style={{ margin: "0 0 8px" }}>Evidence: {p.evidence.join("; ")}</p>}
-                    {p.writtenBy === "bedrock" && <p className="note" style={{ margin: "0 0 8px" }}>✍️ Wording drafted by Amazon Bedrock; the rule above made the proposal.</p>}
+                    {p.writtenBy === "model" && <p className="note" style={{ margin: "0 0 8px" }}>✍️ Worded by the language model on our own server; the rule above made the proposal.</p>}
                     {p.status === "open" ? (
                       <div className="chips">
                         <button className="btn small" onClick={() => act("/api/proposals", { id: p.id, approve: true })}>
@@ -271,12 +271,33 @@ export function Control() {
 }
 
 /**
- * Helpers for the officer: a fog-risk check from airport weather (rules decide; Amazon Bedrock may
- * word it) and a shift handover draft. Both are read by a person; neither sets a signal.
+ * Helpers for the officer: a fog-risk check from airport weather (rules and the forecaster decide;
+ * the language model on our server may word it) and a shift handover draft. Both are read by a person; neither sets a signal.
  */
 function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown>) => Promise<unknown> }) {
   const [busy, setBusy] = useState("");
   const [out, setOut] = useState<{ title: string; text: string; by?: string } | null>(null);
+  const [q, setQ] = useState("");
+  async function ask(question = q) {
+    if (!question.trim()) return;
+    setQ(question);
+    setBusy("ask");
+    try {
+      const r = (await act("/api/agent", { question })) as { answer: string; by: "model" | "rules"; used: string[] };
+      setOut({
+        title: `Setu agent · “${question}”`,
+        text: r.answer,
+        by:
+          (r.by === "model" ? "🧠 Answered by the language model on our server" : "📏 Answered by the rules (language model not reachable)") +
+          (r.used.length ? ` · looked at: ${r.used.join(", ")}` : "") +
+          ". It can only propose; any patrol it suggests waits above for you.",
+      });
+    } catch (e) {
+      setOut({ title: "Not available", text: (e as Error).message });
+    } finally {
+      setBusy("");
+    }
+  }
   async function run(kind: "fog" | "summary") {
     setBusy(kind);
     try {
@@ -293,7 +314,7 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
         });
       } else {
         const r = (await act("/api/summary")) as { text: string; by: string };
-        setOut({ title: "Shift handover (draft)", text: r.text, by: r.by === "bedrock" ? "Drafted by Amazon Bedrock from the audit log: check it against the log." : "Written by the rules (AI not connected)." });
+        setOut({ title: "Shift handover (draft)", text: r.text, by: r.by === "model" ? "Drafted by the language model on our server from the audit log: check it against the log." : "Written by the rules (AI not connected)." });
       }
     } catch (e) {
       setOut({ title: "Not available", text: (e as Error).message });
@@ -304,10 +325,25 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
   return (
     <div className="card" style={{ padding: 16 }}>
       <div className="panel-k">SETU AGENT · WATCHES, PROPOSES; YOU DECIDE</div>
-      <p className="note" style={{ margin: "6px 0 0" }}>It reads airport weather and every report, and proposes fog watch, alerts, convoys and extensions above. It never changes a signal by itself.</p>
+      <p className="note" style={{ margin: "6px 0 0" }}>It reads airport weather and every report, and proposes fog watch, alerts, convoys, patrols and extensions above. Ask it anything about the road: it answers from the live data through tools. It never changes a signal by itself.</p>
       <div className="chips" style={{ marginTop: 8 }}>
         <button className="btn small ghost" disabled={!!busy} onClick={() => run("fog")}>{busy === "fog" ? "Checking…" : "🌫️ Check fog risk (Agra, Delhi airports)"}</button>
         <button className="btn small ghost" disabled={!!busy} onClick={() => run("summary")}>{busy === "summary" ? "Writing…" : "📝 Draft shift handover"}</button>
+      </div>
+      <form
+        className="agent-ask"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          ask();
+        }}
+      >
+        <input value={q} onChange={(ev) => setQ(ev.target.value)} placeholder="Ask the agent: where should I send the patrol? Is fog coming?" aria-label="Question for the Setu agent" maxLength={300} />
+        <button className="btn small" disabled={!!busy || !q.trim()}>{busy === "ask" ? "Thinking…" : "Ask"}</button>
+      </form>
+      <div className="chips" style={{ marginTop: 6 }}>
+        {["Where should the patrol go now?", "Which blocks are danger and why?", "Is dense fog coming in the next 3 hours?"].map((x) => (
+          <button key={x} className="chip-q" disabled={!!busy} onClick={() => ask(x)}>{x}</button>
+        ))}
       </div>
       {out && (
         <div style={{ marginTop: 10 }}>

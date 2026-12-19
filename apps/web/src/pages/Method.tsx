@@ -2,12 +2,12 @@ import { Header } from "../components/Header";
 import { Snow } from "../components/Snow";
 import { SnowHills } from "../components/WinterArt";
 
-const AWS_ROWS: [string, string][] = [
-  ["Amazon Polly", "Speaks every fixed instruction in a neural Hindi and Indian-English voice (Kajal). Many low-cost Android phones have no usable Hindi voice; if Polly is unreachable the phone's own voice takes over."],
-  ["Amazon Location Service", "Routes v2 gives the real centreline of the Yamuna Expressway. A phone's GPS fix is placed on it to get its km and carriageway, so a real drive works, not only the demo."],
-  ["Amazon SNS", "When an officer approves a public alert it is published once: SMS subscribers get the 160-character text, email subscribers the text and a CAP link, and HTTPS or SQS subscribers (an alert gateway such as SACHET's, a state control room) the CAP 1.2 XML. SMS to Indian numbers needs DLT registration."],
-  ["Amazon Bedrock", "Writes drafts for a person, never a signal: the wording of a fog-risk proposal (the rule, from Agra and Delhi airport weather, decides whether to propose), a shift handover from the audit log, and mapping a driver's unmatched words to one of five fixed voice commands."],
-  ["Amazon EC2 + CloudFront", "One small server in Mumbai behind CloudFront, which gives HTTPS (phones only allow GPS and the microphone on HTTPS) and carries the live WebSocket updates."],
+const AI_ROWS: [string, string][] = [
+  ["Phone camera as a fog sensor (computer vision)", "The cab can read visibility from the road ahead through the phone's rear camera. A dark-channel haze estimate per image row, the flat-road distance of each row from the camera height, and Koschmieder's law (visibility = 3/β) give metres, with R² as confidence. It runs in the browser: the image never leaves the phone, only the number does. Tested on synthetic fog frames from 30 m to 400 m."],
+  ["Fog-onset forecaster (machine learning)", "Logistic regression trained on seven winters of Delhi, Lucknow and Agra airport weather (Iowa Environmental Mesonet METARs). It predicts dense fog (under 200 m) within 3 hours from dew-point spread, humidity, wind, visibility and their 3-hour trends. On two winters it never saw: AUC 0.96, 85% of onsets caught, 62% fewer alarms than the old spread-and-wind rule. It only proposes a fog watch; an officer approves."],
+  ["Setu agent (language model with tools)", "An open model (Qwen 2.5, run by Ollama or llama.cpp on our own server, or Azure OpenAI) answers an officer's questions by calling tools over the live signal state: road status, one block, speed hotspots, recent reports, the fog forecast, and proposing a patrol. It can only propose. It also maps a driver's free Hindi words to a fixed command and words drafts. If the model is down, rules answer."],
+  ["GPS map matching", "A phone's fix is matched to the real OpenStreetMap centreline of the road to get its km and carriageway; the direction comes from movement along the line, so a real drive works, not only the demo."],
+  ["Azure deploy", "One small Linux VM (Central India) runs the Node server, the model and Caddy for HTTPS (phones only allow GPS, camera and microphone on HTTPS). Alerts go out as CAP 1.2 XML to any webhook (a state control room, an alert gateway)."],
 ];
 
 const RULES: [string, string][] = [
@@ -85,14 +85,14 @@ export function Method() {
           With phones alone the first warning waits for an app user to reach the queue; a toll, patrol or helpline report turns the block red at once.
         </p>
 
-        <h2 style={{ color: "var(--navy)", marginTop: 36 }}>On AWS (Mumbai, ap-south-1)</h2>
-        <p className="note">Every AWS piece is optional: the same code runs on a laptop with no account, with the phone's own voice and rule-written text. One CloudFormation template (infra/roadsetu.yaml) deploys it all.</p>
+        <h2 style={{ color: "var(--navy)", marginTop: 36 }}>AI that runs on our own server</h2>
+        <p className="note">No cloud AI service is needed: everything below runs on a laptop or one Azure VM. AI proposes and words; the rules and a person decide every signal.</p>
         <table className="fails">
           <thead>
-            <tr><th>Service</th><th>What it does here</th></tr>
+            <tr><th>Part</th><th>What it does here</th></tr>
           </thead>
           <tbody>
-            {AWS_ROWS.map(([svc, what]) => (
+            {AI_ROWS.map(([svc, what]) => (
               <tr key={svc}><td><b>{svc}</b></td><td>{what}</td></tr>
             ))}
           </tbody>

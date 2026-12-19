@@ -33,7 +33,7 @@ describe("fog-risk briefing from airport weather (rules decide; AI only writes)"
     expect(m.earlier?.raw).toBe(before.raw);
   });
 
-  it("puts a proposal in front of a person (no AWS: rule-written text); approving it turns fog watch on", async () => {
+  it("puts a proposal in front of a person (model off: rule-written text); approving it turns fog watch on", async () => {
     const w = new World("t", "yamuna-mathura");
     w.setFogWatch(false);
     const r = await fogBriefing(w, [parseMetar("VIAG 152330Z 00000KT 0050 FG VV/// 07/07 Q1019")]);
@@ -46,7 +46,7 @@ describe("fog-risk briefing from airport weather (rules decide; AI only writes)"
     expect(w.fogWatchActive).toBe(true);
   });
 
-  it("shift summary and voice fallback work without AWS", async () => {
+  it("shift summary and voice fallback work with the model off", async () => {
     const w = new World("t", "yamuna-mathura");
     const s = await shiftSummary(w);
     expect(s.by).toBe("rules");

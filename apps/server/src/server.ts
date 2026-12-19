@@ -5,8 +5,8 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { chainage, CORRIDORS, directionOf, distanceAheadM, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, type RoadLine, type VehicleKind } from "@roadsetu/brain";
-import { fogBriefing, shiftSummary, understand } from "./agents.js";
-import { awsConfig, awsStatus, publishAlert, speak } from "./aws.js";
+import { askAgent, fogBriefing, shiftSummary, understand } from "./agents.js";
+import { llmStatus } from "./llm.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
 import { FEEDBACK_ISSUES, World, type WorldState } from "./world.js";
 
@@ -15,14 +15,12 @@ const WEB_DIST = resolve(fileURLToPath(new URL("../../web/dist", import.meta.url
 const MAX_WORLDS = 60;
 
 /**
- * The real road line for GPS mode, one per corridor. The expressway line is built from Amazon
- * Location Service by scripts/build-road.ts when deployed on AWS; otherwise both lines are the
- * OpenStreetMap centrelines shipped in road/, so GPS works with no account.
+ * The real road line for GPS mode, one per corridor: the OpenStreetMap centrelines shipped in road/
+ * (ROAD_FILE replaces the expressway line with another one, such as the road authority's own survey).
  */
-const AWS_ROAD = resolve(fileURLToPath(new URL("../data/yamuna-road.json", import.meta.url)));
 const roadFile = (name: string) => resolve(fileURLToPath(new URL(`../road/${name}`, import.meta.url)));
 const ROAD_FILES: Record<string, string> = {
-  "yamuna-mathura": process.env.ROAD_FILE ?? (existsSync(AWS_ROAD) ? AWS_ROAD : roadFile("yamuna-osm.json")),
+  "yamuna-mathura": process.env.ROAD_FILE ?? roadFile("yamuna-osm.json"),
   "rural-sugar-belt": roadFile("rural-osm.json"),
 };
 const roads = new Map<string, { line: RoadLine; ch: Chainage }>();
@@ -214,7 +212,7 @@ function aheadSummary(e: Entry, vehicleId: string, lang: Lang): string {
   return lang === "hi" ? "Agle teen kilometre saaf hain." : "The next three kilometres are clear.";
 }
 
-/** The public origin of this server as the caller sees it (CloudFront sets the forwarded headers). */
+/** The public origin of this server as the caller sees it (a reverse proxy such as Caddy sets the forwarded headers). */
 function origin(req: IncomingMessage): string {
   const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "localhost");
   const proto = String(req.headers["x-forwarded-proto"] ?? (host.startsWith("localhost") ? "http" : "https"));
@@ -229,18 +227,8 @@ function alertLink(req: IncomingMessage, world: string, id: string): string {
 async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname;
   if (req.method === "GET" && path === "/api/health") return json(res, 200, { ok: true, worlds: worlds.size });
-  if (req.method === "GET" && path === "/api/aws") return json(res, 200, awsStatus(road ? road.line : null));
-
-  // Amazon Polly voice for the cab's fixed sentences. 204 = use the phone's own voice.
-  if (req.method === "GET" && path === "/api/tts") {
-    const text = String(url.searchParams.get("text") ?? "").trim();
-    const lang: Lang = url.searchParams.get("lang") === "en" ? "en" : "hi";
-    if (!awsConfig.polly || !text || text.length > 300 || limited(req, "tts", 40)) { res.writeHead(204); return res.end(); }
-    const mp3 = await speak(text, lang);
-    if (!mp3) { res.writeHead(204); return res.end(); }
-    res.writeHead(200, { "content-type": "audio/mpeg", "cache-control": "public, max-age=86400", "content-length": mp3.length });
-    return res.end(mp3);
-  }
+  // What this server offers: GPS road lines, and whether the language model is answering.
+  if (req.method === "GET" && path === "/api/status") return json(res, 200, { gps: roads.size > 0, model: llmStatus() });
 
   if (req.method === "GET" && path === "/api/corridors") return json(res, 200, Object.values(CORRIDORS));
 
@@ -375,10 +363,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, { onRoad: true, inPilot, km, dir, offsetM: Math.round(loc.offsetM), state: e.world.cabState(id) });
   }
 
-  // Unmatched voice words → one of the fixed intents (Amazon Bedrock), or nothing.
+  // Unmatched voice words → one of the fixed intents (the language model on our server), or nothing.
   if (path === "/api/voice/understand") {
     if (limited(req, "understand", 20)) return json(res, 429, { intent: null });
-    return json(res, 200, { intent: await understand(String(body.text ?? "")) });
+    const u = await understand(String(body.text ?? ""));
+    return json(res, 200, { intent: u?.intent ?? null, visM: u?.visM ?? null });
   }
 
   if (path === "/api/vehicles") {
@@ -454,7 +443,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   // Control-room actions need the staff code too.
-  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck", "/api/alert/withdraw"].includes(path) && body.staffCode !== e.staffCode)
+  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck", "/api/alert/withdraw", "/api/agent"].includes(path) && body.staffCode !== e.staffCode)
     return json(res, 403, { error: "Staff code needed for control-room actions" });
 
   if (path === "/api/scenario") {
@@ -471,6 +460,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, await shiftSummary(e.world));
   }
 
+  // The Setu agent: the officer's question, answered from the data through read-only tools.
+  if (path === "/api/agent") {
+    if (limited(req, "agent", 12)) return json(res, 429, { error: "Too many questions; wait a minute" });
+    const q = String(body.question ?? "").trim();
+    if (!q) return json(res, 400, { error: "Ask a question" });
+    e.world.log("voice", `Officer asked the Setu agent: "${q.slice(0, 120)}"`);
+    return json(res, 200, await askAgent(e.world, q));
+  }
+
   if (path === "/api/fogcheck") {
     try {
       return json(res, 200, await fogBriefing(e.world));
@@ -482,13 +480,19 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === "/api/proposals") {
     const p = e.world.decide(String(body.id ?? ""), body.approve === true);
     if (!p) return json(res, 404, { error: "No open proposal with that id" });
-    // An approved public alert goes out through Amazon SNS (email, SMS, HTTPS/SQS gateways).
-    if (p.kind === "broadcast" && p.status === "approved") {
+    // An approved public alert can be handed to a real gateway (a SACHET or SMS provider endpoint)
+    // that accepts CAP 1.2 XML: set ALERT_WEBHOOK_URL. Without it the alert stays an exercise.
+    if (p.kind === "broadcast" && p.status === "approved" && process.env.ALERT_WEBHOOK_URL) {
       const b = e.world.broadcasts[e.world.broadcasts.length - 1];
-      const base = origin(req);
-      const ref = await publishAlert({ id: b.id, sms: b.sms, capXml: e.world.capFor(b, alertLink(req, e.world.id, b.id)), capUrl: `${base}/api/cap?world=${e.world.id}&id=${encodeURIComponent(b.id)}`, subject: `RoadSetu alert: ${b.text}` });
-      b.delivered = ref ? { via: "Amazon SNS", ref } : null;
-      if (ref) e.world.log("policy", `Public alert ${b.id} published to Amazon SNS (message ${ref})`);
+      try {
+        const r = await fetch(process.env.ALERT_WEBHOOK_URL, { method: "POST", headers: { "content-type": "application/cap+xml" }, body: e.world.capFor(b, alertLink(req, e.world.id, b.id)), signal: AbortSignal.timeout(8000) });
+        if (r.ok) {
+          b.delivered = { via: "alert gateway", ref: r.headers.get("x-message-id") ?? String(r.status) };
+          e.world.log("policy", `Public alert ${b.id} handed to the alert gateway`);
+        }
+      } catch (err) {
+        e.world.log("system", `Alert gateway not reachable: ${(err as Error).message}`);
+      }
     }
     return json(res, 200, p);
   }

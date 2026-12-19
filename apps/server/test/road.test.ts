@@ -5,7 +5,7 @@ import { chainage, locate, type RoadLine } from "@roadsetu/brain";
 const line = JSON.parse(readFileSync(new URL("../road/yamuna-osm.json", import.meta.url), "utf8")) as RoadLine;
 const ch = chainage(line);
 
-describe("OpenStreetMap road line (GPS mode without AWS)", () => {
+describe("OpenStreetMap road line (GPS mode)", () => {
   it("is the whole expressway and credits OpenStreetMap", () => {
     expect(ch.lengthM / 1000).toBeGreaterThan(160);
     expect(ch.lengthM / 1000).toBeLessThan(170);

@@ -62,7 +62,7 @@ const T = {
     demo: "Demo drive (simulated): your vehicle starts a few km before the incident and moves at 4× real time.",
     demoBtn: "Demo drive",
     gpsBtn: "Real drive (GPS)",
-    gps: "Real drive: your phone's GPS gives your km and carriageway, on the real road line (OpenStreetMap; Amazon Location when deployed on AWS). Allow location access.",
+    gps: "Real drive: your phone's GPS gives your km and carriageway, on the real road line (OpenStreetMap). Allow location access.",
     lost: "Lost the RoadSetu signal",
     lostLine: "Drive by what you can see · slow down in fog",
     ack: "Theek hai (OK)",
@@ -111,36 +111,16 @@ export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "co
   return null;
 }
 
-/** What the server's AWS layer offers (Polly voice, GPS road line, Bedrock), from /api/aws. */
-let aws: { polly: boolean; location: boolean; bedrock: boolean; gps?: boolean } = { polly: false, location: false, bedrock: false };
-fetch("/api/aws")
+/** What this server offers: GPS road lines, and a language model for free speech (from /api/status). */
+let server: { gps: boolean; model: { reachable: boolean } } = { gps: false, model: { reachable: false } };
+fetch("/api/status")
   .then((r) => r.json())
-  .then((a) => (aws = a))
+  .then((a) => (server = a))
   .catch(() => {});
 
-/**
- * Speak a fixed sentence. With AWS: Amazon Polly's neural Hindi voice (many cheap Android phones
- * have no good Hindi voice of their own). Without it, or if it fails: the phone's own voice.
- */
-const player = typeof Audio !== "undefined" ? new Audio() : null;
+/** Speak a fixed sentence with the phone's own voice (it works offline). */
 function speak(text: string, lang: Lang, interrupt = true) {
   if (!text) return;
-  if (aws.polly && player) {
-    if (!interrupt && !player.paused && !player.ended) {
-      player.addEventListener("ended", () => speak(text, lang, true), { once: true });
-      return;
-    }
-    let fellBack = false;
-    const fallback = () => {
-      if (fellBack) return;
-      fellBack = true;
-      speakLocal(text, lang, interrupt);
-    };
-    player.onerror = fallback;
-    player.src = `/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`;
-    player.play().catch(fallback);
-    return;
-  }
   speakLocal(text, lang, interrupt);
 }
 
@@ -246,7 +226,7 @@ export function Cab() {
 
   /**
    * Real drive: the phone's GPS (and its accelerometer, for the auto-flare) go to the server,
-   * which finds the km and carriageway on the real road line (OpenStreetMap, or Amazon Location when deployed).
+   * which finds the km and carriageway on the real road line (OpenStreetMap).
    */
   function startGps(id: string) {
     if (!("geolocation" in navigator)) {
@@ -445,7 +425,7 @@ export function Cab() {
     setEnded({ mode, kind, warnings: t0.warnings, nudges: t0.nudges, vis: t0.vis, withinPct: t0.tracked ? Math.round((100 * t0.within) / t0.tracked) : null, minutes: Math.max(1, Math.round((Date.now() - t0.started) / 60000)) });
     setVehicleId(null);
     window.speechSynthesis?.cancel();
-    player?.pause();
+    
     if (gpsWatch.current != null) navigator.geolocation.clearWatch(gpsWatch.current);
     gpsWatch.current = null;
     setGpsNote("");
@@ -521,9 +501,9 @@ export function Cab() {
       if (answerMode) return notHeard();
       const hit = texts.map(matchIntent).find(Boolean);
       if (hit) intent(hit);
-      else if (aws.bedrock)
-        post<{ intent: string | null }>("/api/voice/understand", { world, text: texts[0] })
-          .then((r) => (r.intent ? intent(r.intent) : setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`)))
+      else if (server.model.reachable)
+        post<{ intent: string | null; visM: number | null }>("/api/voice/understand", { world, text: texts[0] })
+          .then((r) => (r.intent === "visibility" && r.visM ? answerVisibility(r.visM) : r.intent ? intent(r.intent) : setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`)))
           .catch(() => setReply(texts[0]));
       else setReply(lang === "hi" ? `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”` : `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`);
     };
@@ -614,7 +594,7 @@ export function Cab() {
         )}
         {road && <RouteCheck road={road} lang={lang} t={t} />}
         <p className="note">{t.mount}</p>
-        {aws.gps && (
+        {server.gps && (
           <div className="chips" role="radiogroup" aria-label="Drive mode">
             <button className={`btn small ${mode === "demo" ? "" : "ghost"}`} aria-pressed={mode === "demo"} onClick={() => setMode("demo")}>🎭 {t.demoBtn}</button>
             <button className={`btn small ${mode === "gps" ? "" : "ghost"}`} aria-pressed={mode === "gps"} onClick={() => setMode("gps")}>📍 {t.gpsBtn}</button>

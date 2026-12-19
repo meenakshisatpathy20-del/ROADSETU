@@ -65,24 +65,23 @@ export function Header({ right }: { right?: ReactNode }) {
           ))}
         </nav>
         <span className="grow" />
-        <AwsBadge />
+        <ModelBadge />
         {right}
       </header>
     </>
   );
 }
 
-/** Shows which AWS services are live on this server (nothing when it runs locally). */
-function AwsBadge() {
-  const [a, setA] = useState<{ on: boolean; region: string; polly: boolean; sns: boolean; bedrock: boolean; location: boolean } | null>(null);
+/** Shows when the language model on this server is answering (the Setu agent and voice understanding). */
+function ModelBadge() {
+  const [m, setM] = useState<{ reachable: boolean; model: string } | null>(null);
   useEffect(() => {
-    fetch("/api/aws").then((r) => r.json()).then(setA).catch(() => {});
+    fetch("/api/status").then((r) => r.json()).then((s) => setM(s.model)).catch(() => {});
   }, []);
-  if (!a?.on) return null;
-  const live = [a.polly && "Polly", a.location && "Location", a.sns && "SNS", a.bedrock && "Bedrock"].filter(Boolean).join(" · ");
+  if (!m?.reachable) return null;
   return (
-    <span className="pill aws-badge" title={`Live AWS services: ${live}`}>
-      ☁️ AWS {a.region === "ap-south-1" ? "Mumbai" : a.region}
+    <span className="pill model-badge" title={`Language model on this server: ${m.model}`}>
+      🧠 {m.model}
     </span>
   );
 }
