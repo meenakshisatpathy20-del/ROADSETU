@@ -426,3 +426,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .gantry-row > * { transform: rotateX(8deg); transform-origin: bottom center; transition: transform .3s; }
 .gantry-row > *:hover { transform: rotateX(0deg) translateY(-3px); }
 .btn.ghost:hover:not(:disabled) { background: linear-gradient(180deg, #f5f9ff 0%, #e6effb 100%); color: var(--navy); filter: none; }
+
+/* Hotspot decision card */
+.fix-card { margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--paper-2, #f4f7fb); border: 1px solid rgba(15,30,60,.08); display: grid; gap: 3px; font-size: 13px; line-height: 1.4; }
+.fix-k { display: inline-block; min-width: 58px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #5a6b85; }
+.fix-std { color: #5a6b85; font-size: 12px; }

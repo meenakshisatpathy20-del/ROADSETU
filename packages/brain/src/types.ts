@@ -69,6 +69,8 @@ export interface SpeedZone {
   heavyKmh?: number;
   /** Limit after dark (18:00–06:00 India time), if lower: unlit villages. */
   nightKmh?: number;
+  /** Where the zone comes from: mapped in OpenStreetMap, or an example the road authority replaces. */
+  source?: "osm" | "example";
 }
 
 export interface Corridor {

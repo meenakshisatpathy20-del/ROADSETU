@@ -309,6 +309,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!num(body.km, c.kmStart, c.kmEnd) || !isDir(body.dir)) return json(res, 400, { error: "Bad location" });
     if (body.kind === "visibility" && !num(body.visM, 1, 5000)) return json(res, 400, { error: "Bad visibility" });
     const staff = STAFF_SOURCES.includes(body.source);
+    // One citizen cannot flood a block: 6 reports a minute per address (staff are not limited).
+    if (!staff && limited(req, "report", 6)) return json(res, 429, { error: "Too many reports from this phone; wait a minute" });
     if (staff && body.staffCode !== e.staffCode) return json(res, 403, { error: "Staff code needed for toll, patrol and camera reports" });
     if (!staff && body.kind === "clear") return json(res, 403, { error: "Only toll staff or patrol can report a road clear" });
     const r = e.world.addReading({

@@ -46,6 +46,8 @@ import {
   topHotspots,
 } from "@roadsetu/brain";
 
+/** A phone still this long in one place is parked by the road, not stuck in traffic. */
+export const PARKED_MS = 10 * 60_000;
 /** The server decides trust from the source. A client can never claim its own trust level. */
 export const TRUST_BY_SOURCE: Record<Source, Trust> = {
   patrol: "high",
@@ -202,6 +204,14 @@ export class World {
   positions = new Map<string, VehiclePosition>();
   /** When each vehicle came to a stop (speed under 3 km/h). */
   stoppedSince = new Map<string, number>();
+
+  /** Still for PARKED_MS and within 30 m of where it stopped: parked by the road, not in traffic. */
+  isParked(vehicleId: string, now = this.clock()): boolean {
+    const since = this.stoppedSince.get(vehicleId);
+    if (since == null || now - since < PARKED_MS) return false;
+    const tr = (this.tracks.get(vehicleId) ?? []).filter((p) => p.t >= since);
+    return tr.length < 2 || Math.max(...tr.map((p) => p.km)) - Math.min(...tr.map((p) => p.km)) <= 0.03;
+  }
   motion = new Map<string, MotionSample[]>();
   snapshot: SignalSnapshot;
   audit: AuditEntry[] = [];
@@ -303,7 +313,9 @@ export class World {
     const now = this.clock();
     for (const [id, p] of this.positions) if (now - p.at > 2 * 60_000) { this.positions.delete(id); this.tracks.delete(id); }
     this.readings = this.readings.filter((r) => now - r.at <= 30 * 60_000);
-    const probes = probeReadings(this.corridor, [...this.positions.values()], now);
+    // A phone that has stood still for PARKED_MS (a dhaba, a village shop, a house by the road) is
+    // parked, not queued: it must not turn its block into a "slowdown". A queue creeps and restarts.
+    const probes = probeReadings(this.corridor, [...this.positions.values()].filter((p) => !this.isParked(p.vehicleId, now)), now);
     const before = new Map(this.snapshot.signals.map((s) => [s.blockId, s.state]));
     this.snapshot = computeSignals(this.corridor, [...this.readings, ...probes], now, this.snapshot, {
       fogWatchActive: this.fogWatchActive,

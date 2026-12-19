@@ -18,10 +18,24 @@ write_files:
       Environment=LLM_URL=http://127.0.0.1:11434/v1
       Environment=LLM_MODEL=qwen2.5:3b
       Environment=STATE_DIR=/var/lib/roadsetu
+      Environment=LLM_TIMEOUT_MS=15000
+      CPUWeight=200
       ExecStart=/usr/bin/npm run start -w @roadsetu/server
       Restart=always
       [Install]
       WantedBy=multi-user.target
+  # The model must never starve the signal server: one request at a time, one model in memory,
+  # at most 6 GB of the 16 GB, and a lower CPU priority than Node.
+  - path: /etc/systemd/system/ollama.service.d/limits.conf
+    content: |
+      [Service]
+      Environment=OLLAMA_NUM_PARALLEL=1
+      Environment=OLLAMA_MAX_LOADED_MODELS=1
+      Environment=OLLAMA_KEEP_ALIVE=24h
+      Environment=OLLAMA_HOST=127.0.0.1:11434
+      MemoryMax=6G
+      CPUWeight=50
+      Nice=10
   - path: /etc/caddy/Caddyfile.roadsetu
     content: |
       __DOMAIN__ {
@@ -40,7 +54,7 @@ runcmd:
   - cp /etc/caddy/Caddyfile.roadsetu /etc/caddy/Caddyfile
   # The language model, on this machine: no cloud AI service
   - curl -fsSL https://ollama.com/install.sh | sh
-  - systemctl enable --now ollama
+  - systemctl daemon-reload && systemctl enable --now ollama
   - sleep 5 && ollama pull qwen2.5:3b
   # RoadSetu
   - useradd --system --create-home roadsetu || true

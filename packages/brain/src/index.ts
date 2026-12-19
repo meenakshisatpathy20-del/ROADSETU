@@ -11,3 +11,4 @@ export * from "./hotspots.js";
 export * from "./pirep.js";
 export * from "./reckon.js";
 export * from "./visibility.js";
+export * from "./zones-rural.js";

@@ -380,3 +380,13 @@ describe("the cab speaks Punjabi and Bengali", () => {
     }
   });
 });
+
+import { lowCostFix, GANTRY_COST_INR } from "../src/index.js";
+describe("hotspot fixes are cheap, standard and costed", () => {
+  it("names the IRC step for each cause and costs far less than a gantry", () => {
+    expect(lowCostFix("zone", "school near Banat (school)").standard).toMatch(/IRC:99/);
+    expect(lowCostFix("zone", "bend at km 0.3 (curve)").measure).toMatch(/chevron/i);
+    expect(lowCostFix("fog", "yellow block advice").measure).toMatch(/studs/);
+    for (const w of ["zone", "fog", "posted", null] as const) expect(lowCostFix(w, "market").costInr[1]).toBeLessThan(GANTRY_COST_INR[0] / 10);
+  });
+});

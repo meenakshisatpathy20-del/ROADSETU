@@ -1,3 +1,4 @@
+import { RURAL_OSM_ZONES } from "./zones-rural.js";
 import type { SpeedZone, VehicleKind, Block, Corridor, Dir } from "./types.js";
 
 /** All blocks of a corridor, for both directions. Block index 0 starts at kmStart. */
@@ -88,14 +89,14 @@ export const RURAL_SUGAR_BELT: Corridor = {
   postedKmh: { car: 60, two_wheeler: 50, truck: 50, bus: 50, tractor: 25 },
   layout: "two_way",
   stopZonesKm: [],
-  // The mandi zone is real: OpenStreetMap maps the aloo and daal mandis 36–51 m from this road at
-  // km 39.4–39.5. OpenStreetMap maps no school or market on the first 20 km, so the other three are
-  // examples placed at real villages (Banat km 4–9, Butrara km 10–15); the road authority enters the rest once.
+  // Real zones come from OpenStreetMap (apps/server/scripts/osm-zones.ts → zones-rural.ts): the aloo and
+  // daal mandis at km 39.1–39.8 and two bends whose radius on the OSM line is under 230 m. OpenStreetMap maps
+  // no school or market on the first 20 km, so two examples sit at real villages (Banat, Butrara), marked
+  // "example" in every screen; the road authority enters the real ones once.
   zones: [
-    { kmStart: 3.2, kmEnd: 4.0, kind: "school", name: "near Banat", kmh: 30 },
-    { kmStart: 9.6, kmEnd: 10.8, kind: "market", name: "Butrara market", kmh: 40, heavyKmh: 30, nightKmh: 30 },
-    { kmStart: 14.4, kmEnd: 14.9, kind: "curve", name: "Butrara bend", kmh: 40, heavyKmh: 30 },
-    { kmStart: 38.9, kmEnd: 39.7, kind: "market", name: "Muzaffarnagar aloo and daal mandi", kmh: 30, heavyKmh: 20, nightKmh: 25 },
+    { kmStart: 3.2, kmEnd: 4.0, kind: "school", name: "school near Banat", kmh: 30, heavyKmh: 25, source: "example" },
+    { kmStart: 9.6, kmEnd: 10.8, kind: "market", name: "Butrara market", kmh: 40, heavyKmh: 30, nightKmh: 30, source: "example" },
+    ...RURAL_OSM_ZONES,
   ],
   demoStartKm: 6.5,
   dirNames: { up: "Muzaffarnagar", down: "Shamli" },

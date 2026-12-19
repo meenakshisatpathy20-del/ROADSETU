@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { lowCostFix, GANTRY_COST_INR } from "@roadsetu/brain";
 import { dirName, type HotspotCell, type WorldState } from "../api";
 
 /** Ordinal blue ramp (one hue, light → dark), checked for step gaps and contrast on white. */
@@ -26,11 +27,19 @@ function vehMin(secs: number) {
   return m < 10 ? m.toFixed(1) : String(Math.round(m));
 }
 
-/** What an officer can do about it, by the limit that was broken. */
-function action(c: HotspotCell): string {
-  if (c.why === "zone") return /market|school|village/.test(c.reason ?? "") ? "Rumble strips and a speed camera at the entry; a patrol in the busy hours" : "Chevrons and a speed camera before the bend";
-  if (c.why === "fog") return "Fog advice ignored here: send the patrol vehicle, or run a convoy";
-  return "Speed camera or a patrol stop on this kilometre";
+const lakh = (n: number) => (n / 100_000).toLocaleString("en-IN", { maximumFractionDigits: 1 });
+
+/** The decision card: over-limit share → cause → cheap engineering step → cost → enforcement. */
+function FixCard({ c }: { c: HotspotCell }) {
+  const f = lowCostFix(c.why, c.reason);
+  return (
+    <div className="fix-card">
+      <div><span className="fix-k">Cause</span> {c.reason}</div>
+      <div><span className="fix-k">Fix</span> {f.measure} <span className="fix-std">{f.standard}</span></div>
+      <div><span className="fix-k">Cost</span> ≈ ₹{lakh(f.costInr[0])}–{lakh(f.costInr[1])} lakh, one time <span className="fix-std">vs ₹{lakh(GANTRY_COST_INR[0])}–{lakh(GANTRY_COST_INR[1])} lakh for a VMS gantry</span></div>
+      <div><span className="fix-k">Enforce</span> {f.enforce}</div>
+    </div>
+  );
 }
 
 /**
@@ -79,9 +88,9 @@ export function Hotspots({ state, onPick }: { state: WorldState; onPick?: (block
                     key={z.name}
                     className="hot-zone"
                     style={{ left: `${(100 * (z.kmStart - c.kmStart)) / (c.kmEnd - c.kmStart)}%`, width: `${(100 * (z.kmEnd - z.kmStart)) / (c.kmEnd - c.kmStart)}%` }}
-                    title={`${z.name}: ${z.kmh} km/h`}
+                    title={`${z.name}: ${z.kmh} km/h${z.heavyKmh ? `, heavy ${z.heavyKmh}` : ""} · ${z.source === "example" ? "example zone, not mapped yet" : "mapped in OpenStreetMap"}`}
                   >
-                    {z.kind === "school" ? "🏫" : z.kind === "market" ? "🛒" : z.kind === "curve" ? "↪" : "🏘"}<span className="hot-zname"> {z.name}</span>
+                    {z.kind === "school" ? "🏫" : z.kind === "market" ? "🛒" : z.kind === "curve" ? "↪" : "🏘"}<span className="hot-zname"> {z.name}{z.source === "example" ? " (example)" : ""}</span>
                   </span>
                 ))}
               </div>
@@ -190,8 +199,8 @@ export function Hotspots({ state, onPick }: { state: WorldState; onPick?: (block
                 <button className="linkish" onClick={() => onPick?.(`${x.dir}-${x.index}`)}>
                   km {x.kmStart}–{x.kmEnd} {x.dir === "up" ? "→" : "←"} {dirName(c, x.dir)}
                 </button>{" "}
-                · <b>{pct(x)}%</b> over · {x.reason} · worst +{x.worstOverKmh} km/h
-                <div className="note">{action(x)}</div>
+                · <b>{pct(x)}%</b> of moving time over · worst +{x.worstOverKmh} km/h
+                <FixCard c={x} />
               </li>
             ))}
           </ol>
@@ -201,6 +210,7 @@ export function Hotspots({ state, onPick }: { state: WorldState; onPick?: (block
           </p>
         )}
         <p className="note" style={{ margin: "6px 0 0" }}>
+          Costs are rough one-site ranges for comparison, not a tender estimate. Zones marked (example) are not in OpenStreetMap yet; the rest are mapped.{" "}
           From the phones already on the road: no cameras needed to find where to put the next one. Positions are anonymous; only per-kilometre totals are kept, for one hour.
           {sim ? " 🎭 Includes the simulated fleet, 40% of which ignores advice, so this shows the method, not a measured result." : ""}
         </p>

@@ -17,7 +17,8 @@ export const llmConfig = {
   url: (process.env.LLM_URL ?? "http://127.0.0.1:11434/v1").replace(/\/$/, ""),
   model: process.env.LLM_MODEL ?? "qwen2.5:3b",
   key: process.env.LLM_KEY ?? "",
-  timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 25_000),
+  /** Control-room answers (agent, drafts). Driver-facing calls pass their own, shorter limit. */
+  timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 15_000),
 };
 
 export interface ChatMessage {
@@ -46,7 +47,7 @@ export const llmStatus = () => ({ on: llmConfig.on, model: llmConfig.model, reac
 /** One chat completion, or null when no model is reachable (then the caller uses its rules). */
 export async function chat(
   messages: ChatMessage[],
-  opts: { tools?: ToolSpec[]; maxTokens?: number; temperature?: number; json?: boolean } = {},
+  opts: { tools?: ToolSpec[]; maxTokens?: number; temperature?: number; json?: boolean; timeoutMs?: number } = {},
 ): Promise<{ content: string | null; toolCalls: ToolCall[] } | null> {
   if (!llmConfig.on || Date.now() < downUntil) return null;
   try {
@@ -61,7 +62,7 @@ export async function chat(
         ...(opts.tools ? { tools: opts.tools, tool_choice: "auto" } : {}),
         ...(opts.json ? { response_format: { type: "json_object" } } : {}),
       }),
-      signal: AbortSignal.timeout(llmConfig.timeoutMs),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? llmConfig.timeoutMs),
     });
     if (!r.ok) throw new Error(`model ${r.status}`);
     const data = (await r.json()) as { choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[] };
@@ -69,7 +70,9 @@ export async function chat(
     lastOk = Date.now();
     return { content: m?.content?.trim() || null, toolCalls: m?.tool_calls ?? [] };
   } catch (e) {
-    // Do not keep every request waiting on a model that is not there.
+    // A slow answer only fails this call (the caller uses its rules). A model that is not there at
+    // all is skipped for a minute, so no request keeps waiting on it.
+    if ((e as Error).name === "TimeoutError") return null;
     downUntil = Date.now() + 60_000;
     if (!warned) console.warn(`[model] not reachable at ${llmConfig.url} (${(e as Error).message}); the rules write the text`);
     warned = true;

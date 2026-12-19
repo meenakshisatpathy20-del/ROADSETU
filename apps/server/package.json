@@ -8,6 +8,7 @@
     "start": "tsx src/server.ts",
     "impact": "tsx scripts/impact.ts",
     "eval-llm": "tsx scripts/eval-llm.ts",
+    "osm-zones": "tsx scripts/osm-zones.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

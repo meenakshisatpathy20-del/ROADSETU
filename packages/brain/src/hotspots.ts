@@ -175,3 +175,34 @@ export function topHotspots(cells: HotspotCell[], n = 3): HotspotCell[] {
     .sort((a, b) => b.overSecs - a.overSecs)
     .slice(0, n);
 }
+
+export interface LowCostFix {
+  /** What to do, in a few words. */
+  measure: string;
+  /** The Indian standard it follows. */
+  standard: string;
+  /** Rough one-time cost in rupees (state Schedule of Rates vary; an engineer prices it). */
+  costInr: [number, number];
+  /** Enforcement to pair with it while the work is done. */
+  enforce: string;
+}
+
+/** A VMS gantry with its ATMS share, the usual alternative, per site (rupees, rough). */
+export const GANTRY_COST_INR: [number, number] = [5_000_000, 10_000_000];
+
+/**
+ * The cheap engineering and enforcement step for a hotspot, by the limit that was broken.
+ * Costs are rough ranges for one site, for comparison with a gantry, not a tender estimate.
+ */
+export function lowCostFix(why: LimitWhy | null, reason: string | null): LowCostFix {
+  const r = reason ?? "";
+  if (why === "zone" && /school/.test(r))
+    return { measure: "Transverse bar markings and rumble strips on both approaches, school-zone signs", standard: "IRC:99 (calming), IRC:67 (signs)", costInr: [150_000, 300_000], enforce: "Interceptor at school opening and closing times" };
+  if (why === "zone" && /market|village/.test(r))
+    return { measure: "Rumble strips at both entries, raised zebra crossing, market-zone signs", standard: "IRC:99, IRC:103 (pedestrians)", costInr: [200_000, 400_000], enforce: "Interceptor on market days and after dark" };
+  if (why === "zone" && /curve|bend/.test(r))
+    return { measure: "Solar-blinking chevrons through the bend, advance curve sign, edge studs", standard: "IRC:67, IRC:SP:84 (studs)", costInr: [200_000, 400_000], enforce: "Speed gun before the bend for two weeks, then recheck" };
+  if (why === "fog")
+    return { measure: "Solar road studs on both edges of this km, fog-zone signs", standard: "IRC:SP:84, IRC:67", costInr: [250_000, 400_000], enforce: "Patrol vehicle with flashers, or a convoy, while the advice is up" };
+  return { measure: "Speed-limit repeater signs and edge lines", standard: "IRC:67, IRC:35 (markings)", costInr: [50_000, 150_000], enforce: "Interceptor (speed gun) shift on this km" };
+}

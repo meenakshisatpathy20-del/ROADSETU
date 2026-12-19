@@ -226,7 +226,8 @@ confirm_crash = an accident or collision happened. help = the driver needs help 
       { role: "assistant", content: '{"intent": "ahead"}' },
       { role: "user", content: t },
     ],
-    { maxTokens: 20, temperature: 0, json: true },
+    // A driver is waiting: 4 s, then the rules (cue words) or the buttons.
+    { maxTokens: 20, temperature: 0, json: true, timeoutMs: 4000 },
   );
   const ai = r?.content;
   if (!ai) return onlyCue(t);
