@@ -48,6 +48,10 @@
 - **It tells the authority where to act.** Setu Control maps the share of moving time over the limit for each kilometre, with a measure for each place: rumble strips at a school, chevrons before a bend, a patrol where fog advice is ignored.
 - **After a stop, it gets people out.** Stopped 10 s in fog: hazard lights on, everyone out by the left door, behind the crash barrier.
 
+**Roadside boards show the same speed.** Each gantry takes its numbers from the same rule as the cab, for cars and trucks separately, so drivers without the app see the step-down too: 60/50 in fog, then 40, then 30 before the stopped vehicle.
+
+![Three roadside gantries before a stopped vehicle: 60 and 50 km/h in fog, then 40, then 30, with danger ahead](docs/img/boards.png)
+
 ![Setu Control speed hotspots on the rural road: the school zone near Banat and a stretch where fog advice is ignored stand out, each with a measure to match](docs/img/hotspots.png)
 
 **What exists today, and what it misses.**
