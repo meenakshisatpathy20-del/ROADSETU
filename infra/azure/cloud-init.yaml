@@ -55,7 +55,8 @@ runcmd:
   # The language model, on this machine: no cloud AI service
   - curl -fsSL https://ollama.com/install.sh | sh
   - systemctl daemon-reload && systemctl enable --now ollama
-  - sleep 5 && ollama pull qwen2.5:3b
+  # cloud-init runs without HOME, and ollama refuses to start without one
+  - sleep 5 && HOME=/root ollama pull qwen2.5:3b
   # RoadSetu
   - useradd --system --create-home roadsetu || true
   - mkdir -p /var/lib/roadsetu && chown roadsetu /var/lib/roadsetu
