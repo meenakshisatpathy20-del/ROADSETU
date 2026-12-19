@@ -67,6 +67,14 @@ describe("Setu agent with a language model (OpenAI-compatible endpoint on our ow
     expect(r.answer).toMatch(/Patrol: km 127\.5/);
   });
 
+  it("drops a model answer that copies a code key from the facts", async () => {
+    const w = redWorld();
+    replies = [{ role: "assistant", content: "A patrolChoiceByRules proposal is waiting: send the patrol to km 127.5 towards Noida." }];
+    const r = await askAgent(w, "Where should the patrol go now?");
+    expect(r.by).toBe("rules");
+    expect(r.answer).not.toMatch(/patrolChoiceByRules/);
+  });
+
   it("answers a question in Devanagari in Hindi, from the rules", async () => {
     const w = redWorld();
     const r = await askAgent(w, "पेट्रोल कहाँ भेजूँ?");

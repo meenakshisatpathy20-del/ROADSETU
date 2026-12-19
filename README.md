@@ -4,7 +4,7 @@
 
 *Railway-style 1 km block signals and a live safe speed for highways and rural roads, all year, with a winter fog mode. Hindi, English, Punjabi and Bengali. The rules decide; open AI on our own server senses, forecasts and proposes; a person approves anything public.*
 
-**Live demo:** _link after Azure deploy_ · **Video (2 min):** _link_ · **Pitch deck:** _link_ · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
+**Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** _link_ · **Pitch deck:** _link_ · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
 
 > Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**. Advisory only: road signs and police instructions always come first. Every fleet number on screen is simulated and labelled 🎭.
 
@@ -176,7 +176,7 @@ Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a pri
 npm test
 ```
 
-You should see **152 tests pass**: 90 on the rules, zones, triage and camera estimator, and 62 on the server, the agent, the fusion, roadside posts and abuse cases.
+You should see **153 tests pass**: 90 on the rules, zones, triage and camera estimator, and 63 on the server, the agent, the fusion, roadside posts and abuse cases.
 
 ### Step 3: Add the language model (optional)
 
@@ -276,7 +276,7 @@ About ten minutes later the site is at `https://<label>.centralindia.cloudapp.az
 
 ## 6. Results, and where it fails
 
-- **152 automated tests**, all passing, including abuse cases: a model brief with an invented number, a vague count or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **153 automated tests**, all passing, including abuse cases: a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
 - **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
@@ -323,7 +323,7 @@ Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.
 - the public alert with its deadline.
 
 Links:
-- Live demo: _link after Azure deploy_
+- Live demo: [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com)
 - Demo video (≤ 2 min): _link_
 - Pitch deck (≤ 10 slides): _link_
 - Drafts: [idea submission](docs/submission/IDEA.md) · [deck outline](docs/submission/DECK.md) · [video script](docs/submission/VIDEO.md) · [guidelines checklist](docs/submission/CHECKLIST.md)

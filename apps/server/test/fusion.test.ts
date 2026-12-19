@@ -62,6 +62,9 @@ describe("multi-modal fusion: weather ML, camera, physics and human sensors", ()
     expect(f.agreement.label).toMatch(/inputs agree: Weather ML \+ .*SMS\/driver sensors/);
     expect(f.corridorRiskBrief).toMatch(/Butrara panchayat office reports 50 m at km 10.2/);
     expect(f.corridorRiskBrief).not.toMatch(/km\/h/);
+    // The note in brackets stays whole, and no km prints with a long tail of decimals.
+    expect((f.corridorRiskBrief.match(/\(/g) ?? []).length).toBe((f.corridorRiskBrief.match(/\)/g) ?? []).length);
+    expect(f.corridorRiskBrief + f.modalities.map((m) => m.detail).join(" ")).not.toMatch(/km \d+\.\d{2,}/);
     expect(f.by).toBe("rules");
   });
 

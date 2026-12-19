@@ -436,14 +436,16 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
     [
       {
         role: "system",
-        content: `You are the Setu agent in a highway control room in India. Answer the officer in two or three short sentences. ${langLine} Use only the FACTS below; copy km numbers exactly from them and never invent one. If the facts include patrolChoiceByRules, recommend exactly that place and say a proposal is waiting for approval. You cannot change a signal.\nFACTS: ${JSON.stringify(facts)}`,
+        content: `You are the Setu agent in a highway control room in India. Answer the officer in two or three short sentences. ${langLine} Use only the FACTS below; copy km numbers exactly from them and never invent one. If the facts include patrolChoiceByRules, recommend exactly that place in plain words (never write the key name) and say a proposal is waiting for approval. You cannot change a signal.\nFACTS: ${JSON.stringify(facts)}`,
       },
       { role: "user", content: q },
     ],
     { maxTokens: 160, temperature: 0.1 },
   );
   const text = r?.content?.trim();
-  if (text && kmClaimsSupported(text, infoKms.length ? infoKms : factKms) && (!pick || text.includes(String(Math.round(pick.km))) || text.includes(pick.km.toFixed(1)))) {
+  // A code name from the facts (camelCase, snake_case) in the reply means the model copied a key, not a fact.
+  const leaksKey = !!text && /\b[a-z]+[A-Z][A-Za-z]*\b|\b[a-z]+_[a-z_]+\b/.test(text);
+  if (text && !leaksKey && kmClaimsSupported(text, infoKms.length ? infoKms : factKms) && (!pick || text.includes(String(Math.round(pick.km))) || text.includes(pick.km.toFixed(1)))) {
     return { answer: text, by: "model", used };
   }
 
@@ -612,15 +614,28 @@ export function fusionInputs(w: World, metars?: Metar[] | null): { modalities: M
     const senders = new Set(human.map((r) => r.senderId)).size;
     const bad = human.filter((r) => r.kind === "stopped" || (r.kind === "visibility" && (r.visM ?? 1000) < 200));
     const say = bad.slice(-3).map((r) => {
-      kms.push(r.km);
+      const km = Math.round(r.km * 10) / 10;
+      kms.push(km);
       if (r.visM != null) numbers.push(r.visM);
       const who = r.source === "roadside_post" ? named(r.km) ?? "a roadside post" : "a driver";
-      return `${who} reports ${r.kind === "stopped" ? "a stopped vehicle" : `${r.visM} m`} at km ${r.km}`;
+      return `${who} reports ${r.kind === "stopped" ? "a stopped vehicle" : `${r.visM} m`} at km ${km}`;
     });
     numbers.push(senders);
     hum = { key: "human", label: "Human sensors (roadside posts, drivers)", status: bad.length ? "elevated" : "normal", detail: `${say.length ? say.join("; ") : "Reports say the road is clear"} (${senders} independent sender${senders > 1 ? "s" : ""}, medium trust each; two agree to confirm)` };
   }
   return { modalities: [weather, vision, kin, hum], numbers, kms };
+}
+
+/** The first clause of a detail, splitting on ";" only outside brackets so a note in brackets stays whole. */
+function firstClause(detail: string): string {
+  let depth = 0;
+  for (let i = 0; i < detail.length; i++) {
+    const c = detail[i];
+    if (c === "(") depth++;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (c === ";" && depth === 0) return detail.slice(0, i);
+  }
+  return detail;
 }
 
 const SHORT: Record<ModalityKey, string> = { weather: "Weather ML", vision: "Camera CV", kinematics: "Physics", human: "SMS/driver sensors" };
@@ -654,7 +669,7 @@ export async function fusionBrief(w: World, opts: { metars?: Metar[] | null; use
   numbers.push(up.length, withData.length, red, slow);
   const rules =
     (up.length
-      ? `Risk is rising on ${up.length} of ${withData.length} inputs: ${up.map((m) => m.detail.split(";")[0]).join("; ")}.`
+      ? `Risk is rising on ${up.length} of ${withData.length} inputs: ${up.map((m) => firstClause(m.detail)).join("; ")}.`
       : withData.length
         ? `No input sees rising risk (${withData.map((m) => SHORT[m.key]).join(", ")} checked).`
         : "No input has data yet: no weather, camera, vehicle or human report.") +
