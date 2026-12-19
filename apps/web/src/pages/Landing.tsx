@@ -93,14 +93,6 @@ export function Landing() {
             </p>
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
             <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab.</p>
-            <div className="story">
-              <b>16 Dec 2025, about 4:30 am · Yamuna Expressway, milestone 127, near Mathura, towards Noida.</b> In dense fog, buses and cars drove one after
-              another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
-            </div>
-            <p className="sub">
-              Fog killed <b>17,015 people</b> on Indian roads in 2025 (MoRTH). A train in fog never needs to see the train ahead: a block signal tells it.
-              RoadSetu gives every <b>1 km of highway</b> that signal and a safe speed, and speaks it in Hindi, so the driver never has to find a signboard pole in fog.
-            </p>
             <div className="cta">
               <button className="btn" onClick={run} disabled={busy}>
                 ▶ {rural ? "Run the expressway morning" : "Run the foggy morning"}
@@ -110,6 +102,14 @@ export function Landing() {
               </button>
             </div>
             {err && <p style={{ color: "var(--stop)", fontSize: 13 }}>{err}</p>}
+            <div className="story">
+              <b>16 Dec 2025, about 4:30 am · Yamuna Expressway, milestone 127, near Mathura, towards Noida.</b> In dense fog, buses and cars drove one after
+              another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
+            </div>
+            <p className="sub">
+              Fog killed <b>17,015 people</b> on Indian roads in 2025 (MoRTH). A train in fog never needs to see the train ahead: a block signal tells it.
+              RoadSetu gives every <b>1 km of highway</b> that signal and a safe speed, and speaks it in Hindi, so the driver never has to find a signboard pole in fog.
+            </p>
             <div className="qr">
               {qr && <img src={qr} width={84} height={84} alt="QR code to open the cab screen on your phone" />}
               <span>

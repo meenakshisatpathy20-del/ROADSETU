@@ -668,7 +668,7 @@ export function Cab() {
           📍 <span className="deva">{gpsNote}</span>
         </div>
       )}
-      <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} nudging={nudging} offlineNote={offline?.note ?? null} />
+      <CabScreen msg={msg} cab={cab} lang={lang} lost={lost} nudging={nudging} offlineNote={offline?.note ?? null} signals={offRoad ? [] : road?.snapshot.signals ?? []} />
       {asking && (
         <div className="ask-vis" role="dialog" aria-label={t.askVis} data-asking="visibility">
           <b className="deva">👁 {t.askVis}</b>

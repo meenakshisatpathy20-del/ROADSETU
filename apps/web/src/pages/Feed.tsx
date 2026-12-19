@@ -4,18 +4,16 @@ import { useWorld } from "../hooks";
 import { Header } from "../components/Header";
 import { Snowflake } from "../components/WinterArt";
 
-/** What a roadside digital signboard (VMS gantry) at this block would show, from the same signal. */
+/** What a roadside digital signboard (VMS gantry) at this block would show: the same signal and speed the cab speaks. */
 function vmsText(s: BlockSignal | undefined): [string, string, string] {
   if (!s) return ["", "", "#98a2b3"];
-  const truck = s.maxKmh?.truck;
-  const car = s.maxKmh?.car;
   switch (s.state) {
     case "danger":
-      return ["खतरा आगे · DANGER AHEAD", s.hazardDistM != null ? `${(Math.floor(s.hazardDistM / 100) / 10).toFixed(1)} KM · MAX 20` : "MAX 20", "#ff4d3d"];
+      return ["खतरा आगे · DANGER AHEAD", s.hazardDistM != null ? `VEHICLE STOPPED ${(Math.floor(s.hazardDistM / 100) / 10).toFixed(1)} KM` : "VEHICLE STOPPED · KEEP BACK", "#ff4d3d"];
     case "hold":
-      return ["बहुत कम दृश्यता", "HAZARD LIGHTS · CONVOY", "#c9a7ff"];
+      return ["बहुत कम दृश्यता · HOLD", "HAZARD LIGHTS · WAIT FOR CONVOY", "#c9a7ff"];
     case "slow":
-      return [`धुंध · FOG ${s.visM ? s.visM + " M" : ""}`, `CAR ${car ?? "-"} · TRUCK ${truck ?? "-"}`, "#ffc21a"];
+      return [`धुंध · FOG${s.visM ? " " + s.visM + " M" : ""}`, "धीरे चलें · SLOW DOWN", "#ffc21a"];
     case "nodata":
       return ["सावधानी से चलें", "DRIVE WITH CARE", "#ffc21a"];
     default:
@@ -23,19 +21,44 @@ function vmsText(s: BlockSignal | undefined): [string, string, string] {
   }
 }
 
-function Vms({ s }: { s: BlockSignal | undefined }) {
-  const [a, b, color] = vmsText(s);
+/** One speed roundel on the board: the advised maximum for that vehicle, or no number at all. */
+function Roundel({ v, label, color }: { v: number | null | undefined; label: string; color: string }) {
   return (
-    <div style={{ background: "#0b1220", borderRadius: 12, padding: "18px 22px", border: "6px solid #8b97a8", boxShadow: "inset 0 0 30px #000", position: "relative" }}>
-      {/* snow on top of the sign */}
-      <svg viewBox="0 0 400 18" preserveAspectRatio="none" style={{ position: "absolute", left: -6, right: -6, top: -14, width: "calc(100% + 12px)", height: 18 }} aria-hidden="true">
-        <path d="M0 18 Q20 2 50 10 T110 8 T170 11 T240 6 T310 10 T400 8 V18Z" fill="#fff" stroke="#dce3ed" />
-      </svg>
-      <div style={{ fontFamily: "ui-monospace, Menlo, monospace", color, textShadow: `0 0 8px ${color}`, fontWeight: 700, letterSpacing: 2, minHeight: 64, display: "grid", alignContent: "center", gap: 6 }}>
-        <div className="deva" style={{ fontSize: 22 }}>{a || "—"}</div>
-        <div style={{ fontSize: 20 }}>{b}</div>
-      </div>
+    <div className="roundel-wrap">
+      <div className="roundel" style={{ color, textShadow: `0 0 8px ${color}` }}>{v ?? "—"}</div>
+      <span>{label}</span>
     </div>
+  );
+}
+
+/** A roadside gantry: steel frame, LED board, speed roundels for cars and trucks, and the message. */
+function Gantry({ s, km, toward, small = false }: { s: BlockSignal | undefined; km: number; toward: string; small?: boolean }) {
+  const [a, b, color] = vmsText(s);
+  const lit = !!s && s.state !== "clear";
+  const showNumbers = lit && s!.state !== "hold" && s!.state !== "nodata";
+  return (
+    <figure className={`gantry${small ? " small" : ""}`} data-state={s?.state ?? "none"}>
+      <div className="gantry-beam">
+        <svg className="gantry-snow" viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 18 Q20 2 50 10 T110 8 T170 11 T240 6 T310 10 T400 8 V18Z" fill="#fff" stroke="#dce3ed" />
+        </svg>
+        <div className="gantry-board">
+          {showNumbers && (
+            <div className="roundels">
+              <Roundel v={s!.maxKmh?.car} label="🚗" color={color} />
+              <Roundel v={s!.maxKmh?.truck} label="🚚" color={color} />
+            </div>
+          )}
+          {s?.state === "hold" && <div className="roundel hold" style={{ color, textShadow: `0 0 8px ${color}` }}>✋</div>}
+          <div className="led" style={{ color, textShadow: lit ? `0 0 8px ${color}` : "none" }}>
+            <div className="deva">{lit ? a : "— — —"}</div>
+            <div>{lit ? b : ""}</div>
+          </div>
+        </div>
+      </div>
+      <div className="gantry-legs" aria-hidden="true"><span /><span /></div>
+      <figcaption>km {km} · towards {toward}</figcaption>
+    </figure>
   );
 }
 
@@ -89,8 +112,20 @@ export function Feed() {
             <button className={`btn small ${dir === "up" ? "" : "ghost"}`} onClick={() => setDir("up")}>→ {dirName(state?.corridor, "up")}</button>
             <button className={`btn small ${dir === "down" ? "" : "ghost"}`} onClick={() => setDir("down")}>← {dirName(state?.corridor, "down")}</button>
           </div>
-          <Vms s={sig} />
-          <p className="note">A green block shows a blank sign: drivers learn that a lit sign always means something.</p>
+          <Gantry s={sig} km={km} toward={dirName(state?.corridor, dir)} />
+          <p className="note">
+            The speed on the board comes from the same rule as the cab: the speed at which a car or a truck can stop within what can be seen,
+            stepping down 40 → 30 → 20 km/h towards a stopped vehicle. Under 50 m there is no number at all: hold, and wait for the convoy.
+            A green block leaves the board dark, so drivers learn that a lit board always means something.
+          </p>
+          <h3 style={{ color: "var(--navy)", marginTop: 24 }}>The next boards towards {dirName(state?.corridor, dir)}</h3>
+          <div className="gantry-row">
+            {[1, 2, 3].map((j) => {
+              const k = dir === "up" ? km + j : km - j;
+              const s2 = state?.snapshot.signals.find((x) => x.dir === dir && Math.round(x.kmStart) === k);
+              return <Gantry key={k} s={s2} km={k} toward={dirName(state?.corridor, dir)} small />;
+            })}
+          </div>
           <h3 style={{ color: "var(--navy)", marginTop: 28 }}>Phones without RoadSetu</h3>
           <p className="note">
             Many drivers carry basic phones, or have another app open, or a locked screen. When the control room approves, each red zone

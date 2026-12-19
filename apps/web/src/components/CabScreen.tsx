@@ -1,8 +1,8 @@
-import type { CabMessage, CabState } from "../api";
+import type { BlockSignal, CabMessage, CabState } from "../api";
 import { SignalIcon } from "./SignalIcon";
 
 /** The driver's signal area: distant warning, control-room notice, and the one big signal. */
-export function CabScreen({ msg, cab, lang, lost, nudging = false, offlineNote = null }: { msg: CabMessage | null; cab: CabState | null; lang: "hi" | "en"; lost: boolean; nudging?: boolean; offlineNote?: string | null }) {
+export function CabScreen({ msg, cab, lang, lost, nudging = false, offlineNote = null, signals = [] }: { msg: CabMessage | null; cab: CabState | null; lang: "hi" | "en"; lost: boolean; nudging?: boolean; offlineNote?: string | null; signals?: BlockSignal[] }) {
   const state = msg?.state ?? "nodata";
   const ahead = lost ? null : cab?.ahead ?? null;
   const notice = lost ? null : cab?.notice ?? null;
@@ -49,6 +49,43 @@ export function CabScreen({ msg, cab, lang, lost, nudging = false, offlineNote =
         )}
         {state === "slow" && <div className="l" style={{ fontSize: 14, opacity: 0.85 }}>{lang === "hi" ? "यह अधिकतम सीमा है, लक्ष्य नहीं" : "A maximum, not a target"}</div>}
       </div>
+      {cab && !lost && <SignalsAhead signals={signals} cab={cab} lang={lang} />}
     </>
+  );
+}
+
+const LAMP_SAY: Record<string, { hi: string; en: string }> = {
+  clear: { hi: "साफ़", en: "clear" },
+  slow: { hi: "धीरे", en: "slow" },
+  danger: { hi: "खतरा", en: "danger" },
+  hold: { hi: "रुकें", en: "hold" },
+  nodata: { hi: "पता नहीं", en: "no data" },
+};
+
+/**
+ * The next four block signals in the direction of travel, drawn like railway signal posts: the driver
+ * sees what is coming kilometres before the road shows it.
+ */
+function SignalsAhead({ signals, cab, lang }: { signals: BlockSignal[]; cab: CabState; lang: "hi" | "en" }) {
+  const mine = signals.filter((s) => s.dir === cab.dir).sort((a, b) => (cab.dir === "up" ? a.kmStart - b.kmStart : b.kmStart - a.kmStart));
+  const i = mine.findIndex((s) => cab.km >= Math.min(s.kmStart, s.kmEnd) && cab.km < Math.max(s.kmStart, s.kmEnd));
+  if (i < 0) return null;
+  const next = mine.slice(i, i + 4);
+  return (
+    <div className="sig-ahead" aria-label={lang === "hi" ? "आगे के सिग्नल" : "Signals ahead"}>
+      <span className="sig-ahead-k deva">{lang === "hi" ? "आगे के सिग्नल" : "Signals ahead"}</span>
+      <div className="sig-posts">
+        {next.map((s, j) => {
+          const v = s.maxKmh?.[cab.kind];
+          return (
+            <div key={s.blockId} className={`sig-post ${s.state}`}>
+              <span className="lamp" aria-hidden="true" />
+              <b>{v ?? (s.state === "hold" ? "—" : "")}</b>
+              <span className="deva">{j === 0 ? (lang === "hi" ? "अभी" : "now") : `+${j} km`} · {LAMP_SAY[s.state][lang]}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
