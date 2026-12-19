@@ -12,13 +12,15 @@ About 10 minutes later the site is at `https://roadsetu-demo-42.centralindia.clo
 | Setting | Default | Change with |
 |---|---|---|
 | Region | Central India (Pune) | `LOCATION=southindia ./deploy.sh …` |
-| VM size | Standard_B2ms (2 vCPU, 8 GB) | `VM_SIZE=Standard_B2s` for the server without the model (set `LLM=off` in the service) |
+| VM size | Standard_B4ms (4 vCPU, 16 GB) | `VM_SIZE=Standard_B2s` for the server without the model (set `LLM=off` in the service) |
 | Language model | Ollama `qwen2.5:3b` on the VM | `LLM_URL`, `LLM_MODEL`, `LLM_KEY` in `/etc/systemd/system/roadsetu.service` for Azure OpenAI or any OpenAI-compatible endpoint |
 | Public alerts out | off | `ALERT_WEBHOOK_URL`: each approved alert is POSTed as CAP 1.2 XML (a state control room, an alert gateway) |
 
+The model is capped so it cannot starve the signal server: one request at a time, one model loaded, at most 6 GB, lower CPU priority (a systemd drop-in in `cloud-init.yaml`). Drivers wait at most 4 s for it; the control room 15 s.
+
 Without the model every feature still works: the rules write the text and answer the agent's questions.
 
-**Cost.** A B2ms VM is roughly US$60–70 a month pay-as-you-go in Central India, a B2s without the model roughly half that; check the Azure pricing calculator for today's price. Azure for Students gives US$100 of credit with no card.
+**Cost.** A B4ms VM with disk and IP is roughly US$130 a month pay-as-you-go in Central India (≈ ₹111 per km per month over both pilot roads), a B2s without the model about a quarter of that; check the Azure pricing calculator for today's price. Azure for Students gives US$100 of credit with no card.
 
 **Tear down:** `az group delete -n roadsetu-rg --yes --no-wait` deletes the VM, disk and IP.
 

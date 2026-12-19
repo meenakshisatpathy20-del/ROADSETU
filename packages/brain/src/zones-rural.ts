@@ -8,5 +8,5 @@ export const RURAL_OSM_ZONES: SpeedZone[] = [
   // road geometry, radius ≈ 214 m
   {"kmStart":38.79,"kmEnd":39.16,"kind":"curve","name":"bend at km 38.9 (radius ≈ 214 m)","kmh":40,"heavyKmh":30,"source":"osm"},
   // OSM way/963522679, 33 m from road; OSM way/963522446, 60 m from road
-  {"kmStart":39.06,"kmEnd":39.79,"kind":"market","name":"aloo mandi + daal mandi","kmh":30,"heavyKmh":20,"nightKmh":25,"source":"osm"},
+  {"kmStart":39.06,"kmEnd":39.79,"kind":"market","name":"aloo mandi and daal mandi","kmh":30,"heavyKmh":20,"nightKmh":25,"source":"osm"},
 ];

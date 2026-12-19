@@ -468,7 +468,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .pat b { animation: none; }
 .pat.danger b { background: #d6261c } .pat.caution b { background: #e8a100 } .pat.info b { background: #2370cd }
 .pattern-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 13px; }
-.pattern-list .pat { min-width: 70px; }
+.pattern-list .pat { min-width: 118px; }
 @keyframes wave { 0%,100% { height: 4px } 50% { height: 18px } }
 @keyframes buzz { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-1px) } 75% { transform: translateX(1px) } }
 @keyframes pill-in { from { opacity: 0; transform: translate(-50%, -8px) } to { opacity: 1; transform: translate(-50%, 0) } }

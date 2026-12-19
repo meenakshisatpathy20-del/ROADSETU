@@ -1,112 +1,146 @@
-# RoadSetu
+# Give every kilometre of road a safe speed, spoken inside the cab
 
-**जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu sees for you.*
+**RoadSetu · जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu sees for you.*
 
-**The safe speed for the next kilometre, spoken in Hindi, from what people on the road can actually see.** A speed sign is fixed; fog, night, a stopped truck and a village market are not. RoadSetu gives every 1 km of a highway or rural road a live, trusted speed, warns the driver who is above it, and shows the road authority where drivers break their limit.
+*Railway-style 1 km block signals and a live safe speed for highways and rural roads, all year, with a winter fog mode. Hindi, English, Punjabi and Bengali. The rules decide; open AI on our own server senses, forecasts and proposes; a person approves anything public.*
 
-**Live demo:** _link after Azure deploy_ · **Video (2 min):** _link_ · **Pitch deck:** _link_ · **Everything else:** [docs/DETAILS.md](docs/DETAILS.md)
+**Live demo:** _link after Azure deploy_ · **Video (2 min):** _link_ · **Pitch deck:** _link_ · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
 
-> Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**. Advisory only: road signs and police instructions always come first.
+> Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**. Advisory only: road signs and police instructions always come first. Every fleet number on screen is simulated and labelled 🎭.
+
+---
+
+It is 9 pm on the Shamli → Muzaffarnagar highway. Ramesh drives a loaded truck at the posted 50 km/h. Ahead, beyond his low beams, a tractor-trolley with no tail-lights crawls along, and near Muzaffarnagar the aloo and daal mandi spills onto the road. There is a speed board somewhere, on a pole he will not see in the dark.
+
+His phone, in its holder, speaks first: *"Dheema vaahan, do sau meter aage."* Then, 500 m before the mandi: *"Aage bazaar. Speed bees tak rakhein."* The screen shows a road sign counting **500 m → 200 m → in zone**, with two limits: **🚗 30 · 🚚 20**. He never touched the screen.
+
+In December the same road fills with fog. A train in fog never needs to see the train ahead, because a **block signal** tells it. A pilot never needs to see the aircraft ahead, because the tower and TCAS do. Roads have neither. **RoadSetu brings both to the road, and brings the signboard inside the cab.**
+
+This post walks through what the driver and the road authority see, how it is built, how to run it in two minutes, what it costs, how well it works, and where it fails.
 
 ![The foggy-morning replay: grey, then the distant warning in Hindi, then red, with a live driver's phone beside the road](docs/img/replay.gif)
+*The public replay on Home: blocks go grey, a distant warning is spoken in Hindi, then red blocks protect a stopped vehicle. Simulated fleet.*
 
-## 1. Theme and problem
+## 1. The problem: a speed that was safe a kilometre ago
 
-**Theme 1: Safer Speeds on Rural Roads and Highways**, all year, with a **winter fog mode** on top.
+**Theme 1: Safer Speeds on Rural Roads and Highways.** Over-speeding is linked to **70.4% of road deaths** in India (MoRTH, *Road Accidents in India 2025*). Much of it is not reckless driving. It is a speed that was legal a kilometre ago.
 
-**Over-speeding is linked to 70.4% of road deaths in India** (MoRTH, *Road Accidents in India 2025*). Much of it is not reckless driving: it is a speed that was safe a kilometre ago. A speed sign is one fixed number; the safe speed changes with the road and the moment.
-
-- **Rural roads change speed every few kilometres:** a school, a market, a bend, a tractor-trolley with no tail-lights at night. The posted limit is one number for all of it, and the board is easy to miss.
-- **A stopped vehicle turns every speed into over-speeding.** Rear-end crashes killed **44,114 people**, the largest collision type.
+- **Rural roads change speed every few kilometres**: a school, a mandi, a sharp bend, an unlit tractor-trolley. The posted limit is one number for all of it, on a board that is easy to miss at night.
+- **A stopped vehicle turns every speed into over-speeding.** Rear-end crashes killed **44,114 people** in 2025, the largest collision type.
 - **Winter fog turns a legal speed into over-speeding.** At 50 m visibility even 60 km/h is faster than a driver can stop within what they can see. Fog and mist killed **17,015 people** in 2025, up 12.6%. On **16 December 2025**, at milestone 127 of the Yamuna Expressway, cars and then buses drove into a crash they could not see; 13 people died (as reported).
 
-## 2. Solution overview
+**Who it protects:** drivers of cars, trucks and buses; two-wheeler riders (by vibration, when a helmet blocks the voice); tractor crews on rural roads; and people who carry no app at all: **schoolchildren and market crowds** (zone limits), **the crew of a stalled vehicle** (red blocks behind it, and "get out behind the barrier" advice), and **every phone near a crash**, through a public alert that a person approves.
 
-**Two ideas, one system.** Trains and planes don't depend on what the driver can see. Roads do. RoadSetu brings their signals to roads, and brings the speed signboard inside the cab.
+## 2. What it shows: one number for this kilometre, said out loud
 
-| The idea | How trains and planes do it | How RoadSetu sets a safe speed with it |
+**Two ideas, one system.**
+
+| The idea | From | What RoadSetu does with it |
 |---|---|---|
-| 🚆 **Block signals, as on railways** | A train in fog doesn't need to see the train ahead: the track is cut into blocks, and a red signal protects the block behind a stopped train. | Every carriageway is cut into **1 km blocks**, each with a live signal and a speed. A stopped vehicle turns its block and the two behind it red, and the speed steps down 40 → 30 → 20 km/h. |
-| ✈️ **Reports and traffic warnings, as in aviation** | Pilots report what they see to the tower; every airliner warns of traffic the pilot cannot see (TCAS). | Drivers answer *"Kitni door tak dikh raha hai?"*; each answer sets the stopping-sight speed for that km. A **virtual tail-light** warns of a slow vehicle, such as a tractor-trolley at night, before it is visible. |
-| 🪧 **The speed signboard comes to you** | — | A fixed board shows one number at one point, and in fog you have to find the pole. RoadSetu **speaks the speed for your km** in Hindi, and warns only the driver who is above it. |
+| 🚆 **Block signals** | Railways: a red signal protects the block behind a stopped train | Each carriageway is cut into **1 km blocks**, each with a live signal and a speed. A stopped vehicle turns its block and the two behind it red; the speed steps down **40 → 30 → 20**. |
+| ✈️ **Reports and traffic warnings** | Aviation: pilot reports to the tower; TCAS | Drivers answer *"Kitni door tak dikh raha hai?"*; two drivers who agree set the stopping-sight speed for that km. A **virtual tail-light** warns of a slow vehicle before it is visible. |
+| 🪧 **The signboard comes to you** | — | No pole to find. The cab **speaks the speed for your km**, shows it as a road sign, and nudges only the driver who is above it. |
 
-![Home: the two ideas, and what exists today](docs/img/ideas.png)
+### In the cab
 
-**The cab gives one number for this kilometre, and says it out loud.**
+| A market on a rural road, for a truck | Approaching a crash in fog | Stopped in the queue |
+|---|---|---|
+| ![Cab: market 170 m ahead, the 500 m, 200 m, in-zone countdown, car 40 and truck 30](docs/img/cab-zone.png) | ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) |
+| *The road sign counts down **500 m → 200 m → in zone** with **both limits**; the line under the speed says **why** ("Fixed zone limit").* | *The distant warning comes kilometres early; the four "signals ahead" lamps show what is coming.* | *Stopped for 10 s in fog: hazard lights, out by the left door, behind the crash barrier, 112.* |
 
-| What sets the speed here | Example |
+Every speed on the cab says what it rests on, in one line:
+
+| What sets the speed | What the cab says under the number |
 |---|---|
-| Stopping-sight physics in the reported visibility | 80 m of fog: 40 for cars, 30 for trucks |
-| A stopped vehicle ahead | Steps down 40 → 30 → 20 km/h towards it (IRC:SP:55 work-zone practice) |
-| Under 50 m visibility | No number at all: "hold", and a convoy from the nearest toll plaza once a person approves |
-| A school, market or bend | Lower for trucks, lower again after dark, announced 500 m before |
-| The fog season | The Yamuna Expressway's 75/60 km/h winter limits, built in |
+| Two drivers report 80 m of fog | *Visibility ≈ 80 m (2 reports) → you can stop within sight*: 40 for cars, 30 for trucks |
+| A stopped vehicle ahead | *Stopped vehicle ahead (3 reports)*: steps 40 → 30 → 20 (IRC:SP:55 practice) |
+| Under 50 m | No number: **hold**, and a convoy from the nearest toll plaza once a person approves |
+| A school, mandi or bend | *Fixed zone limit · night limit*, lower for trucks, announced 500 m before |
+| Night on an unlit road | *🌙 Unlit road: low beams ≈ 60 m; to stop inside them ≤ 45 km/h* (40 for a truck) |
+| Nothing live for this km | *No live data for this km: posted limit and zone rules only*. Grey, never a fake green. |
 
-| Approaching a crash | Stopped in the queue | A market zone on a rural road |
-|---|---|---|
-| ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) | ![Cab on a rural road: Butrara market 400 m ahead, trucks keep to 30](docs/img/cab-village.png) |
+**Eyes-free, and calm.** Each alert starts with a tone pattern, then one fixed sentence. While moving, only **🎤 Speak** and **Theek hai** stay on screen; the rest fold into "buttons for a co-passenger". The over-speed nudge waits for **4 s above the limit + 5 km/h**, speaks once, then stays quiet for **30 s**, so a driver hovering at 41 in a 40 is not nagged. Entering a zone gives one soft tone and no words: the words came 500 m before. The whole cab fits one phone screen with no scrolling, and turns near-black at night.
 
-- **It watches the speed, not the screen.** Above the advised maximum for 4 s, the cab says one sentence: *"Speed zyada hai. Yahan tees tak."* At most once every 30 s, never while braking.
-- **It tells the authority where to act.** Setu Control maps the share of moving time over the limit for each kilometre, with a measure for each place: rumble strips at a school, chevrons before a bend, a patrol where fog advice is ignored.
-- **After a stop, it gets people out.** Stopped 10 s in fog: hazard lights on, everyone out by the left door, behind the crash barrier.
-- **Riders feel it.** On a two-wheeler the phone in a pocket says it by touch: three long pulses for danger, two short for slow down, the same every time.
+| Test the alert patterns before you ride | Every alert is also drawn on screen |
+|---|---|
+| ![Start screen: three long pulses for danger, two short for slow down, one tap for information, with a Play all three button](docs/img/cab-patterns.png) | The black pill at the top shows the sentence and the vibration pattern as it fires, so a judge on a **muted laptop**, or a phone with no vibration motor, still sees each alert. |
 
-**Winter mode: the extra season.** From November to February fog is the biggest change in safe speed. Three AI parts, all on our own server, feed the same signals:
+**When the signal drops** (rural roads have dead zones), the cab says so once, out loud, and shows **"📵 Offline mode: saved road map and zone limits, voice still on · last sync 3 min ago"**. It keeps counting kilometres by dead reckoning with a growing error bar, still announces the saved school, mandi and bend zones from the stored road map, keeps a red it knew about with its age, and never shows a stale green. The voice is the phone's own speech engine, so it needs no network.
+
+### In the control room
+
+| Trust and timers on the most urgent block | What it takes to run after the pilot |
+|---|---|
+| ![Most urgent block: 1 report unconfirmed, evidence expires in 19:35, clear-hold 9:35](docs/img/control-trust.png) | ![Pilot readiness: coverage, about 111 rupees per km per month, CAP feed, webhook, SMS DLT, model status, roles](docs/img/pilot.png) |
+| *Pills show what the signal rests on (**verified by patrol**, **2 drivers agree**, **1 report, unconfirmed**, or **no live data**), when the evidence **expires** (20-minute rule), and the **10-minute clear-hold** that stops a block flickering.* | *Coverage, running cost per km, CAP 1.2 feed, alert webhook, SMS (DLT) status, model status, and who does what: engineer, control room, patrol, toll staff.* |
+
+**Speed hotspots** show the share of moving time over the limit for each kilometre, from the phones already on the road. Each flagged kilometre becomes a decision card: **% over → cause → low-cost fix with its IRC standard → rough cost → enforcement**. A school zone, for example, gets *"Transverse bar markings and rumble strips on both approaches (IRC:99, IRC:67) · ≈ ₹1.5–3 lakh · interceptor at school times"*, against ₹50–100 lakh for one VMS gantry.
+
+![Setu Control speed hotspots on the rural road](docs/img/hotspots.png)
+*Hotspots on the rural road. Zones from OpenStreetMap are marked OSM; the two not yet mapped are marked example.*
+
+**Roadside boards show the same speed** for drivers without the app: each gantry takes its numbers from the same rule as the cab, for cars and trucks separately.
+
+![Three roadside gantries before a stopped vehicle: 60 and 50 in fog, then 40, then 30](docs/img/boards.png)
+
+### Winter mode: three AI parts, all on our own server
 
 | | What it does | How well |
 |---|---|---|
-| 📷 **The phone camera is a fog sensor** | Point the phone at the road; computer vision (haze per image row, flat-road distance, Koschmieder's law) reads the visibility in metres. The image never leaves the phone. | Tested on synthetic fog from 30 to 400 m |
-| 🌫️ **Fog forecaster** | Machine learning on seven winters of Delhi, Lucknow and Agra airport weather predicts dense fog within 3 h and proposes a fog watch | On 2 unseen winters: **AUC 0.96, 85% caught, 62% fewer false alarms** than the old rule |
-| 🧠 **Setu agent** | An open language model on our server answers the officer (*"patrol kahan bhejun?"*) by calling tools over the live signals, and can only propose | Falls back to the rules when the model is down |
+| 📷 **The phone camera as a fog sensor** | Point the phone at the road: a dark-channel haze estimate per image row, flat-road distance and Koschmieder's law give metres, and the speed you can stop within. The image never leaves the phone. **At night or in headlight glare it refuses** instead of guessing. | Synthetic fog 30–400 m; medium trust, so it needs a second sender |
+| 🌫️ **Fog forecaster** | Logistic regression on seven winters of Delhi, Lucknow and Agra airport weather predicts dense fog within 3 h and proposes a fog watch | Two unseen winters: **AUC 0.96, 85% caught, 62% fewer false alarms** than the old rule |
+| 🧠 **Setu agent** | Qwen 2.5 3B on our server. The code gathers the facts and the rules pick any patrol; the model only words a 2–3 sentence answer, and a fact check rejects any kilometre not in the facts. It also maps a driver's free words to a fixed command, but only if the words contain a cue for it. | 10/10 voice phrases; answers in 3–10 s on CPU; Hindi questions get a rules answer |
 
-<img src="docs/img/agent.png" width="420" alt="Setu agent in the control room: asked where the patrol should go, it looked at road status and hotspots and put a patrol proposal in front of the officer">
+| The camera refuses glare | The agent puts a proposal in front of the officer |
+|---|---|
+| ![Camera: night and glare detected, camera visibility unreliable, answer by voice](docs/img/cam-glare.png) | ![Setu agent: asked where the patrol should go, it proposes a patrol from the rules](docs/img/agent.png) |
 
-**Roadside boards show the same speed.** Each gantry takes its numbers from the same rule as the cab, for cars and trucks separately, so drivers without the app see the step-down too: 60/50 in fog, then 40, then 30 before the stopped vehicle.
-
-![Three roadside gantries before a stopped vehicle: 60 and 50 km/h in fog, then 40, then 30, with danger ahead](docs/img/boards.png)
-
-![Setu Control speed hotspots on the rural road: the school zone near Banat and a stretch where fog advice is ignored stand out, each with a measure to match](docs/img/hotspots.png)
-
-**What exists today, and what it misses.**
+### What exists today, and what it misses
 
 | What exists | What it misses | RoadSetu |
 |---|---|---|
-| **NHAI fog signboards** (VMS) and loudspeakers advising 30 km/h, at project ends, blackspots and junctions | One fixed speed at a few points; nothing between boards | A live speed for **every kilometre**, spoken inside the cab |
-| **Map-app fog alerts** (Google Maps, since Oct 2024) | Anyone can report; no one confirms; no speed | Trust levels, a second driver, a speed and an expiry for each km |
-| **Mappls** speed, curve and blackspot alerts | Fixed points only; nothing about fog or a crash now | Live, verified, about what is ahead of you now |
-| **Europe's C-ITS in-vehicle signage** | Needs radios in new cars and on the roadside | The same idea on any phone today; basic phones get the SMS |
-
-**Why drivers can trust the speed.**
-
-1. **Green needs someone who can see.** With fog watch on, moving phones never turn a block green; only a reported visibility of 200 m or more does, or a toll or patrol clear.
-2. **Every driver is a fog sensor.** One answer makes a block yellow and unconfirmed; a second driver confirms. A phone counts only after it has really driven that stretch; two phones in one car count once.
-3. **An alert that expires on time.** An approved public alert reaches every phone near the crash (CAP 1.2, the format of India's SACHET), and has a deadline that revisions never move.
+| **NHAI fog signboards** and loudspeakers at a few points | One fixed speed at a few points; nothing between them | A live speed for **every kilometre**, inside the cab |
+| **Map-app fog alerts** (Google Maps, since Oct 2024) | Anyone can report; no one confirms; no speed | Trust levels, a second driver, a speed and an expiry per km |
+| **Mappls** speed, curve and blackspot alerts | Fixed points; nothing about fog or a crash now | Live, verified, about what is ahead of you now |
+| **Europe's C-ITS in-vehicle signage** | Radios in new cars and on the roadside | The same idea on any phone today; basic phones get the SMS |
 
 ## 3. How it works
 
 ```mermaid
 flowchart LR
-  S[Toll staff · patrol · cameras<br/>drivers' voice · hard stops] --> B[Signal brain<br/>1 km blocks · trust · expiry]
-  B -->|live| Cab[Setu Cab<br/>speed + Hindi voice]
-  B --> H[Speed hotspots<br/>for the authority]
-  B --> Q[Proposals<br/>public alert · convoy · fog watch]
+  S[Toll staff · patrol · cameras<br/>drivers' voice · phone camera · hard stops] --> B[Signal brain<br/>1 km blocks · trust · expiry · hysteresis]
+  Z[OpenStreetMap road line<br/>mandis · bends] --> B
+  B -->|live| Cab[Setu Cab<br/>speed + voice in 4 languages]
+  B --> H[Hotspots + IRC fixes<br/>for the authority]
+  B --> Q[Proposals<br/>public alert · convoy · patrol · fog watch]
+  F[Fog forecaster] --> Q
+  G[Setu agent, open LLM] -.words only.-> Q
   Q -->|a person approves| A[Alert page + CAP 1.2<br/>SMS · cell broadcast]
 ```
 
-**The rules decide; AI senses, forecasts and proposes.** Every speed comes from fixed, unit-tested rules in [`packages/brain`](packages/brain). Toll staff, patrol and cameras count alone; drivers' reports need two different drivers. Evidence expires after 20 minutes, and a better state must hold for 10 minutes before it shows. Public alerts and convoys are only proposed, and a person approves them.
+**The rules decide; AI senses, forecasts and proposes.** Every speed comes from fixed, unit-tested rules in [`packages/brain`](packages/brain):
+
+1. **Trust, not crowds.** Toll staff, patrol and cameras count alone. A driver's report needs a **second, independent sender**. A phone counts only after it has really driven that stretch, two phones in one car count once, and one address can send 6 reports a minute.
+2. **Green needs someone who can see.** In fog watch, moving traffic never turns a block green: on 16 Dec traffic was moving fast right up to the crash.
+3. **Evidence expires after 20 minutes**, and a better state must hold for **10 minutes** before it shows.
+4. **Parked is not queued.** A phone standing still for 10 minutes at a dhaba is parked, and does not turn its block into a slowdown.
+5. **Carriageways are separate.** On the divided expressway a truck stopped on the Noida side does not slow the Agra side.
 
 | Part | Technique | Where |
 |---|---|---|
-| Signal brain | Railway-style 1 km blocks, trust levels, expiry, hysteresis, stopping-sight physics | [`packages/brain`](packages/brain) |
-| Camera visibility | Computer vision in the browser: dark-channel haze, flat-road geometry, Koschmieder (visibility = 3/β) | [`visibility.ts`](packages/brain/src/visibility.ts) |
-| Fog forecaster | Logistic regression on 7 winters of airport METARs; script, data and model in the repo | [`apps/server/ml`](apps/server/ml) |
-| Setu agent | Open LLM (Qwen 2.5 via Ollama or llama.cpp, or Azure OpenAI) with tools over the live state; free Hindi words → fixed commands | [`agents.ts`](apps/server/src/agents.ts) |
-| GPS | Map matching to the OpenStreetMap road line; carriageway from heading or motion; accelerometer hard-stop detection; dead reckoning with a growing error bar when the signal drops | [`road.ts`](packages/brain/src/road.ts), [`reckon.ts`](packages/brain/src/reckon.ts) |
-| Public alerts | CAP 1.2 with fixed deadlines, sent to any webhook (an alert gateway such as SACHET's) | [`cap.ts`](packages/brain/src/cap.ts) |
+| Signal brain | 1 km blocks, trust, expiry, hysteresis, stopping-sight physics, low-beam night rule | [`packages/brain`](packages/brain) |
+| Real rural zones | Overpass API query for schools, markets, mandis and shops within 150 m of the road; bends from the road line's own curvature (radius under 230 m) | [`osm-zones.ts`](apps/server/scripts/osm-zones.ts) → [`zones-rural.ts`](packages/brain/src/zones-rural.ts) |
+| Camera visibility | Dark-channel haze, flat-road geometry, Koschmieder (3/β); refuses night and glare | [`visibility.ts`](packages/brain/src/visibility.ts) |
+| Fog forecaster | Logistic regression on 24,016 airport METARs; script, data and model in the repo | [`apps/server/ml`](apps/server/ml) |
+| Setu agent | Grounded open LLM (Qwen 2.5 3B via Ollama); kilometre fact check; cue-word guard; 4 s limit for drivers | [`agents.ts`](apps/server/src/agents.ts) |
+| GPS | Map matching to the OSM road line; carriageway from heading or motion; accelerometer hard stops; dead reckoning | [`road.ts`](packages/brain/src/road.ts), [`reckon.ts`](packages/brain/src/reckon.ts) |
+| Public alerts | CAP 1.2 with fixed deadlines, to any webhook (e.g. SACHET's gateway) | [`cap.ts`](packages/brain/src/cap.ts) |
 
-One small server keeps each stretch in memory and recomputes it within 150 ms. It handled 1,500 phones in a load test and saves its state every 10 s, so a restart keeps reports and issued alerts. It runs on a laptop, or on one Azure VM with the model beside it ([`infra/azure`](infra/azure/DEPLOY.md)). No cloud AI service is needed.
+One Node server keeps each stretch in memory and recomputes it within 150 ms. On Azure it is one VM running Node, Ollama, and Caddy for HTTPS (phones only allow GPS, camera and microphone on HTTPS). Ollama is capped at one request at a time and 6 GB, at a lower CPU priority than Node, so the model can never starve the signal server.
 
-## 4. Setup and run
+## 4. Run it yourself
+
+### Step 1: Run locally
 
 ```bash
 git clone https://github.com/meenakshisatpathy20-del/ROADSETU-IIT-MADRAS.git
@@ -115,42 +149,95 @@ npm install
 npm run local
 ```
 
-This needs Node 20 or later. Open <http://localhost:8080>. Each visitor gets a private sandbox. Tests: `npm test`.
+Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a private sandbox.
 
-- **The language model (optional):** install [Ollama](https://ollama.com), run `ollama pull qwen2.5:3b`, and start the server as above; the 🧠 badge appears. Any OpenAI-compatible endpoint works with `LLM_URL`, `LLM_MODEL`, `LLM_KEY`. Without it the rules answer.
-- **Retrain the fog forecaster:** `pip install numpy pandas scikit-learn && python3 apps/server/ml/train_fog.py` (data in `apps/server/ml/data`).
-- **Deploy on Azure:** `az login`, then `./infra/azure/deploy.sh <your-dns-label>`; see [`infra/azure/DEPLOY.md`](infra/azure/DEPLOY.md).
+### Step 2: Check it
 
-**Try it in six steps:**
+```bash
+npm test
+```
 
-1. **The rural road at night.** On Home, choose **🚜 Rural road at night**: the real Shamli → Muzaffarnagar highway, with a tractor-trolley that has no tail-lights. Open **Setu Cab** as a truck: 500 m before the market zone it says *"Aage bazaar, Butrara market. Speed tees tak rakhein."*
-2. **The hotspots.** Open **Setu Control** and scroll to the speed hotspots: where drivers broke their limit, and what to do there.
-3. **The foggy morning.** On Home, press **▶ Run the foggy morning**. Answer *"how far can you see?"* in the cab, then watch the crash turn blocks red and the speed step down 40 → 30 → 20.
-4. **The public alert.** In Setu Control, approve it and open its page: the deadline holds until a person extends or withdraws it.
-5. **The AI.** In the cab, answer *"how far can you see?"* with **📷 Measure fog with the camera** (on a laptop, the demo fog frames). In Setu Control, press **🌫️ Check fog risk** for the forecaster, and ask the Setu agent *"Where should the patrol go now?"*.
-6. **A real phone.** Over HTTPS, choose **📍 Real drive (GPS)** on either road; the cab finds your km and carriageway. [`apps/web/e2e/phone-gps.cjs`](apps/web/e2e/phone-gps.cjs) does the same with an emulated phone.
+You should see **132 tests pass**: 82 on the rules, zones and camera estimator, and 50 on the server, the agent and abuse cases.
 
-## 5. Data and components (with costs)
+### Step 3: Add the language model (optional)
+
+```bash
+ollama pull qwen2.5:3b
+```
+
+```bash
+npm run eval-llm -w @roadsetu/server
+```
+
+The 🧠 badge appears once the model answers. Any OpenAI-compatible endpoint works with `LLM_URL`, `LLM_MODEL` and `LLM_KEY`. Without a model, every feature uses its rules.
+
+> **Watch out:** on a laptop CPU the model takes 3–10 s per answer. Drivers never wait for it: voice commands give it 4 s, then fall back to cue words or the buttons.
+
+### Step 4: Rebuild the real zones from OpenStreetMap
+
+```bash
+npm run osm-zones -w @roadsetu/server -- --dry
+```
+
+It prints every school, mandi and shop within 150 m of the first 40 km, and every bend under 230 m radius, with its kilometre. Drop `--dry` to rewrite `packages/brain/src/zones-rural.ts`.
+
+### Step 5: Talk to it like a control room would
+
+```bash
+curl -s -X POST localhost:8080/api/worlds -H 'content-type: application/json' -d '{"corridor":"rural-sugar-belt"}'
+```
+
+```bash
+curl -s localhost:8080/api/cap
+```
+
+The first gives you a sandbox and its staff code; the second is the live CAP 1.2 feed of approved alerts.
+
+### Step 6: Deploy on Azure
+
+```bash
+az login
+```
+
+```bash
+./infra/azure/deploy.sh <your-dns-label>
+```
+
+About ten minutes later the site is at `https://<label>.centralindia.cloudapp.azure.com`, with HTTPS. Details and teardown: [`infra/azure/DEPLOY.md`](infra/azure/DEPLOY.md).
+
+### Try it in six clicks
+
+1. **Home → 🚜 Rural road at night.** Then **📱 Be the driver**, choose **Truck** and start a demo drive: the market sign counts down with both limits.
+2. **📳 Test the alert patterns** on the cab start screen: three long, two short, one tap.
+3. **🖥 Be the authority.** Read the trust pills and timers on the most urgent block, the hotspot cards and the pilot panel.
+4. **Home → ❄ Foggy crash replay.** Answer *"how far can you see?"*, then watch the blocks turn red and the speed step down 40 → 30 → 20.
+5. **📷 Measure fog with the camera** in the cab. On a laptop, use the demo frames, including **night, oncoming headlights**, to see it refuse.
+6. **Approve the public alert** in Setu Control and open its page: the deadline holds until a person extends or withdraws it.
+
+## 5. Data, components and costs
 
 | Kind | Examples | Source |
 |---|---|---|
-| ✅ Official | Over-speeding 70.4%; fog deaths 17,015; rear-end deaths 44,114; fog-season limits 75/60 | MoRTH 2025 (Tables 1.5, 3.8); YEIDA |
+| ✅ Official | Over-speeding 70.4%; fog deaths 17,015; rear-end deaths 44,114; fog-season limits 75/60 | MoRTH 2025; YEIDA |
 | ✅ Measured | Lucknow airport visibility fell from 1,200 m to under 50 m on 16 Dec 2025 while Delhi read 1.2–1.5 km: **airport weather misses road fog** | METAR archive, Iowa Environmental Mesonet |
-| 🤖 Training data | 24,016 half-hourly airport reports, Delhi, Lucknow, Agra, 15 Nov–15 Feb, 2019–2026, in the repo | Iowa Environmental Mesonet ASOS archive |
-| ✅ Open map data | Both road lines and the villages on the rural road (Banat, Butrara). The rural school, market and bend zones are **examples**: none is mapped there yet | OpenStreetMap (ODbL), checked every kilometre |
-| 🧮 Calculated | Stopping-sight and step-down speeds | [`packages/brain/src/speed.ts`](packages/brain/src/speed.ts), unit-tested |
-| 🎭 Simulated | The fleet, the replay, compliance figures | Always labelled **simulated** on screen |
+| 🤖 Training data | 24,016 half-hourly airport reports, Delhi, Lucknow, Agra, 15 Nov–15 Feb, 2019–2026, in the repo | Iowa Environmental Mesonet |
+| ✅ Open map data | Both road lines; on the rural road, the **aloo and daal mandis** (km 39.1–39.8) and **two bends** (radius ≈ 214 m and 227 m) | OpenStreetMap (ODbL), via [`osm-zones.ts`](apps/server/scripts/osm-zones.ts) |
+| ⚠️ Example | A school near Banat and a market at Butrara: OpenStreetMap maps no school or market on the first 20 km. Marked **example** on every screen | To be entered by the road authority |
+| 🧮 Calculated | Stopping-sight, step-down and low-beam speeds | [`speed.ts`](packages/brain/src/speed.ts), unit-tested |
+| 🎭 Simulated | The fleet, the replays, compliance figures, demo hotspots | Labelled **simulated** on screen |
 
 | Item | Cost |
 |---|---|
-| One Azure VM for the 60 km pilot, with the language model on it (B2ms, Central India) | roughly $60–70 a month, **≈ ₹95 per km per month**, for 1,500 phones at once; no per-request AI fees |
-| Existing highway ATMS, operations and maintenance alone | **₹23,720 per km per month** (NHAI benchmark); its cameras become RoadSetu's high-trust senders |
+| One Azure VM with the model on it (B4ms, 16 GB, Central India, with disk and IP) for both pilot roads, 100 km | roughly **$130 a month ≈ ₹111 per km per month**, with no per-request AI fees. Check the Azure calculator for today's price. |
+| Existing highway ATMS operations and maintenance alone | **₹23,720 per km per month** (NHAI benchmark); its cameras become RoadSetu's high-trust senders |
+| Fixes RoadSetu points to | ≈ ₹0.5–4 lakh per site (signs, studs, rumble strips, chevrons), against ₹50–100 lakh per VMS gantry. Rough ranges, not tenders. |
 | Phones, drivers, toll staff | ₹0 extra: no device, no account, no login |
 
-## 6. Results: tests, conditions, numbers and where it fails
+## 6. Results, and where it fails
 
-- **116 automated tests**, all passing (75 on the rules and the camera estimator, 41 on the server and the agent), plus a phone GPS end-to-end run.
-- **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96; it catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall. On the crash night it stayed below its threshold at Delhi (peak 47%), and Delhi had no dense fog: the crash fog was local, which is why road reports decide each block.
+- **132 automated tests**, all passing, including abuse cases: one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
+- **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
 
   | Share of vehicles with the app | Severe rear-end impacts (≥ 30 km/h) |
@@ -162,29 +249,46 @@ This needs Node 20 or later. Open <http://localhost:8080>. Each visitor gets a p
   It holds when conditions change: −45% if only half of app drivers follow the advice, −72% at night on an unlit road, −54% in heavy rain. It is weakest (−19%) when every driver reacts slowly, which is why one patrol or helpline report, which turns a block red at once, matters as much as the phones.
 
 **Where it fails, honestly:**
-- **No field trial yet.** Every result is simulated. After each trip the cab asks whether RoadSetu was useful; Setu Control counts those answers apart from the simulation, ready for a pilot.
-- **Rural roads have few cameras or patrols**, so they depend on phones, and weak data means more grey blocks. Grey is honest, but it is not help.
+
+- **Every result is simulated.** After each trip the cab asks whether RoadSetu helped; Setu Control counts those answers apart from the simulation, ready for a pilot.
+- **Rural roads have few cameras or patrols**, so they depend on phones, and thin data means grey blocks. Grey is honest, but it is not help; the zone and night rules still apply there.
+- **OpenStreetMap is thin on rural India.** It maps the mandis and the road line, but no school on the first 20 km; two zones stay examples until the road authority enters the real ones.
+- **The camera estimator is tested on synthetic fog only.** It assumes a flat road and a level phone. It refuses night and glare, but rain on the windscreen is not handled.
+- **Voice recognition depends on the phone.** Hindi and English recognition work in Chrome on Android. Punjabi and Bengali speech output is reliable, but recognition varies by phone, so the big buttons stay.
 - **A web page sleeps with the screen locked.** The cab keeps the screen awake; a native app, or Rajmargyatra, is the next step.
-- **SMS to Indian numbers needs DLT registration.** In a pilot, the road authority sends alerts under its own registration.
-- **The camera estimator is tested on synthetic fog only.** It assumes a flat road and a level phone; night, headlights and rain on the windscreen are not handled yet. Its readings count as medium trust, so one camera alone never turns a block green.
-- **Hindi and English only.** Punjabi and Bengali, for the rest of the fog belt, are next; every spoken line comes from one phrase table, so a language is a translation, not new code.
-- **A small language model can be wrong.** It never sets a speed or a signal; it answers from tools and can only propose.
+- **SMS to Indian numbers needs DLT registration**, under the road authority's own sender ID.
+- **A small language model can be wrong.** It never sets a speed or a signal, its kilometres are fact-checked, and it can only propose.
 
-The full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.md#5-results-tests-numbers-and-where-it-fails).
+Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.md).
 
-## 7. Demo and pitch links
+## 7. Demo and pitch
 
-**The 2-minute video shows:** the rural road at night and its speed warning, the hotspot map, the foggy morning with a driver answering *"kitna dikh raha hai?"*, the speed stepping down to the crash, and the public alert with its deadline.
+**What to show in a 2-minute demo:**
+- the rural night drive, with the market sign counting down and both limits;
+- the alert pulse on a silent screen;
+- the control room's trust pills, a hotspot fix card and the pilot panel;
+- the foggy morning, with a driver answering *"kitna dikh raha hai?"* and the speed stepping down to the crash;
+- the camera refusing headlight glare;
+- the public alert with its deadline.
 
+Links:
 - Live demo: _link after Azure deploy_
 - Demo video (≤ 2 min): _link_
 - Pitch deck (≤ 10 slides): _link_
 - Drafts: [idea submission](docs/submission/IDEA.md) · [deck outline](docs/submission/DECK.md) · [video script](docs/submission/VIDEO.md) · [guidelines checklist](docs/submission/CHECKLIST.md)
 
-## 8. Team: who built what
+## 8. Team
 
-**Meenakshi Satpathy**, solo: research, signal rules, server, web app, camera computer vision, fog forecaster, Setu agent, Azure deploy and documents. Built in December 2026; see the commit history.
+**Meenakshi Satpathy**, solo: research, signal rules, server, web app, OpenStreetMap zones, camera computer vision, fog forecaster, Setu agent, Azure deploy and documents. Built in December 2026; see the commit history.
 
 ## Credits and licence
 
-Road lines © OpenStreetMap contributors (ODbL 1.0); the expressway line as published at github.com/Suyash2527/Fog-Crash_Shiled. Data: MoRTH, YEIDA, Iowa Environmental Mesonet. Model: Qwen 2.5 (Apache 2.0), run with Ollama. Alert format: OASIS CAP 1.2, as used by India's SACHET. Fonts: Noto (SIL OFL). 3D: three.js (MIT). MIT licence: see [LICENSE](LICENSE).
+- **Road lines and zones:** © OpenStreetMap contributors (ODbL 1.0), via Nominatim and the Overpass API. The expressway line as published at github.com/Suyash2527/Fog-Crash_Shiled.
+- **Data:** MoRTH, YEIDA, Iowa Environmental Mesonet, aviationweather.gov.
+- **Model:** Qwen 2.5 (Apache 2.0), run with Ollama (MIT).
+- **Method:** dark-channel prior (He, Sun and Tang, 2009); Koschmieder's law.
+- **Standards:** OASIS CAP 1.2, as used by India's SACHET; IRC:SP:55, IRC:67, IRC:35, IRC:99, IRC:103, IRC:SP:84, IRC:73; UNECE R112.
+- **Software:** Node.js, TypeScript, React, Vite, three.js, ws, vitest, Playwright, scikit-learn, Caddy.
+- **Fonts:** Noto (SIL OFL). **Hosting:** Microsoft Azure.
+
+The same list is on the app's **How it works** page. MIT licence: see [LICENSE](LICENSE).

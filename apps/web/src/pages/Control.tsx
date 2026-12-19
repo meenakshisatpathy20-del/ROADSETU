@@ -129,7 +129,7 @@ export function Control() {
                     <p>{sig.reason}</p>
                     <TrustPills sig={sig} state={state} />
                     <p>
-                      Visibility: {sig.visM ?? "—"} m · since {ago(state.serverTime - sig.since)} · evidence {sig.dataAt ? ago(state.serverTime - sig.dataAt) : "none"}
+                      Visibility: {sig.visM != null ? `${sig.visM} m` : "not confirmed"} · in this state {ago(state.serverTime - sig.since)} · evidence {sig.dataAt ? ago(state.serverTime - sig.dataAt) : "none"}
                     </p>
                     {sig.maxKmh && (
                       <p>

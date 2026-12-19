@@ -24,7 +24,7 @@ A speed sign is one fixed number, but the safe speed changes every kilometre: a 
 - Every carriageway is cut into **1 km blocks**, as on a railway. Each block has a live signal (clear, slow, danger, hold, no data) and a **safe speed for each vehicle type**, from stopping-sight physics, the reported visibility, a stopped vehicle ahead (step-down 40 → 30 → 20 km/h), and school, market and bend zones.
 - The phone in the cab **speaks the speed for this kilometre in Hindi** and warns only the driver who is above it. Riders feel it as vibration patterns. Roadside boards show the same numbers.
 - Like pilots reporting to the tower, drivers answer one spoken question, *"Kitni door tak dikh raha hai?"*, or point the **phone camera** at the road; computer vision turns the haze into metres of visibility.
-- A **control room** sees where drivers break their limit, gets an **ML fog forecast** 3 hours ahead, and asks a **Setu agent** (an open language model with tools over the live data) where to send a patrol. Public alerts and convoys are proposed and a person approves them.
+- A **control room** sees where drivers break their limit, gets an **ML fog forecast** 3 hours ahead, and asks a **Setu agent** (an open language model on our own server, grounded in the live facts and fact-checked) where to send a patrol. Public alerts and convoys are proposed and a person approves them.
 
 ## 5. Novelty
 
@@ -52,5 +52,5 @@ New: railway block signalling applied to roads; drivers and phone cameras as tru
 ## 8. Feasibility
 
 - **Who deploys it:** NHAI or a state highway authority, through its existing control rooms, toll plazas and patrols (they become the high-trust senders), and Rajmargyatra or any map app through the open feed.
-- **Cost:** no roadside hardware. One small Azure VM runs the 60 km pilot, with the language model on it: roughly US$60–70 a month, about ₹95 per km per month, against NHAI's ₹23,720 per km per month benchmark for ATMS operations alone. Phones and drivers: ₹0 extra, no login.
+- **Cost:** no roadside hardware. One Azure VM runs both pilot roads, with the language model on it: roughly US$130 a month for both pilot roads (100 km), about ₹111 per km per month, against NHAI's ₹23,720 per km per month benchmark for ATMS operations alone. Phones and drivers: ₹0 extra, no login.
 - **Pilot:** one expressway stretch and one rural road for one fog season with a control room; measure speeding share, warning time and crashes.

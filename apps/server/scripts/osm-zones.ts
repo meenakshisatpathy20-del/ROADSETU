@@ -127,7 +127,7 @@ async function main() {
     const mandi = /mandi/i.test(m.name);
     const z = { ...pad(m.km, m.km, 0.3), kind: "market" as const, name: m.name || `market at km ${m.km}`, kmh: mandi ? 30 : 40, heavyKmh: mandi ? 20 : 30, nightKmh: mandi ? 25 : 30, evidence: `OSM ${m.osm}, ${m.offM} m from road` };
     const prev = zones.find((x) => x.kind === "market" && z.kmStart <= x.kmEnd && z.kmEnd >= x.kmStart);
-    if (prev) { prev.kmEnd = Math.max(prev.kmEnd, z.kmEnd); prev.name += ` + ${z.name}`; prev.evidence += `; ${z.evidence}`; }
+    if (prev) { prev.kmEnd = Math.max(prev.kmEnd, z.kmEnd); prev.name += ` and ${z.name}`; prev.evidence += `; ${z.evidence}`; }
     else zones.push(z);
   }
   for (const c of shopClusters(hits.filter((h) => h.kind === "shop")).filter((c) => !covered(c.kmStart) && !covered(c.kmEnd)))
