@@ -88,8 +88,9 @@ export function Landing() {
         <SnowHills />
         <div className="hero-grid">
           <div>
-            <p className="eyebrow" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <span aria-hidden="true">🛣️</span> Safer speeds · rural roads and highways · <Snowflake size={16} /> winter fog mode
+            <p className="eyebrow">
+              <span aria-hidden="true">🛣️ </span>Safer speeds on rural roads and highways · winter fog mode{" "}
+              <span style={{ verticalAlign: "-2px" }}><Snowflake size={15} /></span>
             </p>
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
             <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab: the safe speed for this kilometre, now.</p>

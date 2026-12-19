@@ -322,5 +322,33 @@ export async function askAgent(w: World, question: string, opts: { metars?: Meta
     hs.length ? `Most speeding: km ${hs[0].km} ${hs[0].dir === "up" ? "→" : "←"}, ${hs[0].overPct}% of moving time over the ${hs[0].limit}.` : "",
     s.openDecisions.length ? `${s.openDecisions.length} decision${s.openDecisions.length > 1 ? "s" : ""} waiting.` : "",
   ];
-  return { answer: parts.filter(Boolean).join(" "), by: "rules", used: used.length ? used : ["road_status", "speed_hotspots"] };
+  // Asked about a patrol: the rules pick the place the same way an officer would. A stopped vehicle first,
+  // then the stretch where drivers most break their limit, then the longest stretch nobody has reported on.
+  const ruleUsed = used.length ? used : ["road_status", "speed_hotspots"];
+  if (/patrol|गश्त|police|pcr|kahan bhej|where.*send/i.test(q)) {
+    const st = w.publicState();
+    const red = st.snapshot.signals.find((x) => x.state === "danger" || x.state === "hold");
+    const hot = st.hotspots.top.find((h) => h.secs > 0 && h.overSecs / h.secs >= 0.1);
+    let gap: { dir: "up" | "down"; km: number; len: number } | null = null;
+    for (const dir of ["up", "down"] as const) {
+      let run = 0;
+      for (const b of st.snapshot.signals.filter((x) => x.dir === dir)) {
+        run = b.state === "nodata" ? run + 1 : 0;
+        if (run > (gap?.len ?? 0)) gap = { dir, km: b.kmStart - (run - 1) / 2, len: run };
+      }
+    }
+    const pick = red
+      ? { km: (red.kmStart + red.kmEnd) / 2, dir: red.dir, why: `A stopped vehicle or dense fog: km ${red.kmStart}-${red.kmEnd} is ${red.state}. A patrol there confirms it and can clear it.` }
+      : hot
+        ? { km: (hot.kmStart + hot.kmEnd) / 2, dir: hot.dir, why: `Drivers break the limit here most: ${Math.round((100 * hot.overSecs) / hot.secs)}% of moving time over the ${hot.reason}.` }
+        : gap && gap.len >= 3
+          ? { km: gap.km, dir: gap.dir, why: `${gap.len} km in a row with no fresh report; one patrol report there turns them from grey into a real signal.` }
+          : null;
+    if (pick) {
+      const p = w.proposePatrol(pick.km, pick.dir, pick.why, ["Rules: stopped vehicles first, then speeding hotspots, then gaps in reports"]);
+      parts.push(`Patrol: km ${pick.km.toFixed(1)} ${pick.dir === "up" ? "→" : "←"}. ${pick.why}${p ? " Proposal waiting above for you." : ""}`);
+      ruleUsed.push("propose_patrol");
+    } else parts.push("No place needs a patrol more than another right now.");
+  }
+  return { answer: parts.filter(Boolean).join(" "), by: "rules", used: ruleUsed };
 }

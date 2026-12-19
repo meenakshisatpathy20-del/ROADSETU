@@ -59,6 +59,8 @@
 | 🌫️ **Fog forecaster** | Machine learning on seven winters of Delhi, Lucknow and Agra airport weather predicts dense fog within 3 h and proposes a fog watch | On 2 unseen winters: **AUC 0.96, 85% caught, 62% fewer false alarms** than the old rule |
 | 🧠 **Setu agent** | An open language model on our server answers the officer (*"patrol kahan bhejun?"*) by calling tools over the live signals, and can only propose | Falls back to the rules when the model is down |
 
+<img src="docs/img/agent.png" width="420" alt="Setu agent in the control room: asked where the patrol should go, it looked at road status and hotspots and put a patrol proposal in front of the officer">
+
 **Roadside boards show the same speed.** Each gantry takes its numbers from the same rule as the cab, for cars and trucks separately, so drivers without the app see the step-down too: 60/50 in fog, then 40, then 30 before the stopped vehicle.
 
 ![Three roadside gantries before a stopped vehicle: 60 and 50 km/h in fog, then 40, then 30, with danger ahead](docs/img/boards.png)

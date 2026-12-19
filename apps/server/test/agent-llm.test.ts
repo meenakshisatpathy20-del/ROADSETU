@@ -64,6 +64,10 @@ describe("Setu agent with a language model (OpenAI-compatible endpoint on our ow
       const r = await askAgent(w, "What is happening on the road?");
       expect(r.by).toBe("rules");
       expect(r.answer).toMatch(/Fog watch (on|off)/);
+      // Asked where to send a patrol, the rules still name a place and put a proposal in front of the officer.
+      const p = await askAgent(w, "Where should the patrol go now?");
+      expect(p.answer).toMatch(/Patrol: km \d+/);
+      expect(w.proposals.some((x) => x.kind === "patrol" && x.status === "open")).toBe(true);
     } finally {
       llmConfig.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
       resetLlmState();
