@@ -51,6 +51,10 @@ Fog and mist killed **17,015 people** on India's roads in 2025, up 12.6% in a ye
 - **The danger before you can see it.** Every phone up to 5 km back hears *"Danger 3.3 km ahead"*, then the speed steps down towards the hazard.
 - **After the stop: get out.** Stopped for 10 s in fog, the cab says one thing: hazard lights on, everyone out by the left door, behind the crash barrier. On a bus, it says to get the passengers out.
 
+**The roadside boards show the same speed.** Each gantry takes its numbers from the same rule as the cab, so drivers without the app see the step-down too: 60/50 in fog, then 40, then 30 before the stopped vehicle (Setu Feed).
+
+![Three roadside gantries before a stopped vehicle: 60 and 50 km/h in fog, then 40, then 30, with danger ahead](docs/img/boards.png)
+
 ## The loop, step by step
 
 | Step | What happens | Which idea | See it in |

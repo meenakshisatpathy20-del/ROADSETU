@@ -13,6 +13,26 @@ function ago(ms: number) {
   return s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
 }
 
+const SOURCE_SAY: Record<string, string> = {
+  patrol: "🚓 Patrol",
+  toll: "🛂 Toll staff",
+  camera: "📷 Camera",
+  driver_voice: "🗣 Driver",
+  phone_line: "📞 Phone line",
+  auto_flare: "⚠ Phone (hard stop)",
+  probe: "📱 Moving phones",
+  nowcast: "🌦 Weather model",
+};
+const TRUST_SAY: Record<string, string> = { high: "counts alone", medium: "needs a 2nd sender", low: "advice only" };
+function sayReading(kind: string, visM?: number | null) {
+  if (kind === "visibility") return `can see about ${visM ?? "?"} m`;
+  if (kind === "stopped") return "vehicle stopped in the lane";
+  if (kind === "clear") return "road clear";
+  if (kind === "slowdown") return "traffic much slower than normal";
+  if (kind === "flowing") return "traffic moving normally";
+  return kind;
+}
+
 export function Control() {
   const [world, setWorld] = useState(worldFromUrl());
   const { state, lastBeat, error } = useWorld(world);
@@ -63,6 +83,8 @@ export function Control() {
           </div>
         </div>
 
+        <Situation state={state} counts={counts} act={act} />
+
         <div className="ctl-grid">
           <div className="card" style={{ padding: 18 }}>
             <div className="chips" style={{ justifyContent: "space-between", marginBottom: 10 }}>
@@ -86,6 +108,12 @@ export function Control() {
                 </span>
               ))}
             </div>
+            {state.fogWatchActive && !counts.clear && (
+              <p className="why-note">
+                Why no green? Under fog watch a block turns green only after someone reports 200 m or more and it holds for 10 minutes, or toll staff or
+                patrol report the road clear. Moving traffic alone never makes it green: on 16 Dec traffic was moving fast right up to the crash.
+              </p>
+            )}
 
             <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
               <div className="action">
@@ -122,12 +150,19 @@ export function Control() {
               </div>
               <div className="action">
                 <div className="k">Drivers told about red</div>
-                <h4>
-                  {state.acks.acknowledged} of {state.acks.inDanger} acknowledged
-                </h4>
-                <p>
-                  Drivers in red blocks who said “theek hai” in the last 10 minutes (readback, as in air traffic control). Phones connected: {phones}.
-                </p>
+                {state.acks.inDanger ? (
+                  <>
+                    <h4>
+                      {state.acks.acknowledged} of {state.acks.inDanger} said “theek hai”
+                    </h4>
+                    <p>Drivers in red blocks who confirmed the warning in the last 10 minutes, like a pilot reading back to the tower. Phones connected: {phones}.</p>
+                  </>
+                ) : (
+                  <>
+                    <h4>No red blocks now</h4>
+                    <p>When a block turns red, each driver there is asked to say “theek hai”, like a pilot reading back to the tower, and you see who heard. Phones connected: {phones}.</p>
+                  </>
+                )}
               </div>
             </div>
             <Hotspots state={state} onPick={setPicked} />
@@ -137,7 +172,7 @@ export function Control() {
           <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
             {state.proposals.length > 0 && (
               <div className="card" style={{ padding: 16, borderColor: state.proposals.some((p) => p.status === "open") ? "var(--hold)" : undefined }}>
-                <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--hold)", letterSpacing: 0.8 }}>DECISIONS FOR A PERSON</div>
+                <div className="panel-k" style={{ color: "var(--hold)" }}>DECISIONS WAITING FOR YOU</div>
                 {[...state.proposals].reverse().slice(0, 4).map((p) => (
                   <div key={p.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                     <p style={{ margin: "0 0 8px", fontSize: 14 }}>
@@ -199,19 +234,23 @@ export function Control() {
             )}
             <Assistant act={act} />
             <div className="card" style={{ padding: 16 }}>
-              <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>LATEST EVIDENCE</div>
-              <div className="log" style={{ marginTop: 8 }}>
-                {[...state.readings].reverse().slice(0, 10).map((r) => (
-                  <div key={r.id}>
-                    {ago(state.serverTime - r.at)} · {r.source} ({TRUST[r.source]}) · {r.kind}
-                    {r.visM ? ` ${r.visM} m` : ""} · km {r.km.toFixed(1)} {r.dir === "up" ? "→" : "←"}
+              <div className="panel-k">WHAT PEOPLE ON THE ROAD REPORT</div>
+              <div className="evidence">
+                {[...state.readings].reverse().slice(0, 8).map((r) => (
+                  <div key={r.id} className="ev-row">
+                    <span className="ev-who">{SOURCE_SAY[r.source] ?? r.source}</span>
+                    <span className="ev-what">
+                      km {r.km.toFixed(1)} towards {dirName(state.corridor, r.dir)}: <b>{sayReading(r.kind, r.visM)}</b>
+                    </span>
+                    <span className={`ev-trust t-${TRUST[r.source]}`}>{TRUST_SAY[TRUST[r.source]] ?? TRUST[r.source]}</span>
+                    <span className="ev-ago">{ago(state.serverTime - r.at)}</span>
                   </div>
                 ))}
-                {!state.readings.length && <div>No readings yet.</div>}
+                {!state.readings.length && <p className="note">Nothing reported yet. Reports from toll staff, patrol, cameras and drivers appear here, newest first.</p>}
               </div>
             </div>
             <div className="card" style={{ padding: 16 }}>
-              <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>AUDIT LOG</div>
+              <div className="panel-k">AUDIT LOG · EVERY DECISION, WITH ITS TIME</div>
               <div className="log" style={{ marginTop: 8 }}>
                 {[...state.audit].reverse().slice(0, 30).map((a, i) => (
                   <div key={i}>
@@ -258,7 +297,8 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
   }
   return (
     <div className="card" style={{ padding: 16 }}>
-      <div className="k" style={{ fontSize: 11, fontWeight: 700, color: "var(--blue)", letterSpacing: 0.8 }}>ASSISTANT · DRAFTS FOR THE OFFICER</div>
+      <div className="panel-k">SETU AGENT · WATCHES, PROPOSES; YOU DECIDE</div>
+      <p className="note" style={{ margin: "6px 0 0" }}>It reads airport weather and every report, and proposes fog watch, alerts, convoys and extensions above. It never changes a signal by itself.</p>
       <div className="chips" style={{ marginTop: 8 }}>
         <button className="btn small ghost" disabled={!!busy} onClick={() => run("fog")}>{busy === "fog" ? "Checking…" : "🌫️ Check fog risk (Agra, Delhi airports)"}</button>
         <button className="btn small ghost" disabled={!!busy} onClick={() => run("summary")}>{busy === "summary" ? "Writing…" : "📝 Draft shift handover"}</button>
@@ -303,6 +343,42 @@ function RealUse({ r }: { r: NonNullable<WorldState["realUse"]> }) {
           {row("Demo drives", r.demo)}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function Situation({ state, counts, act }: { state: WorldState; counts: Record<string, number>; act: (p: string, e?: Record<string, unknown>) => Promise<unknown> }) {
+  const open = state.proposals.filter((p) => p.status === "open").length;
+  const danger = (counts.danger ?? 0) + (counts.hold ?? 0);
+  const live = state.broadcasts.filter((b) => state.serverTime < b.expires).length;
+  let tone = "calm", icon = "🟢", head = "Road normal", next = "Press ▶ Foggy morning to replay 16 Dec 2025 on this road.";
+  if (state.fogWatchActive) {
+    tone = "watch"; icon = "🌫️";
+    head = `Fog watch on · ${counts.slow ?? 0} km slow · ${counts.nodata ?? 0} km with no fresh report`;
+    next = (counts.nodata ?? 0) > 0
+      ? "Grey blocks have no recent report. Drivers there are asked by voice how far they can see; toll staff and patrol can report from Setu Reporter."
+      : "Every block has a fresh report. Speeds follow the visibility drivers and staff report.";
+  }
+  if (danger > 0) {
+    tone = "danger"; icon = "🔴";
+    head = `Danger on ${danger} km · drivers behind are being warned`;
+    next = live ? `${live} public alert${live > 1 ? "s" : ""} active. Withdraw it when patrol reports the road clear.` : "Approve the public alert below to reach every phone near the crash, including basic phones.";
+  }
+  if (open > 0) {
+    tone = "decide"; icon = "⚠️";
+    head = `${open} decision${open > 1 ? "s" : ""} waiting for you`;
+    next = "The rules have proposed an action. Nothing reaches the public until you approve it, on the right.";
+  }
+  return (
+    <div className={`situation ${tone}`} role="status" aria-live="polite">
+      <span className="sit-icon" aria-hidden="true">{icon}</span>
+      <div>
+        <b>{head}</b>
+        <p>{next}</p>
+      </div>
+      {!state.fogWatchActive && danger === 0 && open === 0 && (
+        <button className="btn small" onClick={() => act("/api/scenario", { speed: 1 })}>▶ Foggy morning</button>
+      )}
     </div>
   );
 }
