@@ -162,8 +162,8 @@ One Node server keeps each stretch in memory and recomputes it within 150 ms. On
 ### Step 1: Run locally
 
 ```bash
-git clone https://github.com/meenakshisatpathy20-del/ROADSETU-IIT-MADRAS.git
-cd ROADSETU-IIT-MADRAS
+git clone https://github.com/meenakshisatpathy20-del/ROADSETU.git
+cd ROADSETU
 npm install
 npm run local
 ```

@@ -60,7 +60,7 @@ runcmd:
   # RoadSetu
   - useradd --system --create-home roadsetu || true
   - mkdir -p /var/lib/roadsetu && chown roadsetu /var/lib/roadsetu
-  - git clone --depth 1 https://github.com/meenakshisatpathy20-del/ROADSETU-IIT-MADRAS.git /opt/roadsetu
+  - git clone --depth 1 https://github.com/meenakshisatpathy20-del/ROADSETU.git /opt/roadsetu
   - cd /opt/roadsetu && npm ci && npm run build -w @roadsetu/brain && npm run build -w @roadsetu/web
   - chown -R roadsetu /opt/roadsetu
   - systemctl daemon-reload && systemctl enable --now roadsetu
