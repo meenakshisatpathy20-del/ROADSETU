@@ -162,8 +162,23 @@ function earcon(kind: "danger" | "caution" | "info") {
   }
 }
 
+/**
+ * Haptics: a rider on a two-wheeler cannot look at a screen, and in a helmet may not hear the voice.
+ * The phone in a pocket or on the handlebar says it by touch: three long pulses for danger or hold,
+ * two short for slow down, one tap for information. The same patterns every time, like a railway bell code.
+ */
+const HAPTIC: Record<"danger" | "caution" | "info", number[]> = { danger: [400, 150, 400, 150, 400], caution: [120, 120, 120], info: [60] };
+function buzz(kind: "danger" | "caution" | "info") {
+  try {
+    navigator.vibrate?.(HAPTIC[kind]);
+  } catch {
+    /* no vibration motor */
+  }
+}
+
 function announce(kind: "danger" | "caution" | "info", text: string, lang: Lang, interrupt = true) {
   earcon(kind);
+  buzz(kind);
   setTimeout(() => speak(text, lang, interrupt), kind === "danger" ? 700 : 400);
 }
 

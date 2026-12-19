@@ -110,33 +110,37 @@ flowchart LR
     W[Airport weather<br/>METAR]:::lo
   end
   T & C & V & P --> B[Signal brain<br/>blocks · trust · expiry]
-  W -->|rule: fog risk| Q
+  W -->|ML forecaster: fog within 3 h| Q
+  CAM[Phone camera<br/>CV visibility]:::mid --> B
   B --> Q[Proposals<br/>convoy · public alert · fog watch]
   Q -->|officer approves| O((Setu Control))
-  B -->|WebSocket| Cab[Setu Cab<br/>tone + Polly voice]
-  O -->|approved| SNS[Amazon SNS] --> SMS[SMS · email · CAP 1.2<br/>to SACHET gateway]
+  B -->|WebSocket| Cab[Setu Cab<br/>tone + Hindi voice + haptics]
+  O -->|approved| WH[CAP 1.2 webhook] --> SMS[SACHET gateway · state control room]
   O -->|approved| AP[Alert page<br/>expires on time]
   B --> F[Setu Feed<br/>JSON · VMS · CAP]
-  GPS[Phone GPS] -->|road line: Amazon Location<br/>or OpenStreetMap| B
-  Bed[Amazon Bedrock] -.drafts only.-> O
+  GPS[Phone GPS + motion sensors] -->|map-matched to the OpenStreetMap road line| B
+  LLM[Setu agent<br/>open LLM on our server] -.questions, drafts, patrol proposals.-> O
   classDef hi fill:#e6f4ea,stroke:#1e7e34;
   classDef mid fill:#fff4d6,stroke:#b8860b;
   classDef lo fill:#eee,stroke:#888;
 ```
 
-### Where AWS fits (Mumbai, ap-south-1)
+### AI on our own server (no cloud AI service)
 
-Every AWS piece is optional. The same code runs on a laptop with no AWS account, using the phone's own voice and rule-written text. One CloudFormation template, [`infra/roadsetu.yaml`](../infra/roadsetu.yaml), deploys everything; see [`infra/DEPLOY.md`](../infra/DEPLOY.md).
+Every AI part runs on a laptop or one Azure VM; none of them sets a signal. The rules in `packages/brain` decide every speed a driver hears.
 
-| Service | Why it is here |
-|---|---|
-| **Amazon Polly** (Kajal, neural) | Speaks every fixed instruction in natural Hindi and Indian English. Many low-cost Android phones have no usable Hindi voice of their own. If Polly fails, the phone's voice takes over. |
-| **Amazon Location Service** (Routes v2) | Gives the real centreline of the expressway. A phone's GPS fix is placed on it to find its km and carriageway, so a real drive works, not only the demo. Without AWS, the OpenStreetMap centrelines in [`apps/server/road`](../apps/server/road) do the same job. |
-| **Amazon SNS** | When an officer approves a public alert, it is published once to every subscriber type. SMS subscribers get the 160-character text, email subscribers get the text and a CAP link, and HTTPS or SQS subscribers (an alert gateway, a state control room) get the CAP 1.2 XML. |
-| **Amazon Bedrock** (Nova Lite) | Writes drafts for a person, never a signal: (1) the wording of a fog-risk proposal, where the rule, using Agra and Delhi airport weather, decides whether to propose; (2) a shift handover from the audit log; (3) mapping a driver's unmatched words to one of five fixed voice commands, or to none. |
-| **Amazon EC2 + CloudFront** | One small server in Mumbai behind CloudFront. CloudFront gives HTTPS (phones allow GPS and the microphone only on HTTPS) and carries the live WebSocket updates. |
+| Part | Kind | What it does | How well it works |
+|---|---|---|---|
+| **Phone camera as a fog sensor** ([`packages/brain/src/visibility.ts`](../packages/brain/src/visibility.ts)) | Computer vision, in the browser | Dark-channel haze per image row; the flat-road distance of each row from the camera height and field of view; a linear fit of −ln(1 − I/A) against distance gives the extinction β, and visibility = 3/β (Koschmieder, the WMO definition). R² is the confidence. Median of five frames. The image never leaves the phone. | 8 unit tests on synthetic fog frames from 30 m to 400 m; clear air reads 1 km+, a white-out reads 20 m. Not yet validated against a visibility meter on a real road. |
+| **Fog-onset forecaster** ([`apps/server/ml`](../apps/server/ml)) | Machine learning (logistic regression) | Predicts dense fog (under 200 m) within 3 h from dew-point spread, humidity, wind, visibility, their 3-hour trends and the hour, at Delhi, Lucknow and Agra airports. Proposes a fog watch; an officer approves. `python3 apps/server/ml/train_fog.py` retrains it from the CSVs in the repo. | Trained on 5 winters (19,121 half-hourly reports), tested on the 2 winters it never saw (4,895 reports, 149 onsets): **AUC 0.96, 85% of onsets caught, 62% fewer alarms** than the old spread-and-wind rule (11.3 vs 29.6 alerts per 100 h). An airport can be 50–100 km from the road, so it is a regional heads-up; road reports decide each block. |
+| **Setu agent** ([`apps/server/src/agents.ts`](../apps/server/src/agents.ts), [`llm.ts`](../apps/server/src/llm.ts)) | Language model with tools | Qwen 2.5 (1.5B) through Ollama or llama.cpp on the same server, or any OpenAI-compatible endpoint such as Azure OpenAI. The officer asks in Hindi or English; the agent calls tools over the live state (road status, one block, speed hotspots, recent reports, the fog forecast) and can only *propose* a patrol. It also maps a driver's free words to one of six fixed voice commands (or none), and words drafts and the shift handover. | Tested against a scripted OpenAI-compatible server: tool calls, the patrol proposal waiting for approval, unknown commands dropped, and the rules answering when the model is down. |
+| **GPS map matching and dead reckoning** ([`packages/brain/src/road.ts`](../packages/brain/src/road.ts), [`reckon.ts`](../packages/brain/src/reckon.ts)) | Geometry and sensor fusion | A fix is projected onto the OpenStreetMap centreline for km and offset; the carriageway comes from the GPS heading against the road bearing, or from km moving up or down when the heading is missing. The accelerometer detects hard stops. With no signal, the km is estimated from the last speed with an error bar that grows. | Phone GPS end-to-end test with an emulated phone; 14 unit tests on the road line and dead reckoning. |
 
-**Why one server and not Lambda functions and a database?** A block's signal depends on every report and every phone on that stretch *together*. That includes the trust rules (two senders), hysteresis and the protected blocks behind a hazard. So the whole stretch is recomputed in one place, in memory, within 150 ms of a change. Splitting it into functions would put a database round-trip between each phone and its warning. The load test shows one small instance is enough: 1,500 phones with every driver behind a stop warned within 0.11 s. When a state goes live, the scale-out is one process per stretch of road, not a redesign. **Why AI only for words:** a language model can be wrong, so it never sets a speed or a signal. Bedrock writes drafts that a person approves, and the rules in `packages/brain` decide everything a driver hears.
+### Where it runs: Azure (Central India)
+
+One Linux VM runs the Node server, the model (Ollama) and Caddy for HTTPS (phones allow GPS, camera and microphone only on HTTPS). [`infra/azure/deploy.sh`](../infra/azure/deploy.sh) creates it with the Azure CLI and [`cloud-init.yaml`](../infra/azure/cloud-init.yaml) sets it up; see [`infra/azure/DEPLOY.md`](../infra/azure/DEPLOY.md). Approved public alerts are POSTed as CAP 1.2 XML to any webhook (`ALERT_WEBHOOK_URL`): an alert gateway such as SACHET's, or a state control room.
+
+**Why one server and not serverless functions and a database?** A block's signal depends on every report and every phone on that stretch *together*. That includes the trust rules (two senders), hysteresis and the protected blocks behind a hazard. So the whole stretch is recomputed in one place, in memory, within 150 ms of a change. Splitting it into functions would put a database round-trip between each phone and its warning. The load test shows one small machine is enough: 1,500 phones with every driver behind a stop warned within 0.11 s. When a state goes live, the scale-out is one process per stretch of road, not a redesign. **Why AI only for words:** a language model can be wrong, so it never sets a speed or a signal. The model proposes and writes drafts that a person approves, and the rules in `packages/brain` decide everything a driver hears.
 
 ## 4. Data
 
@@ -154,7 +158,7 @@ Every number in this project is one of four kinds, and is labelled as such.
 
 | Item | Cost | Note |
 |---|---|---|
-| One server for the 60 km pilot (EC2 t3.small, Mumbai) | about $16 a month (≈ ₹1,400), **≈ ₹23 per km per month** | Handles 1,500 phones at once (load test below). CloudFront, Polly and Bedrock add cents at pilot volume. |
+| One Azure VM for the 60 km pilot, with the language model (B2ms, Central India) | roughly $60–70 a month (≈ ₹5,500), **≈ ₹95 per km per month**; without the model (B2s) about half | Handles 1,500 phones at once (load test below). No per-request AI fees: the model runs on the same VM. |
 | Existing highway ATMS (cameras every km, sign gantries every 20 km) | NHAI's benchmark for operations and maintenance alone: **₹23,720 per km per month** | NHAI ATMS circular. RoadSetu does not replace ATMS: its cameras and patrols are RoadSetu's high-trust senders. |
 | SMS and cell broadcast to phones without the app | the partner's existing rates | Sent under the road authority's own DLT registration, or through SACHET. |
 | Phones, drivers, toll staff | ₹0 extra | No device to buy, no account, no login. |
@@ -239,5 +243,5 @@ The first version recomputed every signal and pushed to every phone on each posi
 | Wrong reports | Medium-trust reports need two senders. A phone counts as its own sender only after it has driven 60 s and 300 m of the road near where it reports; before that it is an anonymous citizen on its network. Two phones moving together count once. | A group with several phones each driven on the road could still fake a slowdown. It takes real driving, and patrol confirmation limits the damage. |
 | Driver distraction | One big symbol, no map, tone first, no typing while moving. | **Not yet tested with real drivers in a moving vehicle.** That is the first pilot step. |
 | Locked screen | Audio-only mode keeps the page alive with a black screen; public alerts reach locked phones. | A web page cannot run with the screen locked on most phones; a native app is needed. |
-| SMS in India | SNS publishes the approved SMS. | Business SMS to Indian numbers needs DLT registration. In a pilot, the partner (NHAI, a state transport body) sends it under their registration. |
+| SMS in India | The approved alert goes out as CAP XML to the partner's gateway. | Business SMS to Indian numbers needs DLT registration. In a pilot, the partner (NHAI, a state transport body) sends it under their registration. |
 

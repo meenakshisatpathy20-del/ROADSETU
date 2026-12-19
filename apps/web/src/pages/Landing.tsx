@@ -89,10 +89,10 @@ export function Landing() {
         <div className="hero-grid">
           <div>
             <p className="eyebrow" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <Snowflake size={18} /> Fog Watch · Winter 2026
+              <span aria-hidden="true">🛣️</span> Safer speeds · rural roads and highways · <Snowflake size={16} /> winter fog mode
             </p>
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
-            <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab.</p>
+            <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab: the safe speed for this kilometre, now.</p>
             <div className="cta">
               <button className="btn" onClick={run} disabled={busy}>
                 ▶ {rural ? "Run the expressway morning" : "Run the foggy morning"}
@@ -107,8 +107,8 @@ export function Landing() {
               another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
             </div>
             <p className="sub">
-              Fog killed <b>17,015 people</b> on Indian roads in 2025 (MoRTH). A train in fog never needs to see the train ahead: a block signal tells it.
-              RoadSetu gives every <b>1 km of highway</b> that signal and a safe speed, and speaks it in Hindi, so the driver never has to find a signboard pole in fog.
+              Over-speeding is linked to <b>70.4% of road deaths</b> in India (MoRTH 2025), and in winter fog killed <b>17,015 people</b>. A train never needs to see the train ahead: a block signal tells it.
+              RoadSetu gives every <b>1 km of highway or rural road</b> that signal and a safe speed, all year, and speaks it in Hindi, so the driver never has to find a signboard pole.
             </p>
             <div className="qr">
               {qr && <img src={qr} width={84} height={84} alt="QR code to open the cab screen on your phone" />}
@@ -164,6 +164,21 @@ export function Landing() {
             <li><b>In-car signage (Europe):</b> needs radios in new cars and on the road. <span>RoadSetu: any phone today; basic phones get the SMS.</span></li>
           </ul>
         </div>
+        <p className="eyebrow" style={{ marginTop: 26 }}>AI on our own server: it senses, forecasts and proposes; the rules and a person decide</p>
+        <div className="screens three ai-row">
+          {[
+            ["📷", "The phone camera is a fog sensor", "Point the phone at the road. Computer vision reads the haze row by row, knows how far each row is on a flat road, and turns it into metres of visibility (Koschmieder's law). The image never leaves the phone.", "Computer vision · in the browser"],
+            ["🌫️", "Fog forecast, 3 hours ahead", "Trained on seven winters of Delhi, Lucknow and Agra airport weather. On two winters it never saw it caught 85% of dense-fog onsets with 62% fewer false alarms than the old rule (AUC 0.96). It proposes fog watch; an officer approves.", "Machine learning · logistic regression"],
+            ["🧠", "Setu agent for the control room", "Ask it “Patrol kahan bhejun?”. An open language model on our server looks at the live blocks, hotspots, reports and forecast through tools, answers in two sentences, and can only propose. Free Hindi words from drivers become fixed commands.", "Language model · tools · Ollama or Azure OpenAI"],
+          ].map(([icon, h, p, tag]) => (
+            <div key={h} className="card screen-card idea-card ai-card">
+              <div className="ai-icon" aria-hidden="true">{icon}</div>
+              <h3>{h}</h3>
+              <p>{p}</p>
+              <span className="ai-tag">{tag}</span>
+            </div>
+          ))}
+        </div>
         <p className="eyebrow" style={{ marginTop: 26 }}>Why drivers can trust the signal</p>
         <div className="screens three">
           {[
@@ -215,7 +230,7 @@ export function Landing() {
       <section className="section" style={{ paddingTop: 0 }}>
         <p className="eyebrow">What is real here</p>
         <div className="truth">
-          <div><b style={{ color: "var(--go)" }}>Real</b>Signal rules, trust checks, stopping-distance physics, the road lines and GPS (OpenStreetMap), live updates, alerts that survive a restart. All tested.</div>
+          <div><b style={{ color: "var(--go)" }}>Real</b>Signal rules, trust checks, stopping-distance physics, the road lines and GPS (OpenStreetMap), the camera estimator, the fog forecaster on real airport data, the agent's tools, live updates, alerts that survive a restart. All tested.</div>
           <div><b style={{ color: "var(--hold)" }}>Simulated 🎭</b>The fleet of vehicles and the foggy morning. The fog curve is the real Lucknow airport record of 16 Dec 2025, placed on this stretch.</div>
           <div><b style={{ color: "var(--blue)" }}>Evidence</b>MoRTH 2025: 17,015 fog deaths (+12.6%); rear-end crashes 44,114 deaths (+17.9%); over-speeding in 70.4% of deaths.</div>
           <div><b style={{ color: "var(--muted)" }}>Not yet</b>A pilot with NHAI or a state police control room. Real drivers' trip answers are counted apart from the simulation in Setu Control, ready for that pilot.</div>
