@@ -281,10 +281,15 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
     setBusy(kind);
     try {
       if (kind === "fog") {
-        const r = (await act("/api/fogcheck")) as { risk: boolean; evidence: string[]; proposed: boolean; raw: string[] };
+        const r = (await act("/api/fogcheck")) as { risk: boolean; evidence: string[]; proposed: boolean; raw: string[]; forecast: { station: string; p: number }[]; model: { auc: number; recall: number; fewerAlarmsPct: number } };
         setOut({
           title: r.risk ? (r.proposed ? "Fog risk: a proposal is waiting above" : "Fog risk (fog watch already on, or proposed recently)") : "No fog risk in the latest airport weather",
-          text: [...r.evidence, ...r.raw.map((m) => `METAR ${m}`)].join("\n"),
+          text: [
+            ...r.forecast.map((f) => `Forecaster · ${f.station}: ${Math.round(f.p * 100)}% chance of dense fog (under 200 m) within 3 h`),
+            ...r.evidence,
+            ...r.raw.map((m) => `METAR ${m}`),
+          ].join("\n"),
+          by: `Forecaster: a model trained on seven winters of Delhi, Lucknow and Agra airport weather. On two winters it never saw, it caught ${Math.round(r.model.recall * 100)}% of dense-fog onsets with ${r.model.fewerAlarmsPct}% fewer alarms than the old rule (AUC ${r.model.auc}). An airport can be 50–100 km from the road, so drivers' and cameras' reports decide each block.`,
         });
       } else {
         const r = (await act("/api/summary")) as { text: string; by: string };
