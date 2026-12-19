@@ -24,6 +24,7 @@ A speed sign is one fixed number, but the safe speed changes every kilometre: a 
 - Every carriageway is cut into **1 km blocks**, as on a railway. Each block has a live signal (clear, slow, danger, hold, no data) and a **safe speed for each vehicle type**, from stopping-sight physics, the reported visibility, a stopped vehicle ahead (step-down 40 → 30 → 20 km/h), and school, market and bend zones.
 - The phone in the cab **speaks the speed for this kilometre in Hindi** and warns only the driver who is above it. Riders feel it as vibration patterns. Roadside boards show the same numbers.
 - Like pilots reporting to the tower, drivers answer one spoken question, *"Kitni door tak dikh raha hai?"*, or point the **phone camera** at the road; computer vision turns the haze into metres of visibility.
+- **Quiet rural roads** may see a few vehicles an hour, so fixed **roadside posts** (a petrol pump, dhaba, school gate, panchayat) text from any basic phone, *DHUND 50* or *GAADI RUKI*; two posts confirm a block without a single driver. Until someone reports, a block under fog watch still says *not above 40* (30 for trucks).
 - A **control room** sees where drivers break their limit, gets an **ML fog forecast** 3 hours ahead, and asks a **Setu agent** (an open language model on our own server, grounded in the live facts and fact-checked) where to send a patrol. Public alerts and convoys are proposed and a person approves them.
 
 ## 5. Novelty

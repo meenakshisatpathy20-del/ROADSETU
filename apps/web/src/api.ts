@@ -19,6 +19,7 @@ export interface WorldState {
   compliance: { inScope: number; within: number };
   hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };
   realUse?: { phonesNow: number; gps: RealUseMode; demo: RealUseMode };
+  posts?: { id: string; name: string; km: number; phone: string; example?: boolean; lastAt?: number; lastText?: string }[];
   broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; revision: number; updatedAt: number; zone: { dir: Dir; kmFrom: number; kmTo: number }; delivered?: { via: string; ref: string } | null }[];
 }
 

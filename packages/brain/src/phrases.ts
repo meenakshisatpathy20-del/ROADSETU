@@ -272,3 +272,20 @@ export function stopAdvice(kind: VehicleKind, lang: Lang): StopAdvice {
 export function nudgePhrase(maxKmh: number, lang: Lang): string {
   return L(lang, { hi: `Speed zyada hai. Yahan ${hiNumber(maxKmh)} tak.`, en: `Too fast. ${maxKmh} here.`, pa: `ਸਪੀਡ ਜ਼ਿਆਦਾ ਹੈ। ਇੱਥੇ ${maxKmh} ਤੱਕ।`, bn: `গতি বেশি। এখানে ${maxKmh} পর্যন্ত।` });
 }
+
+/** Grey block in fog watch: no report here yet, so a precautionary number until someone reports. */
+export function fogWatchGreyMessage(kmh: number, lang: Lang): CabMessage {
+  return {
+    state: "nodata",
+    title: L(lang, { hi: "यहाँ अभी रिपोर्ट नहीं", en: "No report here yet", pa: "ਇੱਥੇ ਹਾਲੇ ਰਿਪੋਰਟ ਨਹੀਂ", bn: "এখানে এখনও রিপোর্ট নেই" }),
+    line: L(lang, { hi: `धुंध की चेतावनी · रिपोर्ट आने तक ${kmh} से ज़्यादा नहीं`, en: `Fog watch · not above ${kmh} until someone reports`, pa: `ਧੁੰਦ ਦੀ ਚੇਤਾਵਨੀ · ਰਿਪੋਰਟ ਆਉਣ ਤੱਕ ${kmh} ਤੋਂ ਵੱਧ ਨਹੀਂ`, bn: `কুয়াশার সতর্কতা · রিপোর্ট না আসা পর্যন্ত ${kmh}-এর বেশি নয়` }),
+    big: null,
+    maxKmh: kmh,
+    spoken: L(lang, {
+      hi: `Yahan ki taaza report nahin. Dhundh ki chetavani hai. ${hiNumber(kmh)} se zyada nahin.`,
+      en: `No report here yet. Fog watch is on. Not above ${kmh}.`,
+      pa: `ਇੱਥੇ ਦੀ ਤਾਜ਼ਾ ਰਿਪੋਰਟ ਨਹੀਂ। ਧੁੰਦ ਦੀ ਚੇਤਾਵਨੀ ਹੈ। ${kmh} ਤੋਂ ਵੱਧ ਨਹੀਂ।`,
+      bn: `এখানে এখনও রিপোর্ট নেই। কুয়াশার সতর্কতা চলছে। ${kmh}-এর বেশি নয়।`,
+    }),
+  };
+}

@@ -100,3 +100,27 @@ export function askVisibilityDue(o: {
   if (!o.lastAsk) return true;
   return o.now - o.lastAsk.at >= ASK_MIN_GAP_MS && Math.abs(o.km - o.lastAsk.km) >= ASK_EVERY_KM;
 }
+
+export type SmsReport = { kind: "visibility"; visM: number } | { kind: "stopped" };
+
+/**
+ * A report texted from a basic phone by a registered roadside post: "DHUND 50", "FOG 100",
+ * "SAAF HAI" → visibility; "GAADI RUKI", "ACCIDENT", "TRUCK KHADA" → stopped. Words in
+ * Hindi, Hinglish, English, Punjabi or Bengali, digits in any script. Anything else: null, and the
+ * sender gets the help text back.
+ */
+export function parseSmsReport(text: string): SmsReport | null {
+  const t = text.toLowerCase().trim();
+  if (!t) return null;
+  if (/accident|takkar|टक्कर|दुर्घटना|ruki|ruka|रुकी|रुका|khadi|khada|खड़ी|खड़ा|band gaadi|breakdown|stopped|ਰੁਕੀ|ਹਾਦਸਾ|থেমে|দুর্ঘটনা/.test(t)) return { kind: "stopped" };
+  const v = visibilityFromWords(t);
+  if (v != null) return { kind: "visibility", visM: v };
+  if (/^(dhund|dhundh|धुंध|fog|ਧੁੰਦ|কুয়াশা)\b/.test(t)) {
+    const n = Number((t.match(/\d+/) ?? [])[0]);
+    if (n >= 5 && n <= 2000) return { kind: "visibility", visM: n };
+  }
+  return null;
+}
+
+/** The reply a post gets when its text was not understood. */
+export const SMS_HELP = "RoadSetu: bhejein DHUND 50 (kitne meter dikh raha hai) ya GAADI RUKI. Send FOG 50 or STOPPED.";

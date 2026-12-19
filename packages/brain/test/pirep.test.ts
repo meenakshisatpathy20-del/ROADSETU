@@ -79,3 +79,21 @@ describe("visibility words in Punjabi and Bengali", () => {
     expect(isVisibilityReport("চল্লিশ মিটার দেখা যাচ্ছে")).toBe(true);
   });
 });
+
+import { parseSmsReport, precautionKmh } from "../src/index.js";
+describe("texts from roadside posts (any basic phone)", () => {
+  it("reads visibility and stopped vehicles in plain words", () => {
+    expect(parseSmsReport("DHUND 50")).toEqual({ kind: "visibility", visM: 50 });
+    expect(parseSmsReport("fog 120")).toEqual({ kind: "visibility", visM: 120 });
+    expect(parseSmsReport("sau meter dikh raha")).toEqual({ kind: "visibility", visM: 100 });
+    expect(parseSmsReport("GAADI RUKI")).toEqual({ kind: "stopped" });
+    expect(parseSmsReport("truck khada hai beech sadak")).toEqual({ kind: "stopped" });
+    expect(parseSmsReport("ਧੁੰਦ 60")).toEqual({ kind: "visibility", visM: 60 });
+    expect(parseSmsReport("hello")).toBeNull();
+  });
+  it("a grey block in fog watch gets the dense-fog number: 40 for cars, 30 for heavy vehicles", () => {
+    expect(precautionKmh("car", 60)).toBe(40);
+    expect(precautionKmh("truck", 50)).toBe(30);
+    expect(precautionKmh("tractor", 25)).toBe(25);
+  });
+});

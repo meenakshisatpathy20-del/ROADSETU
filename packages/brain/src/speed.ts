@@ -85,3 +85,14 @@ export const LOW_BEAM_M = 60;
 export function lowBeamKmh(kind: VehicleKind): number {
   return Math.floor(physicsMaxKmh(LOW_BEAM_M, kind) / 5) * 5;
 }
+
+/**
+ * Fog watch is on, but nobody has reported this kilometre yet. Grey stays grey (never green), but
+ * the driver gets a number: the speed for 75 m of fog, the middle of the "dense" band. A road with
+ * few reporters still gets a safe default, and any real report replaces it.
+ */
+export const PRECAUTION_VIS_M = 75;
+
+export function precautionKmh(kind: VehicleKind, postedKmh: number): number {
+  return advisedMaxKmh(PRECAUTION_VIS_M, kind, postedKmh) ?? 20;
+}

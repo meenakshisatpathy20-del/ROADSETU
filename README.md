@@ -58,6 +58,7 @@ Every speed on the cab says what it rests on, in one line:
 | A school, mandi or bend | *Fixed zone limit · night limit*, lower for trucks, announced 500 m before |
 | Night on an unlit road | *🌙 Unlit road: low beams ≈ 60 m; to stop inside them ≤ 45 km/h* (40 for a truck) |
 | Nothing live for this km | *No live data for this km: posted limit and zone rules only*. Grey, never a fake green. |
+| Nothing live, and fog is forecast | *No report here yet · fog watch · not above 40 until someone reports* (30 for trucks): the speed that stops within 75 m |
 
 **Eyes-free, and calm.** Each alert starts with a tone pattern, then one fixed sentence. While moving, only **🎤 Speak** and **Theek hai** stay on screen; the rest fold into "buttons for a co-passenger". The over-speed nudge waits for **4 s above the limit + 5 km/h**, speaks once, then stays quiet for **30 s**, so a driver hovering at 41 in a 40 is not nagged. Entering a zone gives one soft tone and no words: the words came 500 m before. The whole cab fits one phone screen with no scrolling, and turns near-black at night.
 
@@ -73,6 +74,8 @@ Every speed on the cab says what it rests on, in one line:
 |---|---|
 | ![Most urgent block: 1 report unconfirmed, evidence expires in 19:35, clear-hold 9:35](docs/img/control-trust.png) | ![Pilot readiness: coverage, about 111 rupees per km per month, CAP feed, webhook, SMS DLT, model status, roles](docs/img/pilot.png) |
 | *Pills show what the signal rests on (**verified by patrol**, **2 drivers agree**, **1 report, unconfirmed**, or **no live data**), when the evidence **expires** (20-minute rule), and the **10-minute clear-hold** that stops a block flickering.* | *Coverage, running cost per km, CAP 1.2 feed, alert webhook, SMS (DLT) status, model status, and who does what: engineer, control room, patrol, toll staff.* |
+
+**Roadside posts: reporters who are always there.** A quiet rural road may carry a few vehicles an hour, so waiting for two drivers is not enough. The authority registers fixed reporters once: a petrol pump, a dhaba, a school gate, a panchayat office, a health centre. Each texts from any basic phone, no app and no data pack: **DHUND 50** (fog, 50 m) or **GAADI RUKI** (vehicle stopped). The text arrives through an SMS gateway at `/api/sms/inbound`, is matched to the post's registered number and kilometre, and counts as one trusted sender. One post makes the block yellow; a second post or one driver confirms it. The post gets a reply in Hinglish. The rural road comes with five example posts, and the control room can simulate a text from any of them.
 
 **Speed hotspots** show the share of moving time over the limit for each kilometre, from the phones already on the road. Each flagged kilometre becomes a decision card: **% over → cause → low-cost fix with its IRC standard → rough cost → enforcement**. A school zone, for example, gets *"Transverse bar markings and rumble strips on both approaches (IRC:99, IRC:67) · ≈ ₹1.5–3 lakh · interceptor at school times"*, against ₹50–100 lakh for one VMS gantry.
 
@@ -108,7 +111,7 @@ Every speed on the cab says what it rests on, in one line:
 
 ```mermaid
 flowchart LR
-  S[Toll staff · patrol · cameras<br/>drivers' voice · phone camera · hard stops] --> B[Signal brain<br/>1 km blocks · trust · expiry · hysteresis]
+  S[Toll staff · patrol · cameras<br/>roadside posts by SMS<br/>drivers' voice · phone camera · hard stops] --> B[Signal brain<br/>1 km blocks · trust · expiry · hysteresis]
   Z[OpenStreetMap road line<br/>mandis · bends] --> B
   B -->|live| Cab[Setu Cab<br/>speed + voice in 4 languages]
   B --> H[Hotspots + IRC fixes<br/>for the authority]
@@ -120,11 +123,12 @@ flowchart LR
 
 **The rules decide; AI senses, forecasts and proposes.** Every speed comes from fixed, unit-tested rules in [`packages/brain`](packages/brain):
 
-1. **Trust, not crowds.** Toll staff, patrol and cameras count alone. A driver's report needs a **second, independent sender**. A phone counts only after it has really driven that stretch, two phones in one car count once, and one address can send 6 reports a minute.
+1. **Trust, not crowds.** Toll staff, patrol and cameras count alone. A registered roadside post counts as one trusted sender, so two posts agree without any driver. A driver's report needs a **second, independent sender**. A phone counts only after it has really driven that stretch, two phones in one car count once, and one address can send 6 reports a minute.
 2. **Green needs someone who can see.** In fog watch, moving traffic never turns a block green: on 16 Dec traffic was moving fast right up to the crash.
 3. **Evidence expires after 20 minutes**, and a better state must hold for **10 minutes** before it shows.
 4. **Parked is not queued.** A phone standing still for 10 minutes at a dhaba is parked, and does not turn its block into a slowdown.
 5. **Carriageways are separate.** On the divided expressway a truck stopped on the Noida side does not slow the Agra side.
+6. **Grey still gives a number when fog is forecast.** With fog watch on, a block nobody has reported shows the speed that stops within 75 m (40 for cars, 30 for trucks), *until someone reports*. It is never shown as green.
 
 | Part | Technique | Where |
 |---|---|---|
@@ -157,7 +161,7 @@ Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a pri
 npm test
 ```
 
-You should see **132 tests pass**: 82 on the rules, zones and camera estimator, and 50 on the server, the agent and abuse cases.
+You should see **138 tests pass**: 84 on the rules, zones and camera estimator, and 54 on the server, the agent, roadside posts and abuse cases.
 
 ### Step 3: Add the language model (optional)
 
@@ -191,7 +195,13 @@ curl -s -X POST localhost:8080/api/worlds -H 'content-type: application/json' -d
 curl -s localhost:8080/api/cap
 ```
 
-The first gives you a sandbox and its staff code; the second is the live CAP 1.2 feed of approved alerts.
+Send a text as a roadside post, the way an SMS gateway would (use the `world` and `staffCode` from the first call):
+
+```bash
+curl -s -X POST localhost:8080/api/sms/inbound -H 'content-type: application/json' -d '{"world":"<world>","staffCode":"<code>","from":"9000000102","text":"DHUND 50"}'
+```
+
+The first gives you a sandbox and its staff code; the second is the live CAP 1.2 feed of approved alerts; the third is Butrara panchayat office reporting 50 m of fog at km 10.2. In production the gateway signs with the `x-sms-key` header instead of a staff code.
 
 ### Step 6: Deploy on Azure
 
@@ -209,7 +219,7 @@ About ten minutes later the site is at `https://<label>.centralindia.cloudapp.az
 
 1. **Home → 🚜 Rural road at night.** Then **📱 Be the driver**, choose **Truck** and start a demo drive: the market sign counts down with both limits.
 2. **📳 Test the alert patterns** on the cab start screen: three long, two short, one tap.
-3. **🖥 Be the authority.** Read the trust pills and timers on the most urgent block, the hotspot cards and the pilot panel.
+3. **🖥 Be the authority.** Read the trust pills and timers on the most urgent block, the hotspot cards and the pilot panel. Under **Roadside posts**, simulate *DHUND 50* from two posts and watch the block go yellow, then confirmed.
 4. **Home → ❄ Foggy crash replay.** Answer *"how far can you see?"*, then watch the blocks turn red and the speed step down 40 → 30 → 20.
 5. **📷 Measure fog with the camera** in the cab. On a laptop, use the demo frames, including **night, oncoming headlights**, to see it refuse.
 6. **Approve the public alert** in Setu Control and open its page: the deadline holds until a person extends or withdraws it.
@@ -235,7 +245,7 @@ About ten minutes later the site is at `https://<label>.centralindia.cloudapp.az
 
 ## 6. Results, and where it fails
 
-- **132 automated tests**, all passing, including abuse cases: one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **138 automated tests**, all passing, including abuse cases: one roadside post texting ten times still counts once; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
 - **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
@@ -251,7 +261,7 @@ About ten minutes later the site is at `https://<label>.centralindia.cloudapp.az
 **Where it fails, honestly:**
 
 - **Every result is simulated.** After each trip the cab asks whether RoadSetu helped; Setu Control counts those answers apart from the simulation, ready for a pilot.
-- **Rural roads have few cameras or patrols**, so they depend on phones, and thin data means grey blocks. Grey is honest, but it is not help; the zone and night rules still apply there.
+- **Rural roads have few cameras, patrols or drivers.** Roadside posts texting by SMS fill the gap, and a grey block under fog watch still gives a cautious 40 (30 for trucks). But a post reports only its own spot, people must keep texting, and between posts a block stays grey. The five posts on screen are examples; a real one needs the panchayat to sign people up.
 - **OpenStreetMap is thin on rural India.** It maps the mandis and the road line, but no school on the first 20 km; two zones stay examples until the road authority enters the real ones.
 - **The camera estimator is tested on synthetic fog only.** It assumes a flat road and a level phone. It refuses night and glare, but rain on the windscreen is not handled.
 - **Voice recognition depends on the phone.** Hindi and English recognition work in Chrome on Android. Punjabi and Bengali speech output is reliable, but recognition varies by phone, so the big buttons stay.

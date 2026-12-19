@@ -66,6 +66,17 @@ function createWorld(id: string, corridorId = "yamuna-mathura"): Entry {
   sim.start(1000);
   const staffCode = id === "public" ? process.env.STAFF_CODE ?? "setu-1033" : String(Math.floor(1000 + Math.random() * 9000));
   const e = { staffCode, world, sim, runner: new ScenarioRunner() };
+  // The rural road has no toll plaza, camera or patrol: example roadside posts stand in for the ones
+  // the road authority registers (each texts from a basic phone). Marked as examples everywhere.
+  if (world.corridor.layout === "two_way")
+    for (const [name, km, phone] of [
+      ["Banat school gate", 3.6, "9000000101"],
+      ["Butrara panchayat office", 10.2, "9000000102"],
+      ["Petrol pump, km 18", 18.1, "9000000103"],
+      ["Highway dhaba, km 27", 27.4, "9000000104"],
+      ["PHC, near Muzaffarnagar", 35.8, "9000000105"],
+    ] as const)
+      world.registerPost({ name, km, phone, example: true });
   worlds.set(id, e);
   return e;
 }
@@ -302,6 +313,27 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const e = getWorld(body.world);
   if (!e) return json(res, 404, { error: "Unknown world" });
   const c = e.world.corridor;
+
+  // Roadside posts: the road authority registers a fixed reporter once (staff code).
+  if (path === "/api/posts") {
+    if (body.staffCode !== e.staffCode) return json(res, 403, { error: "Staff code needed to register a roadside post" });
+    if (!num(body.km, c.kmStart, c.kmEnd) || typeof body.name !== "string" || !/\d{10}/.test(String(body.phone ?? "").replace(/\D/g, ""))) return json(res, 400, { error: "Name, km and a 10-digit phone are needed" });
+    const p = e.world.registerPost({ name: body.name.slice(0, 60), km: body.km, phone: String(body.phone) });
+    return json(res, 201, { id: p.id, name: p.name, km: p.km });
+  }
+
+  // A text from a basic phone, forwarded by any SMS gateway (form or JSON: from, text). In a pilot the
+  // gateway signs its calls with SMS_INBOUND_KEY; the demo's "simulate a text" button uses the staff code.
+  if (path === "/api/sms/inbound") {
+    const keyOk = process.env.SMS_INBOUND_KEY ? req.headers["x-sms-key"] === process.env.SMS_INBOUND_KEY : false;
+    if (!keyOk && body.staffCode !== e.staffCode) return json(res, 403, { error: "Unsigned SMS" });
+    if (limited(req, "sms", 30)) return json(res, 429, { error: "Too many texts" });
+    // The control room's "simulate a text" names the post; a real gateway gives the sender's number.
+    const from = !keyOk && typeof body.postId === "string" ? e.world.posts.find((p) => p.id === body.postId)?.phone ?? "" : String(body.from ?? "");
+    const out = e.world.postSms(from, String(body.text ?? "").slice(0, 160));
+    if (!out) return json(res, 404, { reply: "RoadSetu: yeh number kisi roadside post ka nahin hai." });
+    return json(res, 200, { reply: out.reply, accepted: !!out.reading });
+  }
 
   if (path === "/api/reports") {
     if (!REPORT_SOURCES.includes(body.source)) return json(res, 400, { error: "Bad source" });

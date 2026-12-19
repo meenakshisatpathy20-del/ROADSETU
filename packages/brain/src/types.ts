@@ -14,6 +14,8 @@ export type Source =
   /** A visibility estimate from the phone camera (computer vision on the phone). */
   | "phone_camera"
   | "phone_line"
+  /** A fixed roadside post registered by the road authority (petrol pump, dhaba, school, panchayat), by SMS from any phone. */
+  | "roadside_post"
   | "auto_flare"
   | "probe"
   | "nowcast";

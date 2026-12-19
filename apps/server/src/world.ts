@@ -3,6 +3,10 @@ import {
   cabMessage,
   zoneMessage,
   zoneNear,
+  parseSmsReport,
+  SMS_HELP,
+  fogWatchGreyMessage,
+  precautionKmh,
   type SpeedZone,
   zoneKmh,
   computeSignals,
@@ -58,10 +62,23 @@ export const TRUST_BY_SOURCE: Record<Source, Trust> = {
   driver_voice: "medium",
   phone_camera: "medium",
   phone_line: "medium",
+  roadside_post: "medium",
   auto_flare: "medium",
   probe: "medium",
   nowcast: "low",
 };
+
+export interface RoadsidePost {
+  id: string;
+  name: string;
+  km: number;
+  /** Phone number the post texts from (digits only); never shown in full. */
+  phone: string;
+  /** Example posts seeded for the demo, until the road authority registers real ones. */
+  example?: boolean;
+  lastAt?: number;
+  lastText?: string;
+}
 
 export interface AuditEntry {
   at: number;
@@ -202,6 +219,7 @@ export interface WorldState {
   audit: AuditEntry[];
   snapshot: SignalSnapshot;
   feedback?: TripFeedback[];
+  posts?: RoadsidePost[];
 }
 
 export class World {
@@ -227,6 +245,13 @@ export class World {
   notices: Notice[] = [];
   feedback: TripFeedback[] = [];
   fogWatchActive = true;
+  /**
+   * Roadside posts: fixed reporters the road authority registers once (a petrol pump, a dhaba, a
+   * school, a panchayat office) with their km and phone number. On a quiet rural road they are the
+   * reporters who are always there; they text from any basic phone. Each counts as one medium-trust
+   * sender at a known place, so two posts, or a post and a driver, confirm each other.
+   */
+  posts: RoadsidePost[] = [];
   langByVehicle = new Map<string, Lang>();
   /** When and where each driver was last asked how far they can see, and when they last answered. */
   private visAsk = new Map<string, { km: number; at: number }>();
@@ -702,6 +727,9 @@ export class World {
     let message = signal
       ? cabMessage(signal, me.kind, me.km, lang)
       : cabMessage({ state: "nodata" } as BlockSignal, me.kind, me.km, lang);
+    // Fog watch, but nobody has reported this km yet: a precautionary number, never a green.
+    if ((!signal || signal.state === "nodata") && this.fogWatchActive)
+      message = fogWatchGreyMessage(precautionKmh(me.kind, postedNow(this.corridor, now)[me.kind]), lang);
     // A village, school or bend ahead: its lower limit replaces a higher (or missing) block speed.
     if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
       const z = zn;
@@ -811,6 +839,7 @@ export class World {
       audit: this.audit,
       snapshot: this.snapshot,
       feedback: this.feedback,
+      posts: this.posts,
     };
   }
 
@@ -826,6 +855,7 @@ export class World {
     this.audit = st.audit;
     this.snapshot = st.snapshot;
     this.feedback = st.feedback ?? [];
+    if (st.posts?.length) this.posts = st.posts;
     const down = Math.round((this.clock() - st.savedAt) / 1000);
     this.log("system", `Restored after a restart (${down} s down): ${st.readings.length} reports, ${st.broadcasts.length} alerts, ${st.proposals.filter((p) => p.status === "open").length} open decisions`);
     this.recompute();
@@ -855,6 +885,33 @@ export class World {
     return { phonesNow: phones.length, gps: by("gps"), demo: by("demo") };
   }
 
+  registerPost(p: Omit<RoadsidePost, "id">): RoadsidePost {
+    const phone = p.phone.replace(/\D/g, "").slice(-10);
+    const existing = this.posts.find((x) => x.phone === phone);
+    if (existing) Object.assign(existing, { ...p, phone });
+    const post = existing ?? { ...p, phone, id: newId("post") };
+    if (!existing) this.posts.push(post);
+    this.log("system", `Roadside post registered: ${post.name} at km ${post.km}`);
+    this.notify();
+    return post;
+  }
+
+  /** A text from a registered post. Returns the reply to send back, or null for an unknown number. */
+  postSms(from: string, text: string): { reply: string; reading: Reading | null } | null {
+    const phone = from.replace(/\D/g, "").slice(-10);
+    const post = this.posts.find((x) => x.phone === phone);
+    if (!post) return null;
+    post.lastAt = this.clock();
+    post.lastText = text.slice(0, 60);
+    const r = parseSmsReport(text);
+    if (!r) { this.notify(); return { reply: SMS_HELP, reading: null }; }
+    // Visibility describes both directions; a stopped vehicle on a two-way road blocks both too.
+    const reading = this.addReading({ kind: r.kind, source: "roadside_post", senderId: `post:${post.id}`, km: post.km, dir: "up", visM: r.kind === "visibility" ? r.visM : undefined });
+    if (this.corridor.layout === "divided" && r.kind === "stopped") this.addReading({ kind: "stopped", source: "roadside_post", senderId: `post:${post.id}`, km: post.km, dir: "down" });
+    const what = r.kind === "visibility" ? `${r.visM} m` : "gaadi ruki";
+    return { reply: `RoadSetu: dhanyavaad, ${post.name}. km ${post.km}: ${what} darj. Ek aur report milte hi peeche ki gaadiyon ko bataya jayega.`, reading };
+  }
+
   setFogWatch(on: boolean) {
     this.fogWatchActive = on;
     this.log("system", `Fog watch ${on ? "ON: green now needs fresh evidence" : "OFF"}`);
@@ -877,6 +934,7 @@ export class World {
       hotspots: this.hotspots(),
       realUse: this.realUse(),
       readings: this.readings.slice(-40),
+      posts: this.posts.map(({ phone, ...p }) => ({ ...p, phone: `••••${phone.slice(-3)}` })),
       serverTime: this.clock(),
     };
   }

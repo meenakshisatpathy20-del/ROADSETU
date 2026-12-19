@@ -6,7 +6,7 @@ import { Legend, Strip } from "../components/Strip";
 import { WinterScene } from "../components/WinterScene";
 import { Hotspots } from "../components/Hotspots";
 
-const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_camera: "medium", phone_line: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
+const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_camera: "medium", phone_line: "medium", roadside_post: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
 
 function ago(ms: number) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -14,6 +14,7 @@ function ago(ms: number) {
 }
 
 const SOURCE_SAY: Record<string, string> = {
+  roadside_post: "🏪 Roadside post",
   patrol: "🚓 Patrol",
   toll: "🛂 Toll staff",
   camera: "📷 Camera",
@@ -237,6 +238,7 @@ export function Control() {
                 )}
               </div>
             )}
+            {state.posts && state.posts.length > 0 && <Posts state={state} act={act} />}
             <Assistant act={act} />
             <div className="card" style={{ padding: 16 }}>
               <div className="panel-k">WHAT PEOPLE ON THE ROAD REPORT</div>
@@ -504,6 +506,52 @@ function PilotPanel({ state }: { state: WorldState }) {
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Roadside posts: on a road with no toll plaza, camera or patrol, the reporters who are always there.
+ * A petrol pump, a dhaba, a school gate, a panchayat office, each registered once at its km, texting
+ * from any basic phone. The box below sends the same text an SMS gateway would forward.
+ */
+function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<string, unknown>) => Promise<unknown> }) {
+  const posts = state.posts!;
+  const [pick, setPick] = useState(posts[0]?.id ?? "");
+  const [text, setText] = useState("DHUND 60");
+  const [reply, setReply] = useState("");
+  async function send() {
+    const p = posts.find((x) => x.id === pick);
+    if (!p) return;
+    try {
+      const r = (await act("/api/sms/inbound", { postId: p.id, text })) as { reply: string };
+      setReply(r.reply);
+    } catch (e) {
+      setReply((e as Error).message);
+    }
+  }
+  return (
+    <div className="card posts" style={{ padding: 16 }}>
+      <div className="panel-k">ROADSIDE POSTS · REPORTERS WHO ARE ALWAYS THERE</div>
+      <p className="note" style={{ margin: "4px 0 8px" }}>
+        No toll plaza, camera or patrol on this road, so the authority registers fixed reporters once. Each texts from any basic phone: <b>DHUND 50</b> or <b>GAADI RUKI</b>. One post makes a block yellow; a second post or a driver confirms it.
+      </p>
+      <ul className="post-list">
+        {posts.map((p) => (
+          <li key={p.id}>
+            <span>🏪 <b>{p.name}</b> · km {p.km}{p.example ? <em> example</em> : null}</span>
+            <span className="note">{p.lastAt ? `“${p.lastText}” · ${ago(state.serverTime - p.lastAt)}` : "no text yet"}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="post-sim">
+        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Post">
+          {posts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Text message" maxLength={160} />
+        <button className="btn small" onClick={send}>📩 Simulate the text</button>
+      </div>
+      {reply && <p className="note" role="status" style={{ margin: "6px 0 0" }}>↩ {reply}</p>}
     </div>
   );
 }
