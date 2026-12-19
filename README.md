@@ -41,11 +41,23 @@ This post walks through what the driver and the road authority see, how it is bu
 | ✈️ **Reports and traffic warnings** | Aviation: pilot reports to the tower; TCAS | Drivers answer *"Kitni door tak dikh raha hai?"*; two drivers who agree set the stopping-sight speed for that km. A **virtual tail-light** warns of a slow vehicle before it is visible. |
 | 🪧 **The signboard comes to you** | — | No pole to find. The cab **speaks the speed for your km**, shows it as a road sign, and nudges only the driver who is above it. |
 
+### Who uses it, and when
+
+| Who | When | How | What they need |
+|---|---|---|---|
+| 🚚 **Truck, bus and car drivers** | Every trip, mostly night drives and winter mornings; it matters most when fog rolls in or something stops ahead | Open the link once, tap **Start trip**, put the phone in its holder. After that it is hands-free: it speaks the speed for each km, counts down zones, and asks *"Kitni door tak dikh raha hai?"* in fog. The driver answers by voice: *"pachaas"*, *"gaadi ruki hai"*. | Any smartphone with a browser; it can be installed like an app. No sign-up. |
+| 🏍️ **Two-wheeler riders** | Same as drivers | The phone vibrates through the pocket or mount when the speed drops; there are no words to hear under a helmet. | A phone with vibration |
+| 🧑‍🤝‍🧑 **Co-passenger** | While the vehicle moves | Taps the large buttons (visibility, stopped vehicle, camera fog reading), so the driver never touches the screen. | The same phone |
+| 🏪 **Roadside posts: panchayat office, school gate, dhaba, petrol pump, PHC** | When fog starts, or a vehicle breaks down in front of them, at any hour | Sends one SMS from a basic phone, e.g. `DHUND 50` or *"truck kharab khada hai"*. It gets a Hindi reply. Each post is registered once to its km. | A basic phone, no internet |
+| 🖥️ **Control-room officer (NHAI, state PWD, highway police)** | A shift desk, all year; busiest on fog nights and after a crash | Watches the block strip in **Setu Control**, approves or rejects each proposal (patrol, public alert, fog watch), asks the Setu agent *"Assess corridor risk"*, and sends the patrol. Nothing public goes out without this person. | A browser and the staff code |
+| 🪧 **Digital signboards, map and fleet apps** | All the time, automatically | Read the open feed (`/api/feed`, CAP alerts) and show the same speed for that km as the cab does. | The feed URL |
+| 🚶 **People with no app: schoolchildren, market crowds, a stalled vehicle's crew** | When drivers pass their school, mandi, or stopped vehicle | Nothing to do. Drivers slow down because of zone limits and red blocks behind the stopped vehicle; the crew hears "get out behind the barrier". | Nothing |
+
 ### In the cab
 
 | A market on a rural road, for a truck | Approaching a crash in fog | Stopped in the queue |
 |---|---|---|
-| ![Cab: market 170 m ahead, the 500 m, 200 m, in-zone countdown, car 40 and truck 30](docs/img/cab-zone.png) | ![Cab: slow to 30, danger 3.3 km ahead](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) |
+| ![Cab at night, fog watch on: Butrara market 100 m ahead, the 500 m, 200 m, in-zone countdown, car 30 and truck 30](docs/img/cab-zone.png) | ![Cab: slow to 40, a stopped vehicle 3.3 km ahead, red blocks after it](docs/img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](docs/img/cab-stopped.png) |
 | *The road sign counts down **500 m → 200 m → in zone** with **both limits**; the line under the speed says **why** ("Fixed zone limit").* | *The distant warning comes kilometres early; the four "signals ahead" lamps show what is coming.* | *Stopped for 10 s in fog: hazard lights, out by the left door, behind the crash barrier, 112.* |
 
 **Two numbers, the same size.** The advised speed is the road sign on the left; your own speed is the dark dial beside it, just as large, and it turns red when you are more than 5 km/h over. One glance compares them. On a laptop half-screen or a phone on its side, the words move to the right:
@@ -244,7 +256,7 @@ az login
 ./infra/azure/deploy.sh <your-dns-label>
 ```
 
-About ten minutes later the site is at `https://<label>.centralindia.cloudapp.azure.com`, with HTTPS. Details and teardown: [`infra/azure/DEPLOY.md`](infra/azure/DEPLOY.md).
+About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.com`, with HTTPS; ours is [roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com). Details and teardown: [`infra/azure/DEPLOY.md`](infra/azure/DEPLOY.md).
 
 ### Try it in six clicks
 
@@ -307,7 +319,7 @@ About ten minutes later the site is at `https://<label>.centralindia.cloudapp.az
 | 4 | Camera fog meter tested on synthetic fog | Medium | Validated on synthetic fog frames, with night and glare refused. Real photos can now be read in the cab; calibration on real foggy mornings is phase 1 of a pilot. |
 | 5 | Language model needs its server | Low | Qwen 2.5 3B via Ollama is installed and started by `./infra/azure/deploy.sh`; the header badge shows live whether it answers. To be checked on the Azure VM after deploy. Without it, the rules answer everything. |
 | 6 | Two rural zones are examples | Low | OpenStreetMap maps no school on the first 20 km; the Banat and Butrara zones are badged "example" until the road authority uploads its own GIS. |
-| 7 | Two README screenshots show the earlier cab | Low | `cab-zone.png` and `cab-slow.png` predate the same-size speed dial; to be retaken from the live deployment before submission. |
+| 7 | No real-road drive recorded yet | Medium | Every drive shown is the simulator, or test GPS positions matched to the real road line. A short clip of the cab on a real road, speaking the speed, is planned before submission. |
 | 8 | A web page sleeps when the phone locks | Low | The cab holds the Screen Wake Lock so the display stays on. A native Android app, or Rajmargyatra integration, is the next step for background audio. |
 
 Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.md).

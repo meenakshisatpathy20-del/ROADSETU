@@ -49,7 +49,7 @@ RoadSetu has four screens, all live on the same signals:
 
 | Driver, approaching | Driver, stopped in the queue | Rural road: a bazaar ahead | Control room |
 |---|---|---|---|
-| ![Cab: slow to 30, danger 3.3 km ahead](img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](img/cab-stopped.png) | ![Cab on a rural road: a bazaar 400 m ahead, trucks keep to 30](img/cab-village.png) | ![Control: block strip, decisions for a person, public alert issued](img/control.png) |
+| ![Cab: slow to 40, a stopped vehicle 3.3 km ahead](img/cab-slow.png) | ![Cab: stopped, get out behind the barrier](img/cab-stopped.png) | ![Cab on a rural road: a bazaar 400 m ahead, trucks keep to 30](img/cab-village.png) | ![Control: block strip, decisions for a person, public alert issued](img/control.png) |
 
 **Three things a map app cannot do, because they need trust, not just location:**
 

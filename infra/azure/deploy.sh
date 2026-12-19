@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Deploys RoadSetu to one Azure VM in Central India (Pune). Needs the Azure CLI, signed in: az login
 # Usage: ./deploy.sh <unique-dns-label> [staff-code]
-# The site comes up at https://<label>.centralindia.cloudapp.azure.com about 10 minutes later.
+# The site comes up at https://<label>.<region>.cloudapp.azure.com about 10 minutes later.
 set -euo pipefail
 LABEL=${1:?give a unique DNS label, e.g. roadsetu-demo-42}
 STAFF=${2:-setu-$RANDOM}
 RG=roadsetu-rg
-LOC=${LOCATION:-centralindia}
+LOC=${LOCATION:-indiasouthcentral}
 SIZE=${VM_SIZE:-Standard_B4ms}   # 4 vCPU, 16 GB: the server and a 3B model on CPU (about 10 s per agent answer)
 DOMAIN="$LABEL.$LOC.cloudapp.azure.com"
 

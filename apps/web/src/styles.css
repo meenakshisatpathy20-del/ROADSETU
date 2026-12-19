@@ -599,3 +599,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .lvl.low { background: #eef1f5; color: #475467; }
 .cam-fog .optics { font-size: 13px; font-variant-numeric: tabular-nums; opacity: .9; }
 .cam-fog .upload { cursor: pointer; }
+/* A long "no report" title must not push the reason lines out of a one-screen cab. */
+.cab.driving .cab-sig.nodata .t, .cab-sig.nodata .t { font-size: clamp(26px, min(8vw, 5dvh), 52px); }
+.cab.driving .cab-sig { min-height: 0; justify-content: safe center; }

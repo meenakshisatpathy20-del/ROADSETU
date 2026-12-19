@@ -7,7 +7,7 @@ az login
 ./infra/azure/deploy.sh roadsetu-demo-42
 ```
 
-About 10 minutes later the site is at `https://roadsetu-demo-42.centralindia.cloudapp.azure.com`. The script prints the staff code for the control room.
+About 10 minutes later the site is at `https://roadsetu-demo-42.indiasouthcentral.cloudapp.azure.com`. The script prints the staff code for the control room.
 
 | Setting | Default | Change with |
 |---|---|---|
