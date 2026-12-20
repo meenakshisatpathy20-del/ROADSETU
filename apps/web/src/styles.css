@@ -602,3 +602,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 /* A long "no report" title must not push the reason lines out of a one-screen cab. */
 .cab.driving .cab-sig.nodata .t, .cab-sig.nodata .t { font-size: clamp(26px, min(8vw, 5dvh), 52px); }
 .cab.driving .cab-sig { min-height: 0; justify-content: safe center; }
+.sop { border: 1.5px solid var(--hold); border-radius: var(--r-sm); padding: 10px 12px; background: #faf7ff; }
+.sop-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin: 6px 0; cursor: pointer; }
+.sop-check input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.sop-officer { width: 100%; margin: 6px 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13.5px; }
+.outbox li { background: #f6f8fb; }

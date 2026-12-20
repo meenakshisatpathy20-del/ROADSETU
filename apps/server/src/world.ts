@@ -80,7 +80,36 @@ export interface RoadsidePost {
   example?: boolean;
   lastAt?: number;
   lastText?: string;
+  /** When RoadSetu last texted this post to ask about fog (it then accepts a one-digit reply). */
+  askedAt?: number;
+  /** This month's reports, and how many another source confirmed: shown to the panchayat as thanks. */
+  month?: string;
+  reports?: number;
+  confirmed?: number;
 }
+
+/** One text RoadSetu sends to a roadside post (through SMS_OUTBOUND_URL in a pilot; logged in the demo). */
+export interface OutboundSms { at: number; postId: string; name: string; text: string; sent: boolean }
+
+/**
+ * The standard operating procedure an officer follows before a public alert (docs/SOP.md). The
+ * checklist is recorded with the approval, so an officer who followed it is covered if the alert
+ * turns out to be a false alarm: the alert is advisory, expires by itself, and can be withdrawn.
+ */
+export const ALERT_SOP = {
+  id: "SOP RS-ALERT-01",
+  checks: {
+    evidence: "two independent sources agree, the latest under 10 min old",
+    verify: "a patrol, CCTV or toll booth was asked to verify",
+    advisory: "the alert is advisory, expires by itself, and will be withdrawn when the road is clear",
+  },
+  required: ["evidence", "advisory"] as const,
+};
+
+const ASK_EVERY_MS = 6 * 60 * 60_000;
+const ASK_REPLY_MS = 3 * 60 * 60_000;
+/** The answer to "Fog near you? 1 clear, 2 light, 3 thick" as a visibility, in metres. */
+export const ASK_REPLY_VIS: Record<string, number> = { "1": 500, "2": 150, "3": 40 };
 
 export interface AuditEntry {
   at: number;
@@ -132,6 +161,8 @@ export interface Proposal {
   text: string;
   /** Fog-risk briefings: the observations behind the proposal, and who wrote the text. */
   evidence?: string[];
+  /** For public alerts: the SOP checklist the officer confirmed, and who approved (an officer ID, if given). */
+  sop?: { id: string; checks: string[]; officer?: string };
   writtenBy?: "rules" | "model";
   status: "open" | "approved" | "rejected";
   createdAt: number;
@@ -254,6 +285,10 @@ export class World {
    * sender at a known place, so two posts, or a post and a driver, confirm each other.
    */
   posts: RoadsidePost[] = [];
+  outbox: OutboundSms[] = [];
+  /** Sends a text in a pilot (set by the server from SMS_OUTBOUND_URL); without it texts are only logged. */
+  sendSms: ((phone: string, text: string) => Promise<boolean>) | null = null;
+  private confirmedIds = new Set<string>();
   /** Camera frames the phone refused (night, glare): no reading, but the fusion should know the camera is blind. */
   cameraRefusals: { at: number; flag: "night" | "glare"; km: number; dir: Dir }[] = [];
   langByVehicle = new Map<string, Lang>();
@@ -309,6 +344,7 @@ export class World {
   addReading(input: { kind: Reading["kind"]; source: Source; senderId: string; km: number; dir: Dir; visM?: number; at?: number }): Reading {
     const r: Reading = { ...input, id: newId("r"), trust: TRUST_BY_SOURCE[input.source], at: input.at ?? this.clock() };
     this.readings.push(r);
+    this.confirmPostReports(r);
     const what = r.kind === "visibility" ? `visibility ~${r.visM} m` : r.kind;
     this.log("report", `${r.source} (${r.trust} trust) · ${what} · km ${r.km.toFixed(1)} ${r.dir === "up" ? "→" : "←"}`);
     this.recompute();
@@ -575,13 +611,15 @@ export class World {
     return p;
   }
 
-  decide(id: string, approve: boolean): Proposal | null {
+  decide(id: string, approve: boolean, sop?: { checks: string[]; officer?: string }): Proposal | null {
     const p = this.proposals.find((x) => x.id === id && x.status === "open");
     if (!p) return null;
     const now = this.clock();
     p.status = approve ? "approved" : "rejected";
     p.decidedAt = now;
-    this.log("policy", `${approve ? "APPROVED" : "Rejected"} by the control room: ${p.text}`);
+    if (approve && sop) p.sop = { id: ALERT_SOP.id, checks: sop.checks.filter((c) => c in ALERT_SOP.checks), officer: sop.officer?.slice(0, 40) || undefined };
+    const under = p.sop ? ` (under ${p.sop.id}${p.sop.officer ? ` by ${p.sop.officer}` : ""}; confirmed: ${p.sop.checks.map((c) => ALERT_SOP.checks[c as keyof typeof ALERT_SOP.checks]).join("; ")})` : "";
+    this.log("policy", `${approve ? "APPROVED" : "Rejected"} by the control room: ${p.text}${under}`);
     if (approve && p.kind === "broadcast" && p.zone) {
       const z = p.zone;
       const id = `roadsetu-${this.id}-${newId("cap")}`;
@@ -908,6 +946,48 @@ export class World {
     return post;
   }
 
+  /** A post's report counts as confirmed when a different sender reports the same thing within 2 km and 20 min. */
+  private confirmPostReports(r: Reading) {
+    const same = (a: Reading) => a.kind === r.kind && (a.kind !== "visibility" || ((a.visM ?? 1000) < 200) === ((r.visM ?? 1000) < 200));
+    for (const a of this.readings) {
+      if (a === r || a.senderId === r.senderId || !same(a) || Math.abs(a.km - r.km) > 2 || Math.abs(a.at - r.at) > 20 * 60_000) continue;
+      for (const x of [a, r]) {
+        if (x.source !== "roadside_post" || this.confirmedIds.has(x.id)) continue;
+        const post = this.posts.find((p) => `post:${p.id}` === x.senderId);
+        if (!post) continue;
+        this.confirmedIds.add(x.id);
+        this.monthOf(post);
+        post.confirmed = (post.confirmed ?? 0) + 1;
+      }
+    }
+  }
+
+  private monthOf(post: RoadsidePost) {
+    const m = new Date(this.clock() + 5.5 * 3600_000).toISOString().slice(0, 7);
+    if (post.month !== m) Object.assign(post, { month: m, reports: 0, confirmed: 0 });
+  }
+
+  /**
+   * Fog likely (the forecaster, or fog watch turned on): text each post "fog near you? reply 1, 2 or 3",
+   * at most once in 6 hours, so a busy dhaba owner answers one digit instead of remembering a code.
+   */
+  askPosts(reason: string): OutboundSms[] {
+    const now = this.clock();
+    const sent: OutboundSms[] = [];
+    for (const post of this.posts) {
+      if (post.askedAt && now - post.askedAt < ASK_EVERY_MS) continue;
+      post.askedAt = now;
+      const text = `RoadSetu: ${post.name} ke paas dhund hai? Sirf ek ank bhejein: 1 = saaf, 2 = halki dhund, 3 = ghani dhund (50 m se kam dikhe).`;
+      const msg: OutboundSms = { at: now, postId: post.id, name: post.name, text, sent: false };
+      this.outbox.push(msg);
+      sent.push(msg);
+      this.sendSms?.(post.phone, text).then((ok) => { msg.sent = ok; }).catch(() => {});
+    }
+    if (this.outbox.length > 30) this.outbox.splice(0, this.outbox.length - 30);
+    if (sent.length) { this.log("system", `Asked ${sent.length} roadside post${sent.length > 1 ? "s" : ""} about fog by SMS (${reason})`); this.notify(); }
+    return sent;
+  }
+
   /** A text from a registered post. Returns the reply to send back, or null for an unknown number. */
   postSms(from: string, text: string, t: Triage = triageRules(text)): { reply: string; reading: Reading | null; triage?: Triage } | null {
     const phone = from.replace(/\D/g, "").slice(-10);
@@ -915,6 +995,16 @@ export class World {
     if (!post) return null;
     post.lastAt = this.clock();
     post.lastText = text.slice(0, 60);
+    this.monthOf(post);
+    // A one-digit answer to RoadSetu's own question ("1 saaf, 2 halki, 3 ghani dhund").
+    const digit = text.trim().match(/^([123])\b/)?.[1];
+    if (digit && post.askedAt && this.clock() - post.askedAt < ASK_REPLY_MS) {
+      const visM = ASK_REPLY_VIS[digit];
+      post.reports = (post.reports ?? 0) + 1;
+      const reading = this.addReading({ kind: "visibility", source: "roadside_post", senderId: `post:${post.id}`, km: post.km, dir: "up", visM });
+      const t2: Triage = { intent: digit === "1" ? "CLEAR" : "FOG", visibilityEst: visM, confidence: 0.99, by: "code" };
+      return { reply: `RoadSetu: dhanyavaad, ${post.name}. km ${post.km}: ${digit === "1" ? "saaf" : `${visM} m`} darj. Is mahine aapki ${post.reports} report.`, reading, triage: t2 };
+    }
     // The triage turns free Hinglish into readings: "truck kharab khada hai, kuch dikh nahi raha" is a
     // stopped vehicle and a visibility. The fixed codes (DHUND 50, GAADI RUKI) still work word for word.
     const { stopped, visM } = triageReadings(t);
@@ -925,6 +1015,7 @@ export class World {
     if (!stopped && visM == null) { this.notify(); return { reply: SMS_HELP, reading: null }; }
     // Visibility describes both directions; a stopped vehicle on a two-way road blocks both too.
     const sender = `post:${post.id}`;
+    post.reports = (post.reports ?? 0) + 1;
     let reading: Reading | null = null;
     if (stopped) {
       reading = this.addReading({ kind: "stopped", source: "roadside_post", senderId: sender, km: post.km, dir: "up" });
@@ -936,6 +1027,7 @@ export class World {
   }
 
   setFogWatch(on: boolean) {
+    if (on && !this.fogWatchActive) this.askPosts("fog watch turned on");
     this.fogWatchActive = on;
     this.log("system", `Fog watch ${on ? "ON: green now needs fresh evidence" : "OFF"}`);
     this.recompute();
@@ -958,6 +1050,7 @@ export class World {
       realUse: this.realUse(),
       readings: this.readings.slice(-40),
       posts: this.posts.map(({ phone, ...p }) => ({ ...p, phone: `••••${phone.slice(-3)}` })),
+      outbox: this.outbox.slice(-8),
       serverTime: this.clock(),
     };
   }

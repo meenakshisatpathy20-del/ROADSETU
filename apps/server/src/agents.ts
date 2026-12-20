@@ -154,6 +154,8 @@ export async function fogBriefing(w: World, obs?: Metar[]): Promise<{ risk: bool
   const { risk, evidence, forecast } = fogRisk(metars, istHourNow());
   const ev = FOG_MODEL.evaluation as { auc: number; model: { recall: number }; alertsPer100Hours: { model: number; oldRule: number } };
   const model = { auc: ev.auc, recall: ev.model.recall, fewerAlarmsPct: Math.round(100 * (1 - ev.alertsPer100Hours.model / ev.alertsPer100Hours.oldRule)) };
+  // Fog likely: ask the roadside posts by SMS (at most once in 6 hours each).
+  if (risk) w.askPosts("the fog forecaster sees dense fog likely");
   if (!risk || w.fogWatchActive) return { risk, evidence, proposed: false, raw: metars.map((m) => m.raw), forecast, model };
   const rules = `Fog risk on the corridor: ${evidence.join("; ")}. Turn fog watch on so no block shows green without fresh evidence.`;
   const ai = await draft(

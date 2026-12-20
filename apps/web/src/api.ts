@@ -15,11 +15,12 @@ export interface WorldState {
   scenario: string[];
   /** Public world only: the replay's start and period. */
   replay?: { startedAt: number; everyMs: number } | null;
-  proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "model"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number }[];
+  proposals: { id: string; kind: string; dir: Dir; atKm: number; place: string; text: string; evidence?: string[]; writtenBy?: "rules" | "model"; status: "open" | "approved" | "rejected"; createdAt: number; decidedAt?: number; sop?: { id: string; checks: string[]; officer?: string } }[];
   compliance: { inScope: number; within: number };
   hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };
   realUse?: { phonesNow: number; gps: RealUseMode; demo: RealUseMode };
-  posts?: { id: string; name: string; km: number; phone: string; example?: boolean; lastAt?: number; lastText?: string }[];
+  posts?: { id: string; name: string; km: number; phone: string; example?: boolean; lastAt?: number; lastText?: string; askedAt?: number; month?: string; reports?: number; confirmed?: number }[];
+  outbox?: { at: number; postId: string; name: string; text: string; sent: boolean }[];
   broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; revision: number; updatedAt: number; zone: { dir: Dir; kmFrom: number; kmTo: number }; delivered?: { via: string; ref: string } | null }[];
 }
 

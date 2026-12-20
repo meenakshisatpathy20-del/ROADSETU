@@ -191,7 +191,9 @@ export function Control() {
                     </p>
                     {p.evidence && <p className="note" style={{ margin: "0 0 8px" }}>Evidence: {p.evidence.join("; ")}</p>}
                     {p.writtenBy === "model" && <p className="note" style={{ margin: "0 0 8px" }}>✍️ Worded by the language model on our own server; the rule above made the proposal.</p>}
-                    {p.status === "open" ? (
+                    {p.status === "open" && p.kind === "broadcast" ? (
+                      <AlertSop onDecide={(approve, sop) => act("/api/proposals", { id: p.id, approve, sop })} />
+                    ) : p.status === "open" ? (
                       <div className="chips">
                         <button className="btn small" onClick={() => act("/api/proposals", { id: p.id, approve: true })}>
                           {p.kind === "extend" ? "Extend 20 min" : "Approve and tell drivers"}
@@ -202,7 +204,7 @@ export function Control() {
                       </div>
                     ) : (
                       <span className="pill" style={{ color: p.status === "approved" ? "var(--go)" : "var(--muted)" }}>
-                        {p.status === "approved" ? "✓ Approved" : "Rejected"} · {ago(state.serverTime - (p.decidedAt ?? p.createdAt))}
+                        {p.status === "approved" ? `✓ Approved${p.sop ? ` under ${p.sop.id}${p.sop.officer ? ` by ${p.sop.officer}` : ""}` : ""}` : "Rejected"} · {ago(state.serverTime - (p.decidedAt ?? p.createdAt))}
                       </span>
                     )}
                   </div>
@@ -525,6 +527,39 @@ function PilotPanel({ state }: { state: WorldState }) {
   );
 }
 
+const SOP_CHECKS: { key: string; label: string; required: boolean }[] = [
+  { key: "evidence", label: "Two independent sources agree, the latest under 10 min old (see Evidence above)", required: true },
+  { key: "verify", label: "I asked a patrol, CCTV or the toll booth to verify (recommended, not required)", required: false },
+  { key: "advisory", label: "The alert is advisory, expires by itself in 20 min, and I will withdraw it when the road is clear", required: true },
+];
+
+/**
+ * A public alert follows SOP RS-ALERT-01 (docs/SOP.md). The officer ticks the checklist; it is logged
+ * with the approval, so an officer who followed the SOP is covered if the alert turns out to be a false alarm.
+ */
+function AlertSop({ onDecide }: { onDecide: (approve: boolean, sop?: { checks: string[]; officer?: string }) => Promise<unknown> }) {
+  const [checks, setChecks] = useState<string[]>([]);
+  const [officer, setOfficer] = useState("");
+  const ok = SOP_CHECKS.filter((c) => c.required).every((c) => checks.includes(c.key));
+  return (
+    <div className="sop" data-sop>
+      <div className="panel-k">SOP RS-ALERT-01 · BEFORE A PUBLIC ALERT</div>
+      {SOP_CHECKS.map((c) => (
+        <label key={c.key} className="sop-check">
+          <input type="checkbox" checked={checks.includes(c.key)} onChange={(e) => setChecks((x) => (e.target.checked ? [...x, c.key] : x.filter((k) => k !== c.key)))} data-check={c.key} />
+          <span>{c.label}</span>
+        </label>
+      ))}
+      <input className="sop-officer" value={officer} onChange={(e) => setOfficer(e.target.value)} placeholder="Officer ID (optional, goes in the audit log)" maxLength={40} aria-label="Officer ID" />
+      <div className="chips">
+        <button className="btn small" disabled={!ok} onClick={() => onDecide(true, { checks, officer: officer.trim() || undefined })}>Approve under SOP and tell drivers</button>
+        <button className="btn small ghost" onClick={() => onDecide(false)}>Reject</button>
+      </div>
+      <p className="note" style={{ margin: "6px 0 0" }}>Your checklist is recorded with the approval, as the record that you followed the SOP. A false alarm costs a few minutes of slow traffic and is withdrawn in one click; a missed pile-up costs lives.</p>
+    </div>
+  );
+}
+
 /**
  * Roadside posts: on a road with no toll plaza, camera or patrol, the reporters who are always there.
  * A petrol pump, a dhaba, a school gate, a panchayat office, each registered once at its km, texting
@@ -534,7 +569,7 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
   const posts = state.posts!;
   const [pick, setPick] = useState(posts[0]?.id ?? "");
   const [text, setText] = useState("DHUND 60");
-  const examples = ["DHUND 60", "GAADI RUKI", "aage truck kharab khada hai, kuch dikh nahi raha"];
+  const examples = ["DHUND 60", "GAADI RUKI", "3", "aage truck kharab khada hai, kuch dikh nahi raha"];
   const [reply, setReply] = useState("");
   async function send() {
     const p = posts.find((x) => x.id === pick);
@@ -557,9 +592,23 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
           <li key={p.id}>
             <span>🏪 <b>{p.name}</b> · km {p.km}{p.example ? <em> example</em> : null}</span>
             <span className="note">{p.lastAt ? `“${p.lastText}” · ${ago(state.serverTime - p.lastAt)}` : "no text yet"}</span>
+            <span className="note" data-post-stats>🙏 This month: {p.reports ?? 0} report{(p.reports ?? 0) === 1 ? "" : "s"} · {p.confirmed ?? 0} confirmed by another source{p.askedAt ? ` · asked about fog ${ago(state.serverTime - p.askedAt)}` : ""}</span>
           </li>
         ))}
       </ul>
+      <div className="chips" style={{ margin: "8px 0" }}>
+        <button className="btn small ghost" onClick={async () => { try { const r = (await act("/api/posts/ask")) as { asked: number; gateway: boolean }; setReply(r.asked ? `Asked ${r.asked} post${r.asked > 1 ? "s" : ""} by SMS: “fog near you? reply 1, 2 or 3”.${r.gateway ? "" : " (Demo: no SMS gateway set, so the texts are shown below, not sent.)"} Simulate a reply of 3 below.` : "Every post was already asked in the last 6 hours."); } catch (e) { setReply((e as Error).message); } }} data-ask-posts>
+          📤 Ask posts about fog now
+        </button>
+      </div>
+      <p className="note" style={{ margin: "0 0 8px" }}>Posts are not expected to remember a code every morning. When the fog forecaster sees dense fog likely, or fog watch is turned on, RoadSetu texts each post once (at most every 6 h) and a one-digit reply is enough. Each post's monthly count goes to the panchayat and the district road safety committee as thanks.</p>
+      {(state.outbox?.length ?? 0) > 0 && (
+        <ul className="post-list outbox">
+          {state.outbox!.slice(-3).reverse().map((m, i) => (
+            <li key={i}><span>📤 to <b>{m.name}</b> · {ago(state.serverTime - m.at)} · {m.sent ? "sent" : "demo, not sent"}</span><span className="note">{m.text}</span></li>
+          ))}
+        </ul>
+      )}
       <div className="post-sim">
         <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Post">
           {posts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

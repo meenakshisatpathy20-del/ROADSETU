@@ -53,6 +53,16 @@ This post walks through what the driver and the road authority see, how it is bu
 | 🪧 **Digital signboards, map and fleet apps** | All the time, automatically | Read the open feed (`/api/feed`, CAP alerts) and show the same speed for that km as the cab does. | The feed URL |
 | 🚶 **People with no app: schoolchildren, market crowds, a stalled vehicle's crew** | When drivers pass their school, mandi, or stopped vehicle | Nothing to do. Drivers slow down because of zone limits and red blocks behind the stopped vehicle; the crew hears "get out behind the barrier". | Nothing |
 
+### Will they keep using it? Three honest objections
+
+| Who | Why they might stop | What the build does about it |
+|---|---|---|
+| 🚚 **Ramesh, truck driver** | **Too many voices.** A voice every km for 200 km gets muted in 15 minutes. | It speaks only when something changes: a new speed, a hazard ahead, a zone 500 m away, or over-speeding for 4 s (at most once every 30 s). A steady green road stays silent. **🔕 Quiet mode** goes further: routine updates only flash on screen; warnings and hazards are still spoken. |
+| | **Battery, and phone calls.** A screen kept awake drains the battery, and a call hides the page. | **🔋 Audio-only** switches to a black screen while the voice keeps going. It turns on by itself when the battery falls to 20% and the phone is not charging. After a call, RoadSetu takes the screen lock back and repeats the current instruction once. |
+| | **He won't install an app for one road.** He already runs maps, FASTag and music. | **He doesn't have to.** Any app he already opens can ask for the safe speed at his spot: `GET /api/speed?km=127.4&dir=down&kind=truck`, or `?lat=…&lon=…` (matched to the road line). Digital signboards and gantries read `/api/feed`. Public alerts are CAP 1.2, the format SACHET cell broadcast takes. Integration with NHAI's Rajmargyatra, Mappls or a fleet tracker is a pilot conversation; it has **not** been done. |
+| 🏪 **Dhaba owner, roadside post** | **No reason to text after day 3.** They won't remember `DHUND 50` every foggy morning. | **RoadSetu asks them.** When the fog forecaster sees dense fog likely, or fog watch is turned on, each post gets one SMS: *"…ke paas dhund hai? 1 = saaf, 2 = halki, 3 = ghani"*. A one-digit reply is enough. Posts are asked at most once every 6 hours. Each post's monthly count ("12 reports · 9 confirmed by another source") is shown in Setu Control as thanks for the panchayat and the district road safety committee. Real texts need an SMS gateway (`SMS_OUTBOUND_URL`); the demo shows them in an outbox. Paid incentives are a pilot decision. |
+| 🖥️ **Control-room officer** | **Fear of blame.** They won't approve a public alert if a false alarm lands on them. | **[SOP RS-ALERT-01](docs/SOP.md)** is on the approval screen. They tick two required checks (two independent sources agree; the alert is advisory, expires in 20 min and will be withdrawn), plus an optional "patrol asked to verify", and can add their officer ID. The checklist is written into the audit log with the approval. The server refuses a public alert without it. The SOP is a draft for the authority to adopt; it is not a legal protection by itself. |
+
 ### In the cab
 
 | A market on a rural road, for a truck | Approaching a crash in fog | Stopped in the queue |
@@ -188,7 +198,7 @@ Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a pri
 npm test
 ```
 
-You should see **153 tests pass**: 90 on the rules, zones, triage and camera estimator, and 63 on the server, the agent, the fusion, roadside posts and abuse cases.
+You should see **158 tests pass**: 90 on the rules, zones, triage and camera estimator, and 68 on the server, the agent, the fusion, roadside posts and abuse cases.
 
 ### Step 3: Add the language model (optional)
 
@@ -288,7 +298,7 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 
 ## 6. Results, and where it fails
 
-- **153 automated tests**, all passing, including abuse cases: a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **158 automated tests**, all passing, including abuse cases: a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
 - **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):

@@ -273,7 +273,10 @@ function pulse(kind: AlertPulse["kind"], text: string) {
   window.dispatchEvent(new CustomEvent<AlertPulse>("roadsetu:alert", { detail: { kind, text, at: Date.now() } }));
 }
 
+/** Quiet mode: routine updates (info) only flash on screen; warnings and hazards are still spoken. */
+let quietMode = (() => { try { return localStorage.getItem("roadsetu:quiet") === "1"; } catch { return false; } })();
 function announce(kind: "danger" | "caution" | "info", text: string, lang: Lang, interrupt = true) {
+  if (quietMode && kind === "info") { pulse(kind, text); return; }
   earcon(kind);
   buzz(kind);
   pulse(kind, text);
@@ -297,6 +300,8 @@ export function Cab() {
   const spokenKey = useRef("");
   const [showCo, setShowCo] = useState(false);
   const [audioOnly, setAudioOnly] = useState(false);
+  const [quiet, setQuietState] = useState(quietMode);
+  const setQuiet = (q: boolean) => { quietMode = q; setQuietState(q); try { localStorage.setItem("roadsetu:quiet", q ? "1" : "0"); } catch { /* private mode */ } };
   const [mode, setMode] = useState<"demo" | "gps">("demo");
   const [gpsNote, setGpsNote] = useState("");
   /** Off the road in GPS mode: the last signal is not about where you are, so it is not shown. */
@@ -594,9 +599,19 @@ export function Cab() {
   }
   useEffect(() => {
     if (!vehicleId) { wake.current?.release?.(); wake.current = null; return; }
-    const back = () => { if (document.visibilityState === "visible") keepAwake(); };
+    // Back from a phone call or another app: keep the screen on again and repeat the current instruction once.
+    const back = () => { if (document.visibilityState === "visible") { keepAwake(); spokenKey.current = ""; aheadKey.current = ""; } };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
+  }, [vehicleId]);
+
+  /** Low battery and not charging: switch to the black audio-only screen, which uses far less power. */
+  useEffect(() => {
+    if (!vehicleId) return;
+    let bat: any = null;
+    const check = () => { if (bat && !bat.charging && bat.level <= 0.2) setAudioOnly(true); };
+    (navigator as any).getBattery?.().then((b: any) => { bat = b; check(); b.addEventListener("levelchange", check); b.addEventListener("chargingchange", check); }).catch(() => {});
+    return () => { bat?.removeEventListener?.("levelchange", check); bat?.removeEventListener?.("chargingchange", check); };
   }, [vehicleId]);
 
   /** Install as an app (Android Chrome offers this once the page qualifies). */
@@ -772,7 +787,7 @@ export function Cab() {
       {audioOnly && (
         <button className="audio-only" onClick={() => setAudioOnly(false)} aria-label="Show the screen">
           <span className={`edge ${state}`} />
-          <span>🔊 {L(lang, { hi: "सिर्फ़ आवाज़ · RoadSetu बोलकर बताएगा", en: "Audio only · RoadSetu will speak", pa: "ਸਿਰਫ਼ ਆਵਾਜ਼ · ਰੋਡਸੇਤੂ ਬੋਲ ਕੇ ਦੱਸੇਗਾ", bn: "শুধু শব্দ · রোডসেতু বলে জানাবে" })}</span>
+          <span>🔋 {L(lang, { hi: "सिर्फ़ आवाज़ · काली स्क्रीन, कम बैटरी · RoadSetu बोलकर बताएगा", en: "Audio only · black screen saves battery · RoadSetu will speak", pa: "ਸਿਰਫ਼ ਆਵਾਜ਼ · ਰੋਡਸੇਤੂ ਬੋਲ ਕੇ ਦੱਸੇਗਾ", bn: "শুধু শব্দ · রোডসেতু বলে জানাবে" })}</span>
           <small>{L(lang, { hi: "स्क्रीन देखने के लिए छुएँ", en: "Tap to show the screen", pa: "ਸਕ੍ਰੀਨ ਦੇਖਣ ਲਈ ਛੂਹੋ", bn: "স্ক্রিন দেখতে ছুঁয়ে দিন" })}</small>
         </button>
       )}
@@ -781,8 +796,11 @@ export function Cab() {
           RoadSetu · {KIND_LABEL[cab?.kind ?? kind].icon} {cab && !offRoad ? `km ${cab.km.toFixed(1)} → ${dirName(road?.corridor, cab.dir)}` : ""}
         </span>
         <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <button onClick={() => setAudioOnly(true)} aria-label="Audio only" style={{ background: "none", border: 0, fontSize: 18 }}>
-            🔊
+          <button onClick={() => setQuiet(!quiet)} aria-pressed={quiet} data-quiet={quiet || undefined} aria-label={quiet ? "Quiet mode on: only warnings are spoken" : "Quiet mode off"} title={L(lang, { hi: "शांत: सिर्फ़ चेतावनी बोलेगा", en: "Quiet: speak warnings only", pa: "ਸ਼ਾਂਤ: ਸਿਰਫ਼ ਚੇਤਾਵਨੀ", bn: "শান্ত: শুধু সতর্কতা" })} style={{ background: "none", border: 0, fontSize: 18 }}>
+            {quiet ? "🔕" : "🔔"}
+          </button>
+          <button onClick={() => setAudioOnly(true)} aria-label="Audio only, black screen to save battery" style={{ background: "none", border: 0, fontSize: 18 }}>
+            🔋
           </button>
           <button onClick={endTrip} style={{ background: "none", border: "1px solid currentColor", borderRadius: 8, padding: "2px 8px", color: "inherit", fontSize: 12, fontWeight: 700 }}>
             {t.end}

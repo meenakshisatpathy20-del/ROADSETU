@@ -4,12 +4,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { chainage, CORRIDORS, directionOf, distanceAheadM, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, L, LANGS, type RoadLine, type VehicleKind } from "@roadsetu/brain";
+import { chainage, CORRIDORS, directionOf, distanceAheadM, limitHere, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, L, LANGS, type RoadLine, type VehicleKind } from "@roadsetu/brain";
 import { askAgent, fogBriefing, fusionBrief, refreshWeather, shiftSummary, triage, understand, type Fusion } from "./agents.js";
 import { aiHealth } from "./llm.js";
 import { llmStatus } from "./llm.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
-import { FEEDBACK_ISSUES, World, type WorldState } from "./world.js";
+import { ALERT_SOP, FEEDBACK_ISSUES, World, type WorldState } from "./world.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const WEB_DIST = resolve(fileURLToPath(new URL("../../web/dist", import.meta.url)));
@@ -61,8 +61,24 @@ interface Entry {
 }
 const worlds = new Map<string, Entry>();
 
+/**
+ * Texts to roadside posts. A pilot sets SMS_OUTBOUND_URL to its SMS gateway, which receives
+ * POST {to, text}; without it the text is only shown in the control room's outbox.
+ */
+async function sendSms(phone: string, text: string): Promise<boolean> {
+  const url = process.env.SMS_OUTBOUND_URL;
+  if (!url) return false;
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...(process.env.SMS_OUTBOUND_KEY ? { authorization: `Bearer ${process.env.SMS_OUTBOUND_KEY}` } : {}) }, body: JSON.stringify({ to: phone, text }), signal: AbortSignal.timeout(5000) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
 function createWorld(id: string, corridorId = "yamuna-mathura"): Entry {
   const world = new World(id, corridorId);
+  world.sendSms = sendSms;
   const sim = new FleetSim(world, corridorId === "yamuna-mathura" ? 70 : 30);
   sim.start(1000);
   const staffCode = id === "public" ? process.env.STAFF_CODE ?? "setu-1033" : String(Math.floor(1000 + Math.random() * 9000));
@@ -314,6 +330,41 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, await value);
   }
 
+  // For apps drivers already open (a highway app, a map, a fleet tracker): the safe speed for one spot,
+  // with no trip to join. By km and direction, or by GPS position (matched to the road line).
+  if (req.method === "GET" && path === "/api/speed") {
+    const e = getWorld(url.searchParams.get("world"));
+    if (!e) return json(res, 404, { error: "Unknown world" });
+    if (limited(req, "speed", 240)) return json(res, 429, { error: "Too many lookups" });
+    const w = e.world;
+    const q = (k: string) => (url.searchParams.get(k) === null ? NaN : Number(url.searchParams.get(k)));
+    const kindQ = url.searchParams.get("kind") as VehicleKind;
+    const kind: VehicleKind = KINDS.includes(kindQ) ? kindQ : "car";
+    let km = q("km");
+    if (!Number.isFinite(km) && Number.isFinite(q("lat")) && Number.isFinite(q("lon"))) {
+      const road = roads.get(w.corridor.id);
+      const loc = road ? locate(road.line, road.ch, q("lat"), q("lon")) : null;
+      if (!loc || loc.offsetM > OFF_ROAD_M) return json(res, 200, { onRoad: false });
+      km = loc.km;
+    }
+    if (!(km >= w.corridor.kmStart && km <= w.corridor.kmEnd)) return json(res, 400, { error: "Give km (on this corridor) or lat and lon" });
+    const dirQ = url.searchParams.get("dir");
+    const dirs: Dir[] = dirQ === "up" || dirQ === "down" ? [dirQ] : ["up", "down"];
+    const now = w.clock();
+    return json(res, 200, {
+      onRoad: true,
+      corridor: w.corridor.id,
+      km: Math.round(km * 10) / 10,
+      kind,
+      advisory: "Advisory only. Road signs and police instructions come first.",
+      directions: dirs.map((dir) => {
+        const sig = w.signalAt(km, dir);
+        const lim = limitHere(w.corridor, sig, km, kind, now);
+        return { dir, towards: w.corridor.dirNames?.[dir] ?? dir, state: sig?.state ?? "nodata", maxKmh: lim.kmh, why: lim.label, reason: sig?.reason ?? null };
+      }),
+    });
+  }
+
   if (req.method === "GET" && path === "/api/cab") {
     const e = getWorld(url.searchParams.get("world"));
     const st = e?.world.cabState(String(url.searchParams.get("vehicleId") ?? ""));
@@ -346,6 +397,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 
   // A text from a basic phone, forwarded by any SMS gateway (form or JSON: from, text). In a pilot the
   // gateway signs its calls with SMS_INBOUND_KEY; the demo's "simulate a text" button uses the staff code.
+  if (path === "/api/posts/ask") {
+    if (body.staffCode !== e.staffCode) return json(res, 403, { error: "Staff code needed" });
+    const sent = e.world.askPosts("asked from the control room");
+    return json(res, 200, { asked: sent.length, gateway: !!process.env.SMS_OUTBOUND_URL, texts: sent });
+  }
+
   if (path === "/api/sms/inbound") {
     const keyOk = process.env.SMS_INBOUND_KEY ? req.headers["x-sms-key"] === process.env.SMS_INBOUND_KEY : false;
     if (!keyOk && body.staffCode !== e.staffCode) return json(res, 403, { error: "Unsigned SMS" });
@@ -354,10 +411,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const from = !keyOk && typeof body.postId === "string" ? e.world.posts.find((p) => p.id === body.postId)?.phone ?? "" : String(body.from ?? "");
     if (!e.world.posts.some((p) => p.phone === from.replace(/\D/g, "").slice(-10))) return json(res, 404, { reply: "RoadSetu: yeh number kisi roadside post ka nahin hai." });
     const text = String(body.text ?? "").slice(0, 160);
-    const t = await triage(text, { timeoutMs: 3000 });
+    // A one-digit answer to RoadSetu's fog question needs no triage.
+    const t = /^\s*[123]\s*$/.test(text) ? undefined : await triage(text, { timeoutMs: 3000 });
     const out = e.world.postSms(from, text, t);
     if (!out) return json(res, 404, { reply: "RoadSetu: yeh number kisi roadside post ka nahin hai." });
-    return json(res, 200, { reply: out.reply, accepted: !!out.reading, triage: t });
+    return json(res, 200, { reply: out.reply, accepted: !!out.reading, triage: t ?? (out.triage ? { ...out.triage, ms: 0 } : undefined) });
   }
 
   if (path === "/api/reports") {
@@ -553,7 +611,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   if (path === "/api/proposals") {
-    const p = e.world.decide(String(body.id ?? ""), body.approve === true);
+    // A public alert follows SOP RS-ALERT-01: the officer confirms the checklist, which is logged with the approval.
+    const open = e.world.proposals.find((x) => x.id === String(body.id ?? "") && x.status === "open");
+    const checks: string[] = Array.isArray(body.sop?.checks) ? body.sop.checks.map(String) : [];
+    if (open?.kind === "broadcast" && body.approve === true && !ALERT_SOP.required.every((c) => checks.includes(c)))
+      return json(res, 400, { error: `Confirm the ${ALERT_SOP.id} checklist before a public alert: ${ALERT_SOP.required.map((c) => ALERT_SOP.checks[c]).join("; ")}` });
+    const p = e.world.decide(String(body.id ?? ""), body.approve === true, open?.kind === "broadcast" ? { checks, officer: typeof body.sop?.officer === "string" ? body.sop.officer : undefined } : undefined);
     if (!p) return json(res, 404, { error: "No open proposal with that id" });
     // An approved public alert can be handed to a real gateway (a SACHET or SMS provider endpoint)
     // that accepts CAP 1.2 XML: set ALERT_WEBHOOK_URL. Without it the alert stays an exercise.
