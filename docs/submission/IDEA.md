@@ -1,7 +1,7 @@
 # RoadSetu: idea submission
 
 **जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu sees for you.*
-Meenakshi Satpathy · BIT Mesra · working proof of concept: github.com/meenakshisatpathy20-del/ROADSETU
+Team SYNTAXERROR25 · Meenakshi Satpathy, BIT Mesra · live demo: https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com · code: github.com/meenakshisatpathy20-del/ROADSETU
 
 ## 1. Theme
 

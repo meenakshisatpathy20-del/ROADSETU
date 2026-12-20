@@ -6,7 +6,7 @@
 
 **Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** _link_ · **Pitch deck:** _link_ · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
 
-> Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**. Advisory only: road signs and police instructions always come first. Every fleet number on screen is simulated and labelled 🎭.
+> Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**, by Team SYNTAXERROR25. Advisory only: road signs and police instructions always come first. Every fleet number on screen is simulated and labelled 🎭.
 
 ---
 
@@ -352,7 +352,7 @@ Links:
 
 ## 8. Team
 
-**Meenakshi Satpathy**, solo: research, signal rules, server, web app, OpenStreetMap zones, camera computer vision, fog forecaster, Setu agent, Azure deploy and documents. Built in December 2026; see the commit history.
+**Team SYNTAXERROR25** · **Meenakshi Satpathy** (BIT Mesra), solo: research, signal rules, server, web app, OpenStreetMap zones, camera computer vision, fog forecaster, Setu agent, Azure deploy and documents. Built in December 2026; see the commit history.
 
 ## Credits and licence
 
