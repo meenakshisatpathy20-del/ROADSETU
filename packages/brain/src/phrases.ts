@@ -1,4 +1,4 @@
-import { distanceAheadM } from "./corridor.js";
+import { distanceAheadM, schoolHours } from "./corridor.js";
 import type { BlockSignal, SpeedZone, VehicleKind } from "./types.js";
 import type { TailLightAlert } from "./vehicles.js";
 
@@ -62,8 +62,9 @@ const KIND_WORD: Record<VehicleKind, Tr> = {
   bus: { hi: "bus", en: "bus", pa: "ਬੱਸ", bn: "বাস" },
   two_wheeler: { hi: "do-pahiya", en: "two-wheeler", pa: "ਦੋ-ਪਹੀਆ", bn: "দু-চাকা" },
   tractor: { hi: "tractor", en: "tractor", pa: "ਟਰੈਕਟਰ", bn: "ট্রাক্টর" },
+  school_van: { hi: "school van", en: "school van", pa: "ਸਕੂਲ ਵੈਨ", bn: "স্কুল ভ্যান" },
 };
-const KIND_HI_SCRIPT: Record<VehicleKind, string> = { car: "गाड़ी", truck: "ट्रक", bus: "बस", two_wheeler: "दो-पहिया", tractor: "ट्रैक्टर" };
+const KIND_HI_SCRIPT: Record<VehicleKind, string> = { car: "गाड़ी", truck: "ट्रक", bus: "बस", two_wheeler: "दो-पहिया", tractor: "ट्रैक्टर", school_van: "स्कूल वैन" };
 
 /** The message for one vehicle in one block. `myKm` is where the vehicle is now. */
 export function cabMessage(sig: BlockSignal, kind: VehicleKind, myKm: number, lang: Lang): CabMessage {
@@ -150,8 +151,9 @@ const ZONE_WORD: Record<SpeedZone["kind"], { title: Tr; spoken: Tr }> = {
  * A village, school, market or bend set by the road authority. Spoken once, 500 m before it:
  * the moment a rural driver must come down from highway speed.
  */
-export function zoneMessage(z: SpeedZone, kmh: number, distanceM: number, lang: Lang): CabMessage {
+export function zoneMessage(z: SpeedZone, kmh: number, distanceM: number, lang: Lang, now?: number): CabMessage {
   const w = ZONE_WORD[z.kind];
+  const schoolTime = z.kind === "school" && now != null && schoolHours(now);
   const d = roundDist(distanceM);
   const where =
     distanceM > 0
@@ -164,10 +166,11 @@ export function zoneMessage(z: SpeedZone, kmh: number, distanceM: number, lang: 
   return {
     state: "slow",
     title: L(lang, w.title),
-    line: `${z.name} · ${where}`,
+    line: `${z.name} · ${where}` + (schoolTime ? L(lang, { hi: " · स्कूल का समय", en: " · school time", pa: " · ਸਕੂਲ ਦਾ ਸਮਾਂ", bn: " · স্কুলের সময়" }) : ""),
     big: null,
     maxKmh: kmh,
     spoken:
+      (schoolTime ? L(lang, { hi: "Bachchon ke school ka samay hai. ", en: "School time: children at the gate. ", pa: "ਬੱਚਿਆਂ ਦੇ ਸਕੂਲ ਦਾ ਸਮਾਂ ਹੈ। ", bn: "স্কুলের সময়, গেটে বাচ্চারা। " }) : "") +
       L(lang, {
         hi: `Aage ${w.spoken.hi}, ${z.name}. Speed ${hiNumber(kmh)} tak rakhein.`,
         en: `${w.spoken.en} ahead, ${z.name}. Keep to ${kmh}.`,
@@ -243,8 +246,9 @@ export interface StopAdvice {
 }
 
 export function stopAdvice(kind: VehicleKind, lang: Lang): StopAdvice {
-  const v = kind === "bus" ? "bus" : kind === "two_wheeler" ? "two" : "car";
+  const v = kind === "school_van" ? "kids" : kind === "bus" ? "bus" : kind === "two_wheeler" ? "two" : "car";
   const OUT: Record<typeof v, Tr> = {
+    kids: { hi: "बच्चों को बाएँ दरवाज़े से उतारें, हाथ पकड़कर", en: "Get the children out by the left door, holding hands", pa: "ਬੱਚਿਆਂ ਨੂੰ ਖੱਬੇ ਦਰਵਾਜ਼ੇ ਤੋਂ ਉਤਾਰੋ, ਹੱਥ ਫੜ ਕੇ", bn: "বাচ্চাদের বাঁ দরজা দিয়ে নামান, হাত ধরে" },
     bus: { hi: "यात्रियों को बाएँ दरवाज़े से उतारें", en: "Get passengers out by the left door", pa: "ਸਵਾਰੀਆਂ ਨੂੰ ਖੱਬੇ ਦਰਵਾਜ਼ੇ ਤੋਂ ਉਤਾਰੋ", bn: "যাত্রীদের বাঁ দরজা দিয়ে নামান" },
     two: { hi: "बाइक किनारे लगाएँ, सड़क से हटें", en: "Move the bike to the edge, step off the road", pa: "ਬਾਈਕ ਕਿਨਾਰੇ ਲਾਓ, ਸੜਕ ਤੋਂ ਹਟੋ", bn: "বাইক ধারে রাখুন, রাস্তা থেকে সরে যান" },
     car: { hi: "सब लोग बाएँ दरवाज़े से उतरें", en: "Everyone out by the left door", pa: "ਸਾਰੇ ਖੱਬੇ ਦਰਵਾਜ਼ੇ ਤੋਂ ਉਤਰੋ", bn: "সবাই বাঁ দরজা দিয়ে নামুন" },
@@ -288,4 +292,14 @@ export function fogWatchGreyMessage(kmh: number, lang: Lang): CabMessage {
       bn: `এখানে এখনও রিপোর্ট নেই। কুয়াশার সতর্কতা চলছে। ${kmh}-এর বেশি নয়।`,
     }),
   };
+}
+
+/**
+ * A school van's cab: every spoken speed starts with "children on board", so the driver hears whom the
+ * number protects. The number itself already comes from the school-vehicle rules (never above 40).
+ */
+export function childrenOnBoard(m: CabMessage, lang: Lang): CabMessage {
+  if (!m.spoken || m.maxKmh == null) return m;
+  const pre = L(lang, { hi: "Bachche saath hain. ", en: "Children on board. ", pa: "ਬੱਚੇ ਨਾਲ ਹਨ। ", bn: "বাচ্চারা সঙ্গে আছে। " });
+  return { ...m, spoken: pre + m.spoken };
 }

@@ -49,9 +49,11 @@ This post walks through what the driver and the road authority see, how it is bu
 | 🏍️ **Two-wheeler riders** | Same as drivers | The phone vibrates through the pocket or mount when the speed drops; there are no words to hear under a helmet. | A phone with vibration |
 | 🧑‍🤝‍🧑 **Co-passenger** | While the vehicle moves | Taps the large buttons (visibility, stopped vehicle, camera fog reading), so the driver never touches the screen. | The same phone |
 | 🏪 **Roadside posts: panchayat office, school gate, dhaba, petrol pump, PHC** | When fog starts, or a vehicle breaks down in front of them, at any hour | Sends one SMS from a basic phone, e.g. `DHUND 50` or *"truck kharab khada hai"*. It gets a Hindi reply. Each post is registered once to its km. | A basic phone, no internet |
+| 🚐 **School van driver** | The 7 am school run, which is the foggiest hour of a north Indian winter, and the 1–3 pm run home | Picks **🚐 School van** once. The cab never goes above **40 km/h** (the CBSE school-bus speed-governor rule), steps down to 30 in fog where a car may do 40, and says *"bachche saath hain"* before every speed. | The same phone link |
+| 🏫 **School principal** | The evening before and early on a foggy morning; once a week | Gets the **dawn fog notice** by SMS when the forecaster sees dense fog before the school run (vans under 30, leave 30 min late, the district's order comes first). Gets a **weekly report per van**: minutes over the safe speed, warnings heard. Opt-in; never per child, no live tracking. | A basic phone |
 | 🖥️ **Control-room officer (NHAI, state PWD, highway police)** | A shift desk, all year; busiest on fog nights and after a crash | Watches the block strip in **Setu Control**, approves or rejects each proposal (patrol, public alert, fog watch), asks the Setu agent *"Assess corridor risk"*, and sends the patrol. Nothing public goes out without this person. | A browser and the staff code |
 | 🪧 **Digital signboards, map and fleet apps** | All the time, automatically | Read the open feed (`/api/feed`, CAP alerts) and show the same speed for that km as the cab does. | The feed URL |
-| 🚶 **People with no app: schoolchildren, market crowds, a stalled vehicle's crew** | When drivers pass their school, mandi, or stopped vehicle | Nothing to do. Drivers slow down because of zone limits and red blocks behind the stopped vehicle; the crew hears "get out behind the barrier". | Nothing |
+| 🚶 **People with no app: schoolchildren, market crowds, a stalled vehicle's crew** | When drivers pass their school, mandi, or stopped vehicle | Nothing to do. Drivers slow down because of zone limits (a school gate drops to **25 km/h for every vehicle in school hours**) and red blocks behind the stopped vehicle; the crew hears "get out behind the barrier". | Nothing |
 
 ### Will they keep using it? Three honest objections
 
@@ -62,6 +64,23 @@ This post walks through what the driver and the road authority see, how it is bu
 | | **He won't install an app for one road.** He already runs maps, FASTag and music. | **He doesn't have to.** Any app he already opens can ask for the safe speed at his spot: `GET /api/speed?km=127.4&dir=down&kind=truck`, or `?lat=…&lon=…` (matched to the road line). Digital signboards and gantries read `/api/feed`. Public alerts are CAP 1.2, the format SACHET cell broadcast takes. Integration with NHAI's Rajmargyatra, Mappls or a fleet tracker is a pilot conversation; it has **not** been done. |
 | 🏪 **Dhaba owner, roadside post** | **No reason to text after day 3.** They won't remember `DHUND 50` every foggy morning. | **RoadSetu asks them.** When the fog forecaster sees dense fog likely, or fog watch is turned on, each post gets one SMS: *"…ke paas dhund hai? 1 = saaf, 2 = halki, 3 = ghani"*. A one-digit reply is enough. Posts are asked at most once every 6 hours. Each post's monthly count ("12 reports · 9 confirmed by another source") is shown in Setu Control as thanks for the panchayat and the district road safety committee. Real texts need an SMS gateway (`SMS_OUTBOUND_URL`); the demo shows them in an outbox. Paid incentives are a pilot decision. |
 | 🖥️ **Control-room officer** | **Fear of blame.** They won't approve a public alert if a false alarm lands on them. | **[SOP RS-ALERT-01](docs/SOP.md)** is on the approval screen. They tick two required checks (two independent sources agree; the alert is advisory, expires in 20 min and will be withdrawn), plus an optional "patrol asked to verify", and can add their officer ID. The checklist is written into the audit log with the approval. The server refuses a public alert without it. The SOP is a draft for the authority to adopt; it is not a legal protection by itself. |
+
+### School vans: the 7 am run is the foggiest hour
+
+On 19 January 2017 a school bus in Etah, Uttar Pradesh, was hit head-on by a speeding sand truck in dense fog. At least 15 children were killed, and the school had opened despite the district magistrate's order to close for the weather. CBSE then restated its rule that every school bus carries a speed governor set to **40 km/h**. Winter school runs start at about 7 am, the hour when north Indian fog is densest. RoadSetu treats a school van as its own kind of vehicle, with four pieces built on what the cab and the control room already do:
+
+| | What it does | Built on |
+|---|---|---|
+| 🚐 **School van in the cab** | Never above **40 km/h**, even on a 100 km/h expressway. In fog it steps down with the heavy vehicles: **30** where a car gets 40. Every spoken speed starts with *"Bachche saath hain"* (children on board), and a slim banner says so on screen. Stopped in fog, it says *"get the children out by the left door, holding hands"*. | The per-vehicle speed rules |
+| 🏫 **School-hours zones** | A school-gate zone drops to **25 km/h for every vehicle** from 7 to 9 and 1 to 3, Monday to Saturday, and relaxes after. The cab says *"school time: children at the gate"*. The hours are defaults; the district enters each school's real timings (fog orders often move them to 10–3). | Zone limits |
+| 🌫️ **Dawn fog notice** | When the fog forecaster sees dense fog likely before the school run (03:00–07:30) or the evening before (18:00–22:00), each principal and van driver gets one SMS a day: *"Kal subah aapke raaste par ghani dhund ki sambhavna. School van 30 km/h se upar na chalein, 30 min der se niklein. Zila prashasan ka aadesh aaye to wahi maanein."* It never closes a school; the district's order comes first. | The forecaster and the roadside-post SMS |
+| 📋 **Principal's weekly report** | Per van: driving minutes, minutes over the safe speed (and by how much), warnings heard, last 7 days. Opt-in by the school; per van, never per child; no live location for anyone. | The over-limit log behind the hotspots |
+
+| The cab of a school van | Setu Control: schools, the notice, the weekly report |
+|---|---|
+| ![School van cab: children on board, never above 40; fog watch, not above 30](docs/img/cab-schoolvan.png) | ![School vans panel: five schools (four from OpenStreetMap, one example), the dawn fog notice texts, and a van's weekly report](docs/img/control-schools.png) |
+
+**Which schools.** [`osm-schools.ts`](apps/server/scripts/osm-schools.ts) finds the schools within 1 km of the rural road in OpenStreetMap. It maps 11 within 2 km, all in the two towns at the road's ends: Kisan Inter College at Shamli (km 0), and Jain Boys Inter College, Holy Angels Convent School and Mahamana Malviya Inter College in Muzaffarnagar (km 39.6). The village schools in between are not mapped yet, so one example ("Primary school, Banat") stands for them. Principals' and van drivers' numbers are placeholders until the district registers them. The Yamuna Expressway is access-controlled, with no school gates on it, but the 40 km/h cap still holds for any school bus on it.
 
 ### In the cab
 
@@ -81,7 +100,8 @@ Every speed on the cab says what it rests on, in one line:
 | Two drivers report 80 m of fog | *Visibility ≈ 80 m (2 reports) → you can stop within sight*: 40 for cars, 30 for trucks |
 | A stopped vehicle ahead | *Stopped vehicle ahead (3 reports)*: steps 40 → 30 → 20 (IRC:SP:55 practice) |
 | Under 50 m | No number: **hold**, and a convoy from the nearest toll plaza once a person approves |
-| A school, mandi or bend | *Fixed zone limit · night limit*, lower for trucks, announced 500 m before |
+| A school, mandi or bend | *Fixed zone limit · night limit*, lower for trucks, announced 500 m before; a school gate is 25 for everyone in school hours |
+| A school van | Never above 40 (CBSE speed-governor rule); 30 in dense fog; *"Bachche saath hain"* before every number |
 | Night on an unlit road | *🌙 Unlit road: low beams ≈ 60 m; to stop inside them ≤ 45 km/h* (40 for a truck) |
 | Nothing live for this km | *No live data for this km: posted limit and zone rules only*. Grey, never a fake green. |
 | Nothing live, and fog is forecast | *No report here yet · fog watch · not above 40 until someone reports* (30 for trucks): the speed that stops within 75 m |
@@ -198,7 +218,7 @@ Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a pri
 npm test
 ```
 
-You should see **158 tests pass**: 90 on the rules, zones, triage and camera estimator, and 68 on the server, the agent, the fusion, roadside posts and abuse cases.
+You should see **172 tests pass**: 97 on the rules, zones, school vans, triage and camera estimator, and 75 on the server, the agent, the fusion, roadside posts, schools and abuse cases.
 
 ### Step 3: Add the language model (optional)
 
@@ -221,6 +241,12 @@ npm run osm-zones -w @roadsetu/server -- --dry
 ```
 
 It prints every school, mandi and shop within 150 m of the first 40 km, and every bend under 230 m radius, with its kilometre. Drop `--dry` to rewrite `packages/brain/src/zones-rural.ts`.
+
+```bash
+npm run osm-schools -w @roadsetu/server
+```
+
+It finds the schools whose vans use each road (within 1 km of the rural road, 2 km of the expressway) and writes `apps/server/road/schools.json`, which the dawn fog notice reads.
 
 ### Step 5: Talk to it like a control room would
 
@@ -298,7 +324,7 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 
 ## 6. Results, and where it fails
 
-- **158 automated tests**, all passing, including abuse cases: a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **172 automated tests**, all passing, including abuse cases: a school van is never told more than 40, even on a 100 km/h road; a school gets one dawn fog notice a day, not one per forecast; a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
 - **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
@@ -314,7 +340,7 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 **Where it fails, honestly:**
 
 - **Rural roads have few cameras, patrols or drivers.** Roadside posts texting by SMS fill the gap, and a grey block under fog watch still gives a cautious 40 (30 for trucks). But a post reports only its own spot, people must keep texting, and between posts a block stays grey. The five posts on screen are examples; a real one needs the panchayat to sign people up.
-- **OpenStreetMap is thin on rural India.** It maps the mandis and the road line, but no school on the first 20 km; two zones stay examples until the road authority enters the real ones.
+- **OpenStreetMap is thin on rural India.** It maps the mandis and the road line, and schools only in the two towns at the road's ends; the village schools between them, and two zones, stay examples until the district enters the real ones.
 - **The camera estimator assumes a flat road and a level phone.** Rain on the windscreen is not handled.
 - **Voice recognition depends on the phone.** Hindi and English recognition work in Chrome on Android. Punjabi and Bengali speech output is reliable, but recognition varies by phone, so the big buttons stay.
 - **A small language model can be wrong.** It never sets a speed or a signal; its kilometres and numbers are fact-checked; it can only propose. A wrong sentence with no number in it can still slip through, so the rules' facts sit beside every brief.
@@ -328,7 +354,7 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 | 3 | No NHAI or state partner yet | Medium | Designed for a 40 km UP PWD pilot on the Shamli–Muzaffarnagar road, or the Yamuna Expressway with its authority, using existing toll plazas and panchayat roadside posts. |
 | 4 | Camera fog meter tested on synthetic fog | Medium | Validated on synthetic fog frames, with night and glare refused. Real photos can now be read in the cab; calibration on real foggy mornings is phase 1 of a pilot. |
 | 5 | Language model needs its server | Low | Qwen 2.5 3B via Ollama is installed and started by `./infra/azure/deploy.sh`; the header badge shows live whether it answers. To be checked on the Azure VM after deploy. Without it, the rules answer everything. |
-| 6 | Two rural zones are examples | Low | OpenStreetMap maps no school on the first 20 km; the Banat and Butrara zones are badged "example" until the road authority uploads its own GIS. |
+| 6 | Village schools are not mapped | Low | OpenStreetMap maps schools only in the two towns at the road's ends, so the Banat school and Butrara market zones are badged "example", and schools' phone numbers are placeholders, until the district registers each school and its van drivers. |
 | 7 | No real-road drive recorded yet | Medium | Every drive shown is the simulator, or test GPS positions matched to the real road line. A short clip of the cab on a real road, speaking the speed, is planned before submission. |
 | 8 | A web page sleeps when the phone locks | Low | The cab holds the Screen Wake Lock so the display stays on. A native Android app, or Rajmargyatra integration, is the next step for background audio. |
 

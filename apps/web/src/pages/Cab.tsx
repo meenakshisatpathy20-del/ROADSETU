@@ -518,7 +518,8 @@ export function Cab() {
     trip.current.nudges++;
     setNudging(true);
     setTimeout(() => setNudging(false), 4000);
-    announce("caution", nudgePhrase(due.maxKmh, lang), lang, false);
+    const kids = kind === "school_van" ? L(lang, { hi: "Bachche saath hain. ", en: "Children on board. ", pa: "ਬੱਚੇ ਨਾਲ ਹਨ। ", bn: "বাচ্চারা সঙ্গে আছে। " }) : "";
+    announce("caution", kids + nudgePhrase(due.maxKmh, lang), lang, false);
   });
 
   // Pilot-report style: on a grey block in fog the server asks this driver, rarely, how far they
@@ -810,6 +811,11 @@ export function Cab() {
           </button>
         </span>
       </div>
+      {(cab?.kind ?? kind) === "school_van" && (
+        <div className="kids-banner deva" data-kids>
+          🚐 {L(lang, { hi: "बच्चे साथ हैं · 40 से ऊपर कभी नहीं", en: "Children on board · never above 40", pa: "ਬੱਚੇ ਨਾਲ ਹਨ · 40 ਤੋਂ ਉੱਪਰ ਕਦੇ ਨਹੀਂ", bn: "বাচ্চারা সঙ্গে · 40-এর বেশি কখনও নয়" })}
+        </div>
+      )}
       {gpsNote && !offRoad && (
         <div className="ahead-banner nodata" role="status" style={{ animation: "none", background: "#5b6575" }}>
           📍 <span className="deva">{gpsNote}</span>
@@ -932,7 +938,7 @@ function offlineView(cab: CabState, corridor: Corridor | null, gpsKmh: number | 
   // Any zone inside the error window counts, so the warning comes early, never late.
   const z = zoneInWindow(corridor, r, cab.dir, cab.kind, Date.now());
   if (!z) return { msg: null, note };
-  const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
+  const m = zoneMessage(z.zone, z.kmh, z.distanceM, lang, Date.now());
   const line = r.unsure ? `${z.zone.name} · ${L(lang, { hi: "आसपास हो सकता है", en: "may be near", pa: "ਨੇੜੇ ਹੋ ਸਕਦਾ ਹੈ", bn: "কাছাকাছি হতে পারে" })}` : m.line;
   return { msg: { ...m, line: `${line} · ${L(lang, { hi: "सहेजा नक्शा", en: "saved map", pa: "ਸੰਭਾਲਿਆ ਨਕਸ਼ਾ", bn: "সংরক্ষিত মানচিত্র" })}` }, note };
 }

@@ -5,6 +5,7 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { chainage, CORRIDORS, directionOf, distanceAheadM, limitHere, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, L, LANGS, type RoadLine, type VehicleKind } from "@roadsetu/brain";
+import { SCHOOLS } from "./schools.js";
 import { askAgent, fogBriefing, fusionBrief, refreshWeather, shiftSummary, triage, understand, type Fusion } from "./agents.js";
 import { aiHealth } from "./llm.js";
 import { llmStatus } from "./llm.js";
@@ -94,6 +95,8 @@ function createWorld(id: string, corridorId = "yamuna-mathura"): Entry {
       ["PHC, near Muzaffarnagar", 35.8, "9000000105"],
     ] as const)
       world.registerPost({ name, km, phone, example: true });
+  // Schools along the road (real ones from OpenStreetMap where mapped; phones are placeholders until the district registers them).
+  for (const s of SCHOOLS[corridorId] ?? []) world.registerSchool(s);
   worlds.set(id, e);
   return e;
 }
@@ -174,7 +177,7 @@ setInterval(() => {
 
 /** A judge's demo drive runs at 4× real time so it reaches the hazard within a short video. */
 const DEMO_TIME_SCALE = Number(process.env.DEMO_TIME_SCALE ?? 4);
-const KINDS: VehicleKind[] = ["car", "truck", "bus", "two_wheeler", "tractor"];
+const KINDS: VehicleKind[] = ["car", "truck", "bus", "two_wheeler", "tractor", "school_van"];
 const REPORT_SOURCES = ["toll", "patrol", "camera", "phone_line"] as const;
 /** High-trust sources: only staff with the code may use them. Driver voice reports go through /api/voice. */
 const STAFF_SOURCES = ["toll", "patrol", "camera"];
@@ -403,6 +406,21 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, { asked: sent.length, gateway: !!process.env.SMS_OUTBOUND_URL, texts: sent });
   }
 
+  // Schools: the district registers a school once (staff code); the control room can send the dawn fog notice by hand.
+  if (path === "/api/schools") {
+    if (body.staffCode !== e.staffCode) return json(res, 403, { error: "Staff code needed to register a school" });
+    const phone = String(body.phone ?? "").replace(/\D/g, "");
+    if (!num(body.km, c.kmStart, c.kmEnd) || typeof body.name !== "string" || !/\d{10}/.test(phone)) return json(res, 400, { error: "Name, km and a 10-digit principal's phone are needed" });
+    const vans = (Array.isArray(body.vanPhones) ? body.vanPhones : []).map((p: unknown) => String(p).replace(/\D/g, "").slice(-10)).filter((p: string) => p.length === 10).slice(0, 20);
+    const s = e.world.registerSchool({ name: body.name.slice(0, 80), km: body.km, phone, vanPhones: vans, source: "example" });
+    return json(res, 201, { id: s.id, name: s.name, km: s.km, vans: s.vanPhones.length });
+  }
+  if (path === "/api/schools/notify") {
+    if (body.staffCode !== e.staffCode) return json(res, 403, { error: "Staff code needed" });
+    const sent = e.world.notifySchools("sent from the control room", true);
+    return json(res, 200, { sent: sent.length, gateway: !!process.env.SMS_OUTBOUND_URL, texts: sent });
+  }
+
   if (path === "/api/sms/inbound") {
     const keyOk = process.env.SMS_INBOUND_KEY ? req.headers["x-sms-key"] === process.env.SMS_INBOUND_KEY : false;
     if (!keyOk && body.staffCode !== e.staffCode) return json(res, 403, { error: "Unsigned SMS" });
@@ -445,6 +463,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const lang: Lang = LANGS.includes(body.lang) ? body.lang : "hi";
     if (e.sim.vehicles.filter((v) => v.id.startsWith("phone-")).length >= MAX_DEMO_PHONES) return json(res, 503, { error: "This road is full of demo phones right now. Open your own sandbox from the home page." });
     const vehicleId = `phone-${kind}-${Math.random().toString(36).slice(2, 7)}`;
+    if (kind === "school_van") {
+      const school = e.world.schools.find((s) => s.id === body.schoolId) ?? e.world.nearestSchool(num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart);
+      if (school) e.world.vanSchool.set(vehicleId, school.id);
+    }
     const km = num(body.km, c.kmStart, c.kmEnd) ? body.km : c.demoStartKm ?? c.kmStart + (c.kmEnd - c.kmStart) * 0.5;
     const dir: Dir = isDir(body.dir) ? body.dir : c.demoDir ?? "up";
     // Demo mode: the phone's drive is simulated along the corridor. GPS mode: the phone posts its own positions.

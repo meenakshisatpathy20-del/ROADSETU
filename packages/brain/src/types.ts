@@ -1,7 +1,8 @@
 /** Direction of travel along a corridor. "up" = kilometre values increase, "down" = they decrease. */
 export type Dir = "up" | "down";
 
-export type VehicleKind = "car" | "truck" | "bus" | "two_wheeler" | "tractor";
+/** school_van: a van or bus carrying children to school (CBSE and court rules: governed to 40 km/h). */
+export type VehicleKind = "car" | "truck" | "bus" | "two_wheeler" | "tractor" | "school_van";
 
 /** How much a source is trusted. High: patrol, toll staff, calibrated camera, confirmed auto-flare. */
 export type Trust = "high" | "medium" | "low";

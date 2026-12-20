@@ -2,6 +2,7 @@ import {
   blockIndexAt,
   cabMessage,
   zoneMessage,
+  childrenOnBoard,
   zoneNear,
   triageRules,
   triageReadings,
@@ -88,8 +89,31 @@ export interface RoadsidePost {
   confirmed?: number;
 }
 
-/** One text RoadSetu sends to a roadside post (through SMS_OUTBOUND_URL in a pilot; logged in the demo). */
-export interface OutboundSms { at: number; postId: string; name: string; text: string; sent: boolean }
+/** One text RoadSetu sends to a roadside post or a school (through SMS_OUTBOUND_URL in a pilot; logged in the demo). */
+export interface OutboundSms { at: number; postId: string; name: string; text: string; sent: boolean; to?: "post" | "school" | "van" }
+
+/**
+ * A school along the road, registered once by the district (or the school itself): where its gate is,
+ * the principal's number and its van drivers' numbers. Never children's data: RoadSetu knows vans, not who rides in them.
+ */
+export interface SchoolContact {
+  id: string;
+  name: string;
+  km: number;
+  /** Principal's phone (digits only); never shown in full. */
+  phone: string;
+  /** Van drivers' phones (digits only); never shown in full. */
+  vanPhones: string[];
+  /** Where the school comes from: mapped in OpenStreetMap, or an example the district replaces. */
+  source: "osm" | "example";
+  osm?: string;
+  /** India-time day (YYYY-MM-DD) of the last dawn fog notice, so a school gets one a day at most. */
+  notifiedDay?: string;
+}
+
+/** One school van's driving, for the principal's weekly report: time over the safe speed, warnings heard. */
+export interface VanStats { vehicleId: string; schoolId: string | null; since: number; lastAt: number; movingS: number; overS: number; topOverKmh: number; warnings: number }
+const VAN_REPORT_MS = 7 * 24 * 3600_000;
 
 /**
  * The standard operating procedure an officer follows before a public alert (docs/SOP.md). The
@@ -285,6 +309,13 @@ export class World {
    * sender at a known place, so two posts, or a post and a driver, confirm each other.
    */
   posts: RoadsidePost[] = [];
+  /** Schools along the road: the dawn fog notice goes to each principal and van driver. */
+  schools: SchoolContact[] = [];
+  /** Each school van's last 7 days of driving (opt-in by the school), for the principal's weekly report. */
+  vanStats = new Map<string, VanStats>();
+  /** Which school each van phone drives for. */
+  vanSchool = new Map<string, string>();
+  private vanMsgKey = new Map<string, string>();
   outbox: OutboundSms[] = [];
   /** Sends a text in a pilot (set by the server from SMS_OUTBOUND_URL); without it texts are only logged. */
   sendSms: ((phone: string, text: string) => Promise<boolean>) | null = null;
@@ -354,6 +385,7 @@ export class World {
   updateVehicle(p: Omit<VehiclePosition, "at"> & { at?: number; samples?: MotionSample[]; lang?: Lang }) {
     const at = p.at ?? this.clock();
     const pos: VehiclePosition = { vehicleId: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: p.speedKmh, at, simulated: p.simulated };
+    const prevAt = this.positions.get(p.vehicleId)?.at;
     this.positions.set(p.vehicleId, pos);
     const tr = this.tracks.get(p.vehicleId) ?? [];
     if (!tr.length || at - tr[tr.length - 1].t >= 4000) {
@@ -361,7 +393,9 @@ export class World {
       while (tr.length && at - tr[0].t > 5 * 60_000) tr.shift();
       this.tracks.set(p.vehicleId, tr);
     }
-    this.speedLog.add(this.corridor, p.vehicleId, p.km, p.dir, p.speedKmh, limitHere(this.corridor, this.signalAt(p.km, p.dir), p.km, p.kind, at), at);
+    const lim = limitHere(this.corridor, this.signalAt(p.km, p.dir), p.km, p.kind, at);
+    this.speedLog.add(this.corridor, p.vehicleId, p.km, p.dir, p.speedKmh, lim, at);
+    if (p.kind === "school_van" && !p.simulated) this.addVanTime(p.vehicleId, p.speedKmh, lim.kmh, prevAt == null ? 0 : Math.min(10, (at - prevAt) / 1000), at);
     // A stop starts under 3 km/h; creeping in a stop-and-go queue (under 15 km/h) does not end it.
     if (p.speedKmh < 3) { if (!this.stoppedSince.has(p.vehicleId)) this.stoppedSince.set(p.vehicleId, at); }
     else if (p.speedKmh >= 15) this.stoppedSince.delete(p.vehicleId);
@@ -783,7 +817,7 @@ export class World {
     // A village, school or bend ahead: its lower limit replaces a higher (or missing) block speed.
     if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
       const z = zn;
-      if (z && (message.maxKmh == null || z.kmh < message.maxKmh)) message = zoneMessage(z.zone, z.kmh, z.distanceM, lang);
+      if (z && (message.maxKmh == null || z.kmh < message.maxKmh)) message = zoneMessage(z.zone, z.kmh, z.distanceM, lang, now);
     }
     if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
       const tail = virtualTailLight(me, [...this.positions.values()], signal?.visM ?? null, now);
@@ -801,6 +835,13 @@ export class World {
         if (d > 0 && d <= DISTANT_SIGNAL_M && (!best || d < best.d)) best = { state: s.state, d };
       }
       if (best) ahead = aheadNote(best.state, best.d, lang);
+    }
+    if (me.kind === "school_van") {
+      message = childrenOnBoard(message, lang);
+      // A warning heard: each new non-clear message (or a new distant warning) counts once, for the weekly report.
+      const key = message.state === "clear" && !ahead ? "" : `${message.state}:${message.maxKmh}:${ahead?.state ?? ""}`;
+      if (key && key !== this.vanMsgKey.get(vehicleId)) { const v = this.vanStats.get(vehicleId); if (v) v.warnings++; }
+      this.vanMsgKey.set(vehicleId, key);
     }
     return {
       vehicleId,
@@ -1026,6 +1067,89 @@ export class World {
     return { reply: `RoadSetu: dhanyavaad, ${post.name}. km ${post.km}: ${what} darj. Ek aur report milte hi peeche ki gaadiyon ko bataya jayega.`, reading, triage: t };
   }
 
+  /** Adds one GPS step of a school van to its weekly figures. */
+  private addVanTime(vehicleId: string, speedKmh: number, limit: number, dtS: number, at: number) {
+    let v = this.vanStats.get(vehicleId);
+    if (!v) {
+      v = { vehicleId, schoolId: this.vanSchool.get(vehicleId) ?? null, since: at, lastAt: at, movingS: 0, overS: 0, topOverKmh: 0, warnings: 0 };
+      this.vanStats.set(vehicleId, v);
+    }
+    v.lastAt = at;
+    if (speedKmh < 5 || dtS <= 0) return;
+    v.movingS += dtS;
+    if (speedKmh > limit + 2) {
+      v.overS += dtS;
+      v.topOverKmh = Math.max(v.topOverKmh, Math.round(speedKmh - limit));
+    }
+  }
+
+  /** Registers (or updates) a school along the road. */
+  registerSchool(s: Omit<SchoolContact, "id">): SchoolContact {
+    const phone = s.phone.replace(/\D/g, "").slice(-10);
+    const existing = this.schools.find((x) => x.name === s.name && Math.abs(x.km - s.km) < 0.5);
+    const school = existing ?? { ...s, phone, id: newId("school") };
+    if (existing) Object.assign(existing, { ...s, phone });
+    else this.schools.push(school);
+    this.notify();
+    return school;
+  }
+
+  /** The school nearest to this km: a van with no school named drives for it. */
+  nearestSchool(km: number): SchoolContact | null {
+    return this.schools.reduce<SchoolContact | null>((b, s) => (!b || Math.abs(s.km - km) < Math.abs(b.km - km) ? s : b), null);
+  }
+
+  /**
+   * The dawn fog notice: when dense fog is likely, every school along the road and its van drivers get one
+   * text, at most once a day per school (force: the control room sends it again). It never closes a school:
+   * the district's own order always comes first, and the text says so.
+   */
+  notifySchools(reason: string, force = false): OutboundSms[] {
+    const now = this.clock();
+    const ist = new Date(now + 5.5 * 3600_000);
+    const day = ist.toISOString().slice(0, 10);
+    const when = ist.getUTCHours() >= 12 ? "Kal subah" : "Aaj subah";
+    const kmh = precautionKmh("school_van", postedNow(this.corridor, now).school_van);
+    const sent: OutboundSms[] = [];
+    for (const s of this.schools) {
+      if (!force && s.notifiedDay === day) continue;
+      s.notifiedDay = day;
+      const texts: [string, string, OutboundSms["to"], string][] = [
+        [s.phone, s.name, "school", `RoadSetu: ${when} aapke raaste par ghani dhund ki sambhavna. School van ${kmh} km/h se upar na chalein, 30 min der se niklein. Zila prashasan ka aadesh aaye to wahi maanein.`],
+        ...s.vanPhones.map((ph, i): [string, string, OutboundSms["to"], string] => [ph, `${s.name} · van ${i + 1}`, "van", `RoadSetu: ${when} ghani dhund. Bachche saath hon to ${kmh} se upar nahin, hazard light jalaayein, bachchon ko baayein darwaze se utaarein.`]),
+      ];
+      for (const [phone, name, to, text] of texts) {
+        const msg: OutboundSms = { at: now, postId: s.id, name, text, sent: false, to };
+        this.outbox.push(msg);
+        sent.push(msg);
+        this.sendSms?.(phone, text).then((ok) => { msg.sent = ok; }).catch(() => {});
+      }
+    }
+    if (this.outbox.length > 30) this.outbox.splice(0, this.outbox.length - 30);
+    if (sent.length) { this.log("system", `Dawn fog notice: ${sent.length} text${sent.length > 1 ? "s" : ""} to schools and van drivers (${reason})`); this.notify(); }
+    return sent;
+  }
+
+  /**
+   * The principal's weekly report: per van, driving minutes, minutes over the safe speed and warnings heard,
+   * last 7 days. Only for schools that opted in; no live location, no children's data.
+   */
+  schoolReport(schoolId?: string) {
+    const now = this.clock();
+    const rows = [...this.vanStats.values()]
+      .filter((v) => now - v.lastAt <= VAN_REPORT_MS && (!schoolId || v.schoolId === schoolId))
+      .map((v) => ({
+        van: v.vehicleId.replace(/^phone-school_van-/, "van "),
+        school: this.schools.find((s) => s.id === v.schoolId)?.name ?? null,
+        minutes: Math.round(v.movingS / 60),
+        overMinutes: Math.round((v.overS / 60) * 10) / 10,
+        overPct: v.movingS > 0 ? Math.round((100 * v.overS) / v.movingS) : 0,
+        topOverKmh: v.topOverKmh,
+        warnings: v.warnings,
+      }));
+    return { days: 7, vans: rows };
+  }
+
   setFogWatch(on: boolean) {
     if (on && !this.fogWatchActive) this.askPosts("fog watch turned on");
     this.fogWatchActive = on;
@@ -1051,6 +1175,8 @@ export class World {
       readings: this.readings.slice(-40),
       posts: this.posts.map(({ phone, ...p }) => ({ ...p, phone: `••••${phone.slice(-3)}` })),
       outbox: this.outbox.slice(-8),
+      schools: this.schools.map(({ phone, vanPhones, ...s }) => ({ ...s, phone: `••••${phone.slice(-3)}`, vans: vanPhones.length })),
+      schoolReport: this.schoolReport(),
       serverTime: this.clock(),
     };
   }

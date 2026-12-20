@@ -1,5 +1,6 @@
 import { RURAL_OSM_ZONES } from "./zones-rural.js";
 import type { SpeedZone, VehicleKind, Block, Corridor, Dir } from "./types.js";
+import { SCHOOL_VEHICLE_KMH } from "./speed.js";
 
 /** All blocks of a corridor, for both directions. Block index 0 starts at kmStart. */
 export function buildBlocks(c: Corridor): Block[] {
@@ -63,8 +64,8 @@ export const YAMUNA_MATHURA: Corridor = {
   kmStart: 95,
   kmEnd: 155,
   blockKm: 1,
-  postedKmh: { car: 100, two_wheeler: 60, truck: 80, bus: 80, tractor: 25 },
-  season: { label: "Fog-season limit (25 Nov – 15 Feb)", from: "11-25", to: "02-15", postedKmh: { car: 75, two_wheeler: 60, truck: 60, bus: 60, tractor: 25 } },
+  postedKmh: { car: 100, two_wheeler: 60, truck: 80, bus: 80, tractor: 25, school_van: 40 },
+  season: { label: "Fog-season limit (25 Nov – 15 Feb)", from: "11-25", to: "02-15", postedKmh: { car: 75, two_wheeler: 60, truck: 60, bus: 60, tractor: 25, school_van: 40 } },
   layout: "divided",
   stopZonesKm: [95, 150],
   stopZoneNames: ["Mathura toll plaza", "Agra toll plaza"],
@@ -86,7 +87,7 @@ export const RURAL_SUGAR_BELT: Corridor = {
   kmStart: 0,
   kmEnd: 40,
   blockKm: 1,
-  postedKmh: { car: 60, two_wheeler: 50, truck: 50, bus: 50, tractor: 25 },
+  postedKmh: { car: 60, two_wheeler: 50, truck: 50, bus: 50, tractor: 25, school_van: 40 },
   layout: "two_way",
   stopZonesKm: [],
   // Real zones come from OpenStreetMap (apps/server/scripts/osm-zones.ts → zones-rural.ts): the aloo and
@@ -124,7 +125,9 @@ export function inSeason(c: Corridor, now: number): boolean {
 
 /** The posted limits in force at this moment. */
 export function postedNow(c: Corridor, now: number): Record<VehicleKind, number> {
-  return inSeason(c, now) ? c.season!.postedKmh : c.postedKmh;
+  const p = inSeason(c, now) ? c.season!.postedKmh : c.postedKmh;
+  // A school vehicle is never above its governed speed, whatever the road's own limit.
+  return { ...p, school_van: Math.min(p.school_van ?? SCHOOL_VEHICLE_KMH, SCHOOL_VEHICLE_KMH) };
 }
 
 /** Announce a speed zone this far before it starts. */
@@ -134,12 +137,28 @@ function istHour(now: number): number {
   return new Date(now + 5.5 * 3600_000).getUTCHours();
 }
 
-/** The zone limit for one vehicle kind at this moment (night limits apply 18:00–06:00 IST). */
+/**
+ * School hours (India time, Monday to Saturday): when children walk to the gate and vans stop at it.
+ * Defaults the district replaces with each school's real timings (fog orders often move them to 10:00–15:00).
+ */
+export const SCHOOL_HOURS: [number, number][] = [[7, 9], [13, 15]];
+/** Every vehicle, in a school zone during school hours (the school-zone limit in UP's draft context-based speed policy). */
+export const SCHOOL_HOURS_KMH = 25;
+
+export function schoolHours(now: number, hours: [number, number][] = SCHOOL_HOURS): boolean {
+  const d = new Date(now + 5.5 * 3600_000);
+  if (d.getUTCDay() === 0) return false;
+  const h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  return hours.some(([a, b]) => h >= a && h < b);
+}
+
+/** The zone limit for one vehicle kind at this moment (night limits apply 18:00–06:00 IST; school zones drop in school hours). */
 export function zoneKmh(z: SpeedZone, kind: VehicleKind, now: number): number {
-  const heavy = kind === "truck" || kind === "bus" || kind === "tractor";
+  const heavy = kind === "truck" || kind === "bus" || kind === "tractor" || kind === "school_van";
   const h = istHour(now);
   const night = h >= 18 || h < 6;
-  return Math.min(z.kmh, heavy ? z.heavyKmh ?? z.kmh : z.kmh, night ? z.nightKmh ?? z.kmh : z.kmh);
+  const school = z.kind === "school" && schoolHours(now) ? SCHOOL_HOURS_KMH : z.kmh;
+  return Math.min(z.kmh, school, heavy ? z.heavyKmh ?? z.kmh : z.kmh, night ? z.nightKmh ?? z.kmh : z.kmh);
 }
 
 /** The zone the vehicle is in, or the next one within ZONE_WARN_M ahead in its direction. */

@@ -607,3 +607,13 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .sop-check input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
 .sop-officer { width: 100%; margin: 6px 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13.5px; }
 .outbox li { background: #f6f8fb; }
+
+/* School vans: weekly report table */
+.van-report { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.van-report th { text-align: left; color: var(--muted, #5b6b82); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line, #dce3ed); }
+.van-report td { padding: 5px 6px; border-bottom: 1px solid var(--line, #dce3ed); }
+.van-report td.bad { color: #b42318; font-weight: 700; }
+.van-report td.good { color: #067647; font-weight: 600; }
+.schools em.osm { background: #e8f1fb; color: #0b3d91; }
+.kids-banner { margin: 0 12px 6px; padding: 3px 10px; border-radius: 8px; background: #fff4d6; color: #7a4a00; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; border: 1px solid #f3c969; }
+.cab.night .kids-banner { background: #3a2a05; color: #ffd98a; border-color: #6b4d0a; }

@@ -69,7 +69,7 @@ export interface SuddenStop {
  * Peak deceleration (g) that counts as a hard stop. A loaded truck or bus cannot brake much past
  * 0.45 g, so a single car threshold would never fire for their emergency stops.
  */
-export const HARD_STOP_G: Record<VehicleKind, number> = { car: 0.5, two_wheeler: 0.5, truck: 0.35, bus: 0.35, tractor: 0.35 };
+export const HARD_STOP_G: Record<VehicleKind, number> = { car: 0.5, two_wheeler: 0.5, truck: 0.35, bus: 0.35, tractor: 0.35, school_van: 0.4 };
 
 /**
  * Auto-flare trigger: speed from 40+ km/h to (almost) zero within 3 s, with a hard jolt, and not

@@ -20,7 +20,9 @@ export interface WorldState {
   hotspots: { windowMin: number; cells: HotspotCell[]; top: HotspotCell[] };
   realUse?: { phonesNow: number; gps: RealUseMode; demo: RealUseMode };
   posts?: { id: string; name: string; km: number; phone: string; example?: boolean; lastAt?: number; lastText?: string; askedAt?: number; month?: string; reports?: number; confirmed?: number }[];
-  outbox?: { at: number; postId: string; name: string; text: string; sent: boolean }[];
+  outbox?: { at: number; postId: string; name: string; text: string; sent: boolean; to?: "post" | "school" | "van" }[];
+  schools?: { id: string; name: string; km: number; phone: string; vans: number; source: "osm" | "example"; osm?: string; notifiedDay?: string }[];
+  schoolReport?: { days: number; vans: { van: string; school: string | null; minutes: number; overMinutes: number; overPct: number; topOverKmh: number; warnings: number }[] };
   broadcasts: { id: string; zoneKey: string; text: string; sms: string; sentAt: number; expires: number; revision: number; updatedAt: number; zone: { dir: Dir; kmFrom: number; kmTo: number }; delivered?: { via: string; ref: string } | null }[];
 }
 
@@ -118,6 +120,7 @@ export const KIND_LABEL: Record<VehicleKind, { hi: string; en: string; pa: strin
   bus: { hi: "बस", en: "Bus", pa: "ਬੱਸ", bn: "বাস", icon: "🚌" },
   two_wheeler: { hi: "दो-पहिया", en: "Two-wheeler", pa: "ਦੋ-ਪਹੀਆ", bn: "দু-চাকা", icon: "🏍️" },
   tractor: { hi: "ट्रैक्टर", en: "Tractor", pa: "ਟਰੈਕਟਰ", bn: "ট্রাক্টর", icon: "🚜" },
+  school_van: { hi: "स्कूल वैन", en: "School van", pa: "ਸਕੂਲ ਵੈਨ", bn: "স্কুল ভ্যান", icon: "🚐" },
 };
 
 /** Staff codes are kept per world in this browser only (a sandbox's code is given to its creator). */

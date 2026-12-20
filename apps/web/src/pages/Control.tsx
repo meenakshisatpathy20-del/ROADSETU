@@ -247,6 +247,7 @@ export function Control() {
             <FusionCard world={world} computedAt={state.snapshot.computedAt} />
             <AIScenario world={world} state={state} setWorld={setWorld} store={scenario} />
             {state.posts && state.posts.length > 0 && <Posts state={state} act={act} />}
+            {state.schools && state.schools.length > 0 && <Schools state={state} act={act} />}
             <Assistant act={act} />
             <div className="card" style={{ padding: 16 }}>
               <div className="panel-k">WHAT PEOPLE ON THE ROAD REPORT</div>
@@ -602,9 +603,9 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
         </button>
       </div>
       <p className="note" style={{ margin: "0 0 8px" }}>Posts are not expected to remember a code every morning. When the fog forecaster sees dense fog likely, or fog watch is turned on, RoadSetu texts each post once (at most every 6 h) and a one-digit reply is enough. Each post's monthly count goes to the panchayat and the district road safety committee as thanks.</p>
-      {(state.outbox?.length ?? 0) > 0 && (
+      {(state.outbox ?? []).some((m) => !m.to || m.to === "post") && (
         <ul className="post-list outbox">
-          {state.outbox!.slice(-3).reverse().map((m, i) => (
+          {state.outbox!.filter((m) => !m.to || m.to === "post").slice(-3).reverse().map((m, i) => (
             <li key={i}><span>📤 to <b>{m.name}</b> · {ago(state.serverTime - m.at)} · {m.sent ? "sent" : "demo, not sent"}</span><span className="note">{m.text}</span></li>
           ))}
         </ul>
@@ -620,6 +621,62 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
         {examples.map((x) => <button key={x} className="chip-btn" onClick={() => setText(x)}>{x}</button>)}
       </div>
       {reply && <p className="note" role="status" style={{ margin: "6px 0 0", whiteSpace: "pre-line" }}>↩ {reply}</p>}
+    </div>
+  );
+}
+
+/**
+ * School vans: the school run is at 7 am, the worst hour of fog. Each school along the road gets one dawn
+ * fog notice (principal and van drivers); each van's cab never goes above the school-vehicle limit; the
+ * principal gets a weekly report per van. No live tracking for parents, no children's data.
+ */
+function Schools({ state, act }: { state: WorldState; act: (p: string, e?: Record<string, unknown>) => Promise<unknown> }) {
+  const schools = state.schools!;
+  const rep = state.schoolReport?.vans ?? [];
+  const sent = (state.outbox ?? []).filter((m) => m.to === "school" || m.to === "van");
+  const [reply, setReply] = useState("");
+  return (
+    <div className="card posts schools" style={{ padding: 16 }} data-schools>
+      <div className="panel-k">🚐 SCHOOL VANS · THE 7 AM RUN IS THE FOGGIEST HOUR</div>
+      <p className="note" style={{ margin: "4px 0 8px" }}>
+        A school van's cab never goes above <b>40 km/h</b> (CBSE school-bus rule), steps down earlier in fog, and says <i>"bachche saath hain"</i> before every speed. School-gate zones drop to <b>25 km/h for everyone</b> in school hours.
+      </p>
+      <ul className="post-list">
+        {schools.map((s) => (
+          <li key={s.id}>
+            <span>🏫 <b>{s.name}</b> · km {s.km}{s.source === "osm" ? <em className="osm"> OpenStreetMap</em> : <em> example</em>}</span>
+            <span className="note">principal {s.phone} · {s.vans} van driver{s.vans === 1 ? "" : "s"}{s.notifiedDay ? ` · fog notice sent ${s.notifiedDay}` : ""}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="chips" style={{ margin: "8px 0" }}>
+        <button className="btn small ghost" data-notify-schools onClick={async () => { try { const r = (await act("/api/schools/notify")) as { sent: number; gateway: boolean }; setReply(`Sent ${r.sent} text${r.sent === 1 ? "" : "s"} to principals and van drivers.${r.gateway ? "" : " (Demo: no SMS gateway set, so the texts are shown below, not sent.)"}`); } catch (e) { setReply((e as Error).message); } }}>
+          🌫️ Send the dawn fog notice now
+        </button>
+      </div>
+      <p className="note" style={{ margin: "0 0 8px" }}>Automatic when the fog forecaster sees dense fog likely before the school run (03:00–07:30) or the evening before (18:00–22:00), once a day per school. It never closes a school: the district's own order comes first, and the text says so.</p>
+      {reply && <p className="note" role="status" style={{ margin: "0 0 6px" }}>↩ {reply}</p>}
+      {sent.length > 0 && (
+        <ul className="post-list outbox">
+          {[sent.filter((m) => m.to === "school").at(-1), sent.filter((m) => m.to === "van").at(-1)].filter((m) => m != null).map((m, i) => (
+            <li key={i}><span>📤 to <b>{m.name}</b> · {ago(state.serverTime - m.at)} · {m.sent ? "sent" : "demo, not sent"}</span><span className="note">{m.text}</span></li>
+          ))}
+        </ul>
+      )}
+      <div className="panel-k" style={{ marginTop: 10 }}>📋 PRINCIPAL'S WEEKLY REPORT · LAST 7 DAYS</div>
+      {rep.length ? (
+        <table className="van-report">
+          <thead><tr><th>Van</th><th>School</th><th>Driving</th><th>Over the safe speed</th><th>Warnings heard</th></tr></thead>
+          <tbody>
+            {rep.map((v) => (
+              <tr key={v.van}><td>🚐 {v.van}</td><td>{v.school ?? "—"}</td><td>{v.minutes} min</td><td className={v.overPct > 5 ? "bad" : "good"}>{v.overMinutes} min ({v.overPct}%){v.topOverKmh ? ` · up to +${v.topOverKmh} km/h` : ""}</td><td>{v.warnings}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="note" style={{ margin: "4px 0 0" }}>No school van has driven yet. Open the cab, pick 🚐 School van and drive: its minutes over the safe speed show up here.</p>
+      )}
+      <p className="note" style={{ margin: "6px 0 0" }}>Only for schools that opt in. Per van, never per child; no live location for anyone. Includes demo drives.</p>
     </div>
   );
 }

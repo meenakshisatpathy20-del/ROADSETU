@@ -18,6 +18,7 @@ export const FRICTION: Record<VehicleKind, number> = {
   truck: 0.25,
   bus: 0.25,
   tractor: 0.25,
+  school_van: 0.3,
 };
 
 /** Stopping distance in metres at speed kmh. */
@@ -51,7 +52,14 @@ const POLICY: Record<Exclude<PolicyBand, "normal" | "very_dense">, { light: numb
   dense: { light: 40, heavy: 30 },
 };
 
-const HEAVY: VehicleKind[] = ["truck", "bus", "tractor"];
+/** School vans step down with the heavy vehicles in fog: children on board, so the stricter band. */
+const HEAVY: VehicleKind[] = ["truck", "bus", "tractor", "school_van"];
+
+/**
+ * School vehicles never above 40 km/h: CBSE school-bus guidelines (2012 circular, revised 2017 after the
+ * Etah crash in fog) require speed governors set to 40 km/h; Supreme Court and state rules say the same.
+ */
+export const SCHOOL_VEHICLE_KMH = 40;
 
 /** Round down to a multiple of 10, so advice is easy to read and never rounds up. */
 function floor10(x: number): number {

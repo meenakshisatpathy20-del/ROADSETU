@@ -12,7 +12,7 @@ import type {
 } from "./types.js";
 import { DEFAULT_OPTIONS } from "./types.js";
 
-const KINDS: VehicleKind[] = ["car", "truck", "bus", "two_wheeler", "tractor"];
+const KINDS: VehicleKind[] = ["car", "truck", "bus", "two_wheeler", "tractor", "school_van"];
 
 /** Higher = more severe. "nodata" is above "clear": unknown is never shown as safe. */
 export const SEVERITY: Record<SignalState, number> = { clear: 0, nodata: 1, slow: 2, hold: 3, danger: 4 };

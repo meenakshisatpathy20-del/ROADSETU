@@ -9,6 +9,7 @@
     "impact": "tsx scripts/impact.ts",
     "eval-llm": "tsx scripts/eval-llm.ts",
     "osm-zones": "tsx scripts/osm-zones.ts",
+    "osm-schools": "tsx scripts/osm-schools.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

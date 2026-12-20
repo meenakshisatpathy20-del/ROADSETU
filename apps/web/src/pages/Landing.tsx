@@ -96,7 +96,7 @@ export function Landing() {
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
             <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab: the safe speed for this kilometre, now.</p>
             <p className="mission">
-              Protects <b>drivers, two-wheeler riders, truck and tractor crews</b>, and the people they cannot see: <b>schoolchildren, market crowds, a stalled vehicle</b>. Every visitor gets their own live sandbox.
+              Protects <b>drivers, two-wheeler riders, truck and tractor crews, school vans</b>, and the people they cannot see: <b>schoolchildren, market crowds, a stalled vehicle</b>. Every visitor gets their own live sandbox.
             </p>
             <div className="paths" role="group" aria-label="Choose a scenario">
               <button className="path rural" onClick={runRural} disabled={busy} data-path="rural">
