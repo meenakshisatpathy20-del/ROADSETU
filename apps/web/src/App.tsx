@@ -20,7 +20,9 @@ export function App() {
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
-  useEffect(() => window.scrollTo(0, 0), [path]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [path]);
   if (path.startsWith("/alert")) return <Alert />;
   if (path.startsWith("/cab")) return <Cab />;
   if (path.startsWith("/reporter")) return <Reporter />;
