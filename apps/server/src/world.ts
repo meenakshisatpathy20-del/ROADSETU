@@ -1095,6 +1095,16 @@ export class World {
   }
 
   /** The school nearest to this km: a van with no school named drives for it. */
+  /** The number the open speed lookup gives: the same limit the cab speaks, fog-watch precaution included. */
+  speedAdvice(sig: { state: string } | null | undefined, km: number, kind: VehicleKind, now = this.clock()): { kmh: number; why: string | null } {
+    const lim = limitHere(this.corridor, sig as never, km, kind, now);
+    if ((!sig || sig.state === "nodata") && this.fogWatchActive) {
+      const p = precautionKmh(kind, postedNow(this.corridor, now)[kind]);
+      if (p < lim.kmh) return { kmh: p, why: `fog watch: not above ${p} until someone reports` };
+    }
+    return { kmh: lim.kmh, why: lim.label };
+  }
+
   nearestSchool(km: number): SchoolContact | null {
     return this.schools.reduce<SchoolContact | null>((b, s) => (!b || Math.abs(s.km - km) < Math.abs(b.km - km) ? s : b), null);
   }

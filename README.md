@@ -218,7 +218,7 @@ Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a pri
 npm test
 ```
 
-You should see **172 tests pass**: 97 on the rules, zones, school vans, triage and camera estimator, and 75 on the server, the agent, the fusion, roadside posts, schools and abuse cases.
+You should see **173 tests pass**: 97 on the rules, zones, school vans, triage and camera estimator, and 76 on the server, the agent, the fusion, roadside posts, schools and abuse cases.
 
 ### Step 3: Add the language model (optional)
 
@@ -324,7 +324,7 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 
 ## 6. Results, and where it fails
 
-- **172 automated tests**, all passing, including abuse cases: a school van is never told more than 40, even on a 100 km/h road; a school gets one dawn fog notice a day, not one per forecast; a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **173 automated tests**, all passing, including abuse cases: a school van is never told more than 40, even on a 100 km/h road; a school gets one dawn fog notice a day, not one per forecast; a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
 - **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):

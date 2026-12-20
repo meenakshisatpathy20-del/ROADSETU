@@ -362,8 +362,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       advisory: "Advisory only. Road signs and police instructions come first.",
       directions: dirs.map((dir) => {
         const sig = w.signalAt(km, dir);
-        const lim = limitHere(w.corridor, sig, km, kind, now);
-        return { dir, towards: w.corridor.dirNames?.[dir] ?? dir, state: sig?.state ?? "nodata", maxKmh: lim.kmh, why: lim.label, reason: sig?.reason ?? null };
+        const { kmh: maxKmh, why } = w.speedAdvice(sig, km, kind, now);
+        return { dir, towards: w.corridor.dirNames?.[dir] ?? dir, state: sig?.state ?? "nodata", maxKmh, why, reason: sig?.reason ?? null };
       }),
     });
   }

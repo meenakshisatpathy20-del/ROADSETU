@@ -83,3 +83,14 @@ describe("schools along the pilot roads", () => {
     for (const s of rural) expect(s.km).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe("open speed lookup agrees with the cab", () => {
+  it("on a grey block under fog watch it gives the precautionary number, not the posted limit", () => {
+    const { w } = world("2026-12-21T05:00:00");
+    const sig = w.signalAt(20, "up");
+    expect(sig?.state ?? "nodata").toBe("nodata");
+    expect(w.speedAdvice(sig, 20, "school_van")).toMatchObject({ kmh: 30, why: expect.stringMatching(/fog watch/) });
+    w.fogWatchActive = false;
+    expect(w.speedAdvice(sig, 20, "school_van").kmh).toBe(40);
+  });
+});

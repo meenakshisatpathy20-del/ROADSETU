@@ -50,7 +50,7 @@ New: railway block signalling applied to roads; drivers and phone cameras as tru
 
 - MoRTH, *Road Accidents in India 2025*: over-speeding linked to 70.4% of deaths; rear-end crashes 44,114 deaths; fog and mist 17,015 deaths (+12.6%).
 - Airport weather (Iowa Environmental Mesonet): on 16 Dec 2025 Lucknow visibility fell from 1,200 m to under 50 m while Delhi read 1.2–1.5 km; fog is local, so the signal must come from the road.
-- Working proof of concept: two real roads from OpenStreetMap, real phone GPS matched to the road, 172 automated tests including abuse cases, live on Azure with the language model on the same server.
+- Working proof of concept: two real roads from OpenStreetMap, real phone GPS matched to the road, 173 automated tests including abuse cases, live on Azure with the language model on the same server.
 - Fog forecaster trained on 24,016 airport reports from seven winters: AUC 0.96 on two unseen winters, 85% of onsets caught with 62% fewer false alarms than the old rule.
 
 ## 8. Feasibility
