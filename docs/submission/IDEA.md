@@ -24,8 +24,9 @@ A speed sign is one fixed number, but the safe speed changes every kilometre: a 
 - Every carriageway is cut into **1 km blocks**, as on a railway. Each block has a live signal (clear, slow, danger, hold, no data) and a **safe speed for each vehicle type**, from stopping-sight physics, the reported visibility, a stopped vehicle ahead (step-down 40 → 30 → 20 km/h), and school, market and bend zones.
 - The phone in the cab **speaks the speed for this kilometre in Hindi** and warns only the driver who is above it. Riders feel it as vibration patterns. Roadside boards show the same numbers.
 - Like pilots reporting to the tower, drivers answer one spoken question, *"Kitni door tak dikh raha hai?"*, or point the **phone camera** at the road; computer vision turns the haze into metres of visibility.
-- **Quiet rural roads** may see a few vehicles an hour, so fixed **roadside posts** (a petrol pump, dhaba, school gate, panchayat) text from any basic phone, *DHUND 50* or *GAADI RUKI*; two posts confirm a block without a single driver. Until someone reports, a block under fog watch still says *not above 40* (30 for trucks).
-- A **control room** sees where drivers break their limit, gets an **ML fog forecast** 3 hours ahead, and asks a **Setu agent** (an open language model on our own server, grounded in the live facts and fact-checked) where to send a patrol. Public alerts and convoys are proposed and a person approves them.
+- **Quiet rural roads** may see a few vehicles an hour, so fixed **roadside posts** (a petrol pump, dhaba, school gate, panchayat) text from any basic phone, *DHUND 50* or *GAADI RUKI*; two posts confirm a block without a single driver. Posts need not remember a code: when fog is forecast, RoadSetu texts each post *"dhund hai? 1 saaf, 2 halki, 3 ghani"* and a one-digit reply is enough; each post's monthly count goes to the panchayat as thanks. Until someone reports, a block under fog watch still says *not above 40* (30 for trucks).
+- The cab stays quiet unless something changes (a quiet mode speaks only warnings), switches to a black audio-only screen on low battery, and keeps working offline from the saved road map. Apps drivers already use (a highway app, a map, a fleet tracker) can ask for the safe speed at any spot through an open lookup, so no new app is required.
+- A **control room** sees where drivers break their limit, gets an **ML fog forecast** 3 hours ahead, and asks a **Setu agent** (an open language model on our own server, grounded in the live facts and fact-checked) where to send a patrol. Public alerts and convoys are proposed and a person approves them, following a checklist (SOP RS-ALERT-01: two independent sources agree; the alert is advisory and expires in 20 minutes) that is recorded with the approval.
 
 ## 5. Novelty
 
@@ -48,6 +49,7 @@ New: railway block signalling applied to roads; drivers and phone cameras as tru
 
 - MoRTH, *Road Accidents in India 2025*: over-speeding linked to 70.4% of deaths; rear-end crashes 44,114 deaths; fog and mist 17,015 deaths (+12.6%).
 - Airport weather (Iowa Environmental Mesonet): on 16 Dec 2025 Lucknow visibility fell from 1,200 m to under 50 m while Delhi read 1.2–1.5 km; fog is local, so the signal must come from the road.
+- Working proof of concept: two real roads from OpenStreetMap, real phone GPS matched to the road, 158 automated tests including abuse cases, live on Azure with the language model on the same server.
 - Fog forecaster trained on 24,016 airport reports from seven winters: AUC 0.96 on two unseen winters, 85% of onsets caught with 62% fewer false alarms than the old rule.
 
 ## 8. Feasibility

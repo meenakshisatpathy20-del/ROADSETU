@@ -10,3 +10,10 @@
 8. **Feasibility and adoption.** Who deploys (NHAI, state authority, Rajmargyatra); ≈ ₹111 per km per month vs ₹23,720 ATMS O&M; no hardware, no login.
 9. **Scalability.** Any road from an OpenStreetMap line; one process per stretch; basic phones by CAP alert; more languages through the phrase table.
 10. **Team and roadmap.** Meenakshi Satpathy (solo: research, rules, server, web, CV, ML, agent, Azure). Next: one-season pilot with a control room, camera validation against a visibility meter, native app for locked screens, Punjabi and Bengali. Support needed: a road authority partner and access to control-room data.
+
+## Build notes
+
+- 10 slides or fewer, opening with novelty; the 8 points of the idea submission (theme, problem definition, road users and place, proposed solution, novelty, road safety impact, evidence, feasibility) all appear.
+- Real screenshots of the working app on every slide that shows the product.
+- RoadSetu's own colours (navy, signal yellow, red, green, violet hold, grey "no data") and fonts; a story flow from the crash to the pilot ask.
+- Plain words, no footnotes.
