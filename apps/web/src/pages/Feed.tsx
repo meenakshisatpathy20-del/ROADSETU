@@ -83,12 +83,25 @@ export function Feed() {
   const world = worldFromUrl();
   const { state } = useWorld(world);
   const [feed, setFeed] = useState<any>(null);
-  const [km, setKm] = useState(129);
+  const [km, setKm] = useState<number | null>(null);
   const [dir, setDir] = useState<Dir>("down");
+  const sigs = state?.snapshot.signals ?? [];
+  const kms = sigs.map((s) => Math.round(s.kmStart));
+  const kmMin = kms.length ? Math.min(...kms) : 0;
+  const kmMax = kms.length ? Math.max(...kms) : 0;
+  // Open on the stretch that matters: a few km before the worst live block, so the boards below show the approach.
+  useEffect(() => {
+    if (km !== null || !sigs.length) return;
+    const rank: Record<string, number> = { hold: 4, danger: 3, slow: 2, clear: 1, nodata: 0 };
+    const worst = [...sigs].sort((a, b) => rank[b.state] - rank[a.state])[0];
+    const k = Math.round(worst.kmStart) + (worst.dir === "down" ? 3 : -3);
+    setDir(worst.dir);
+    setKm(Math.min(kmMax, Math.max(kmMin, k)));
+  }, [sigs.length, km]);
   useEffect(() => {
     get(`/api/feed?world=${world}`).then(setFeed);
   }, [world, state?.snapshot.computedAt]);
-  const sig = state?.snapshot.signals.find((s) => s.dir === dir && Math.round(s.kmStart) === km);
+  const sig = sigs.find((s) => s.dir === dir && Math.round(s.kmStart) === km);
   const url = `${location.origin}/api/feed?world=${world}`;
   const latest = state?.broadcasts[state.broadcasts.length - 1];
   return (
@@ -107,12 +120,12 @@ export function Feed() {
           <div className="chips" style={{ margin: "12px 0 22px" }}>
             <label>
               km{" "}
-              <input type="number" value={km} min={95} max={154} onChange={(e) => setKm(Number(e.target.value))} style={{ width: 70, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }} />
+              <input type="number" value={km ?? ""} min={kmMin} max={kmMax} onChange={(e) => setKm(Number(e.target.value))} style={{ width: 70, padding: 6, borderRadius: 8, border: "1px solid var(--line)" }} />
             </label>
             <button className={`btn small ${dir === "up" ? "" : "ghost"}`} onClick={() => setDir("up")}>→ {dirName(state?.corridor, "up")}</button>
             <button className={`btn small ${dir === "down" ? "" : "ghost"}`} onClick={() => setDir("down")}>← {dirName(state?.corridor, "down")}</button>
           </div>
-          <Gantry s={sig} km={km} toward={dirName(state?.corridor, dir)} />
+          <Gantry s={sig} km={km ?? 0} toward={dirName(state?.corridor, dir)} />
           <p className="note">
             The speed on the board comes from the same rule as the cab: the speed at which a car or a truck can stop within what can be seen,
             stepping down 40 → 30 → 20 km/h towards a stopped vehicle. Under 50 m there is no number at all: hold, and wait for the convoy.
@@ -121,7 +134,7 @@ export function Feed() {
           <h3 style={{ color: "var(--navy)", marginTop: 24 }}>The next boards towards {dirName(state?.corridor, dir)}</h3>
           <div className="gantry-row">
             {[1, 2, 3].map((j) => {
-              const k = dir === "up" ? km + j : km - j;
+              const k = dir === "up" ? (km ?? 0) + j : (km ?? 0) - j;
               const s2 = state?.snapshot.signals.find((x) => x.dir === dir && Math.round(x.kmStart) === k);
               return <Gantry key={k} s={s2} km={k} toward={dirName(state?.corridor, dir)} small />;
             })}
