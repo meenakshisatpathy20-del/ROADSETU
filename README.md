@@ -4,7 +4,7 @@
 
 *Railway-style 1 km block signals and a live safe speed for highways and rural roads, all year, with a winter fog mode. Hindi, English, Punjabi and Bengali. The rules decide; open AI on our own server senses, forecasts and proposes; a person approves anything public.*
 
-**Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** _link_ · **Pitch deck:** _link_ · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
+**Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** [watch on Google Drive](https://drive.google.com/file/d/1F7cKtz4rdx4PjE4y7R_RbAbQfCCRinfI/view?usp=sharing) · **Pitch deck:** _link_ · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
 
 > Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**, by Team SYNTAXERROR25. Advisory only: road signs and police instructions always come first. Every fleet number on screen is simulated and labelled 🎭.
 
@@ -372,7 +372,7 @@ Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.
 
 Links:
 - Live demo: [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com)
-- Demo video (≤ 2 min): _link_
+- Demo video (≤ 2 min): [watch on Google Drive](https://drive.google.com/file/d/1F7cKtz4rdx4PjE4y7R_RbAbQfCCRinfI/view?usp=sharing)
 - Pitch deck (≤ 10 slides): _link_
 - Drafts: [idea submission](docs/submission/IDEA.md) · [deck outline](docs/submission/DECK.md) · [video script](docs/submission/VIDEO.md) · [guidelines checklist](docs/submission/CHECKLIST.md)
 
