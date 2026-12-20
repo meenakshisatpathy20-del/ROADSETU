@@ -55,5 +55,6 @@ New: railway block signalling applied to roads; drivers and phone cameras as tru
 ## 8. Feasibility
 
 - **Who deploys it:** NHAI or a state highway authority, through its existing control rooms, toll plazas and patrols (they become the high-trust senders), and Rajmargyatra or any map app through the open feed.
+- **Reaching every phone:** public alerts go through NDMA's existing SACHET alert system (cell broadcast and SMS), which takes the CAP 1.2 alerts RoadSetu already produces, so no new government system is needed; the state disaster authority's approval is part of the pilot. Not connected yet.
 - **Cost:** no roadside hardware. One Azure VM runs both pilot roads, with the language model on it: roughly US$130 a month for both pilot roads (100 km), about ₹111 per km per month, against NHAI's ₹23,720 per km per month benchmark for ATMS operations alone. Phones and drivers: ₹0 extra, no login.
 - **Pilot:** one expressway stretch and one rural road for one fog season with a control room; measure speeding share, warning time and crashes.
