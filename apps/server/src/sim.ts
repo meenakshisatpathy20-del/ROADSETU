@@ -110,7 +110,9 @@ export class FleetSim {
         if (zone) target = Math.min(target, zone.kmh);
         // Queue behind a slower or stopped vehicle in the same direction.
         const ahead = this.vehicles
-          .filter((o) => o !== v && o.dir === v.dir)
+          // A judge's demo drive runs at 4x and would stall behind every slower car: it overtakes moving
+          // traffic, and still queues behind stopped vehicles and the replay's own vehicles.
+          .filter((o) => o !== v && o.dir === v.dir && (!(v.timeScale && v.timeScale > 1) || o.speedKmh < 5 || o.manual || o.noApp || o.id.includes("ripple")))
           .map((o) => ({ o, d: (o.km - v.km) * (v.dir === "up" ? 1 : -1) * 1000 }))
           .filter((x) => x.d > 0 && x.d < 60)
           .sort((a, b) => a.d - b.d)[0];
@@ -280,9 +282,9 @@ export function ruralNight(): ScenarioStep[] {
       atS: 4,
       label: "21:33 · A tractor-trolley loaded with cane moves at 18 km/h: no tail-lights, no phone, no app",
       run: (_w, sim) => {
-        sim.add({ id: tractor, kind: "tractor", km: 9.6, dir: "up", speedKmh: 18, desiredKmh: 18, complies: true, stopped: false, manual: true, noApp: true });
+        sim.add({ id: tractor, kind: "tractor", km: 8.4, dir: "up", speedKmh: 18, desiredKmh: 18, complies: true, stopped: false, manual: true, noApp: true });
         // Cars with the app come up behind it and have to brake hard to its speed.
-        [9.5, 9.38, 9.24].forEach((km, i) => sim.add({ id: `sim-car-ripple-${i}`, kind: "car", km, dir: "up", speedKmh: 48, desiredKmh: 48, complies: false, stopped: false }));
+        [8.3, 8.18, 8.04].forEach((km, i) => sim.add({ id: `sim-car-ripple-${i}`, kind: "car", km, dir: "up", speedKmh: 48, desiredKmh: 48, complies: false, stopped: false }));
       },
     },
     {

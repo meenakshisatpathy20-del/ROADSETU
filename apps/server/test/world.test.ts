@@ -115,7 +115,7 @@ describe("World (integration)", () => {
     // The tractor has no phone. The cars with the app come up behind it and brake to its speed.
     for (let i = 0; i < 30; i++) { clock.advance(1000); sim.step(1); }
     expect(w.positions.has("sim-tractor-HERO")).toBe(false);
-    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 9.0, dir: "up", speedKmh: 50 });
+    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 7.9, dir: "up", speedKmh: 50 });
     w.recompute();
     expect(w.inferred[0]?.moving).toBe(true);
     const tail = w.cabState("phone-car-me")!;
@@ -124,8 +124,9 @@ describe("World (integration)", () => {
     for (const s of steps.filter((x) => x.atS >= 30)) s.run(w, sim);
     w.recompute();
     const up = (km: number) => w.signalAt(km, "up")!.state;
-    expect([up(7.5), up(8.5), up(9.5)]).toEqual(["danger", "danger", "danger"]);
-    expect(w.signalAt(9.5, "down")!.state).toBe("slow"); // two-way road: oncoming traffic slows
+    const t = sim.get("sim-tractor-HERO")!.km;
+    expect([up(t - 2), up(t - 1), up(t)]).toEqual(["danger", "danger", "danger"]);
+    expect(w.signalAt(t, "down")!.state).toBe("slow"); // two-way road: oncoming traffic slows
   });
 
   it("a confirmed red zone proposes a public alert; once approved it becomes CAP 1.2 and one SMS", () => {
