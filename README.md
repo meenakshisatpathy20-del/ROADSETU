@@ -23,11 +23,22 @@ This post walks through what the driver and the road authority see, how it is bu
 
 ## 1. The problem: a speed that was safe a kilometre ago
 
-**Theme 1: Safer Speeds on Rural Roads and Highways.** Over-speeding is linked to **70.4% of road deaths** in India (MoRTH, *Road Accidents in India 2025*). Much of it is not reckless driving. It is a speed that was legal a kilometre ago.
+**Theme 1: Safer Speeds on Rural Roads and Highways.** Over-speeding is linked to **70.4% of road deaths** in India, **71.5% of deaths happen in rural areas** and **36.6% on national highways** (MoRTH, [*Road Accidents in India 2025*](https://morth.gov.in/backend/documents/uploaded/Road%20Accidents%20in%20India%202025.pdf), data year 2025, published December 2026: 1,84,769 deaths, the highest on record). Much of it is not reckless driving. It is a speed that was legal a kilometre ago.
 
 - **Rural roads change speed every few kilometres**: a school, a mandi, a sharp bend, an unlit tractor-trolley. The posted limit is one number for all of it, on a board that is easy to miss at night.
 - **A stopped vehicle turns every speed into over-speeding.** Rear-end crashes killed **44,114 people** in 2025, the largest collision type.
 - **Winter fog turns a legal speed into over-speeding.** At 50 m visibility even 60 km/h is faster than a driver can stop within what they can see. Fog and mist killed **17,015 people** in 2025, up 12.6%. On **16 December 2025**, at milestone 127 of the Yamuna Expressway, cars and then buses drove into a crash they could not see; 13 people died (as reported).
+
+**Theme 1, all four parts:**
+
+| Theme 1 asks for | RoadSetu gives |
+|---|---|
+| 🚦 **Speed management** | A live safe speed for every 1 km and every vehicle (car, two-wheeler, truck, bus, tractor, school van), from stopping distance on wet, snow or ice, the IMD fog bands and Safe System limits (30 at schools and markets, 50 through villages, 70 on undivided roads). Spoken in the cab; it only ever goes down. |
+| 🛠️ **Road design** | **Speed hotspots**: each kilometre where phones show most moving time over the limit becomes a decision card with the matching low-cost fix and its IRC code: rumble strips and transverse bars (IRC:99), solar road studs, solar-blinking chevrons on bends (IRC:67), solar edge studs (IRC:SP:84), school and market zone signs. Rough cost **₹0.5–4 lakh per site, against ₹50–100 lakh for one VMS gantry**. |
+| 👮 **Low-cost enforcement** | Each hotspot card also names the enforcement step and its timing, so a district's few interceptor vehicles go where they count: at school opening and closing times, on market days and after dark, a speed gun before a bend for two weeks then a recheck. Patrols are proposed to an officer, never sent automatically. No new cameras: toll staff, panchayat roadside posts (one-digit SMS) and phones already on the road are the sensors. |
+| 🌙 **Signage and night visibility** | The signboard is spoken inside the cab for each kilometre, so no pole has to be found at night or in fog. Unlit roads get a lower speed from low-beam stopping distance. A stopped or slow tractor-trolley shows as a "virtual tail-light" to the vehicles behind it. The same signal drives roadside digital boards. |
+
+**What about a road with no smartphones?** Protection here is one-sided on purpose. The tractor-trolley needs no app. One registered roadside post at a dhaba or panchayat sends an SMS (`DHUND 50`, or `1` for a stopped vehicle), or one truck driver with the app sees the slow vehicle. That turns the block red, and every fast car, bus and truck coming from behind is warned: the vehicles that cause fatal rear-end crashes. Basic phones get the warning by SMS; roadside boards show it to everyone.
 
 **Who it protects:** drivers of cars, trucks and buses; two-wheeler riders (by vibration, when a helmet blocks the voice); tractor crews on rural roads; and people who carry no app at all: **schoolchildren and market crowds** (zone limits), **the crew of a stalled vehicle** (red blocks behind it, and "get out behind the barrier" advice), and **every phone near a crash**, through a public alert that a person approves.
 
@@ -141,7 +152,7 @@ Every speed on the cab says what it rests on, in one line:
 | 🛡️ **Code decides** | A guard blocks anything outside the road, any number not in the facts, anything less cautious than the weather rules. One anonymous voice cannot mark potholes: it needs a second driver, a roadside post or **3 phones that felt the jolt**. The engine turns what passes into a speed per vehicle (stopping distance with that surface's grip, Safe System limits, IMD fog bands): **an agent can lower a speed, never raise one** |
 | ⏱ **Runs on its own** | Live weather every 20 min, and about 2 min after a new road report, without an officer pressing a button. It only proposes. |
 | 🛣️ **Five road types** | Yamuna Expressway, Shamli rural highway, Manali → Atal Tunnel (hill), Khandala (ghat), Jaisalmer (desert) |
-| 📊 **Measured, not claimed** ([AI Scorecard](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com/scorecard)) | Every case run 3 times and counted right only if all 3 are: **32/34 with the agents vs 19/34 rules alone**; held-out cases **10/11**; **3/3 real incidents rebuilt** from archived airport weather (Yamuna pile-up 16 Dec 2025, Atal Tunnel black ice Dec 2026, Mumbai–Pune ghat landslide Jul 2026); **0 false alarms, 0 unsafe outputs reached drivers**; median 5.8 s per run. 31 of 34 cases are written by us; every earlier, worse run stays on the page. |
+| 📊 **Measured, not claimed** ([AI Scorecard](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com/scorecard)) | Every case run 3 times and counted right only if all 3 are: **32/34 with the agents vs 19/34 rules alone**; held-out cases **10/11**; **3/3 real incidents rebuilt** from archived airport weather (METAR) of that hour: Yamuna Expressway fog pile-up, 16 Dec 2025 ([The Statesman](https://www.thestatesman.com/india/yamuna-expressway-mathura-accident-bus-car-fire-fog-1503526362.html)); Atal Tunnel snow and black ice, 4–5 Dec 2026 ([ThePrint](https://theprint.in/india/more-than-200-vehicles-stranded-near-atal-tunnel-guided-out-after-heavy-snow-several-roads-shut/3118293/)); Mumbai–Pune Missing Link landslide, 6 Jul 2026 ([Business Today](https://www.businesstoday.in/india/story/mumbai-pune-expressways-missing-link-shut-after-landslide-traffic-diverted-via-lonavala-541151-2026-07-06)). Real dates and news reports; the road state in each case is rebuilt from the weather and the reports, not measured; **0 false alarms, 0 unsafe outputs reached drivers**; median 5.8 s per run. 31 of 34 cases are written by us; every earlier, worse run stays on the page. |
 
 ### The AI: three models fused, the rules locked
 
@@ -149,7 +160,7 @@ Every speed on the cab says what it rests on, in one line:
 |---|---|---|
 | 📷 **The phone camera as a fog sensor** | Point the phone at the road: a dark-channel haze estimate per image row, flat-road distance and Koschmieder's law give metres, and the speed you can stop within. The image never leaves the phone. **At night or in headlight glare it refuses** instead of guessing. | Synthetic fog 30–400 m; medium trust, so it needs a second sender |
 | 🌫️ **Fog forecaster** | Logistic regression on seven winters of Delhi, Lucknow and Agra airport weather predicts dense fog within 3 h and proposes a fog watch | Two unseen winters: **AUC 0.96, 85% caught, 62% fewer false alarms** than the old rule |
-| 🧠 **Setu agent** | Qwen 2.5 3B on our server. The code gathers the facts and the rules pick any patrol; the model only words a 2–3 sentence answer, and a fact check rejects any kilometre not in the facts. It also maps a driver's free words to a fixed command, but only if the words contain a cue for it. | 10/10 voice phrases; answers in 3–10 s on CPU; Hindi questions get a rules answer |
+| 🧠 **Setu agent** | GPT-4.1-mini on Azure OpenAI (backup: Qwen 2.5 3B on our own VM). The code gathers the facts and the rules pick any patrol; the model only words a 2–3 sentence answer, and a fact check rejects any kilometre not in the facts. It also maps a driver's free words to a fixed command, but only if the words contain a cue for it. | 10/10 voice phrases; answers in 3–10 s on CPU; Hindi questions get a rules answer |
 
 **Neuro-symbolic by design.** The learned parts sense, forecast and word; fixed rules in [`packages/brain`](packages/brain) set every speed (stopping-sight physics, step-down 40 → 30 → 20); a person approves anything public. Three things join them up:
 
@@ -160,7 +171,7 @@ Every speed on the cab says what it rests on, in one line:
 ![Multi-modal AI fusion card in Setu Control: live airport weather, camera, vehicles and a roadside post, 1 of 2 inputs agreeing, and a fact-checked brief](docs/img/fusion.png)
 *The fusion card on the rural road: live Delhi airport weather (normal), no camera or vehicles yet, and Butrara panchayat office's DHUND 50 (risk rising). The brief was worded by Qwen 2.5 3B and passed the fact check.*
 
-The header badge says live whether the model answers (**🧠 Qwen 2.5 3B Live (8 ms) · Physics Guardrail Active**, or **⚡ Deterministic Rules Active · LLM Fallback Ready**), and **⚡ 1-Click AI Scenario Test** in Setu Control runs it all at once: a post texts DHUND 50, the inputs are fused, and the agent assesses the corridor and proposes a patrol for you to approve. All three steps show in under a second from the rules; on the CPU-only Azure VM, Qwen's fact-checked wording replaces the agent's answer about 10–15 s later.
+The header badge says live which model answered (**🧠 GPT-4.1-mini live (1.6 s) · physics sets every speed**, or **⚡ Rules only right now · AI agents not answering**), and **⚡ 1-Click AI Scenario Test** in Setu Control runs it all at once: a post texts DHUND 50, the inputs are fused, and the agent assesses the corridor and proposes a patrol for you to approve. All three steps show in under a second from the rules; on the CPU-only Azure VM, Qwen's fact-checked wording replaces the agent's answer about 10–15 s later.
 
 | The camera refuses glare | The agent puts a proposal in front of the officer |
 |---|---|
@@ -204,7 +215,7 @@ flowchart LR
 | Real rural zones | Overpass API query for schools, markets, mandis and shops within 150 m of the road; bends from the road line's own curvature (radius under 230 m) | [`osm-zones.ts`](apps/server/scripts/osm-zones.ts) → [`zones-rural.ts`](packages/brain/src/zones-rural.ts) |
 | Camera visibility | Dark-channel haze, flat-road geometry, Koschmieder (3/β); refuses night and glare | [`visibility.ts`](packages/brain/src/visibility.ts) |
 | Fog forecaster | Logistic regression on 24,016 airport METARs; script, data and model in the repo | [`apps/server/ml`](apps/server/ml) |
-| Setu agent | Grounded open LLM (Qwen 2.5 3B via Ollama); kilometre fact check; cue-word guard; 4 s limit for drivers | [`agents.ts`](apps/server/src/agents.ts) |
+| Setu agent | Grounded LLM (GPT-4.1-mini on Azure OpenAI; Qwen 2.5 3B via Ollama as backup); kilometre fact check; cue-word guard; 4 s limit for drivers | [`agents.ts`](apps/server/src/agents.ts) |
 | GPS | Map matching to the OSM road line; carriageway from heading or motion; accelerometer hard stops; dead reckoning | [`road.ts`](packages/brain/src/road.ts), [`reckon.ts`](packages/brain/src/reckon.ts) |
 | Public alerts | CAP 1.2 with fixed deadlines, to any webhook (e.g. SACHET's gateway) | [`cap.ts`](packages/brain/src/cap.ts) |
 
@@ -291,7 +302,7 @@ curl -s -X POST localhost:8080/api/triage -H 'content-type: application/json' -d
 curl -s "localhost:8080/api/fusion?world=<world>"
 ```
 
-The first says whether Qwen 2.5 3B answers (1.5 s limit), the second turns a Hinglish sentence into a structured intent, and the third is the four-input fusion with its brief.
+The first says whether the model answers (1.5 s limit), the second turns a Hinglish sentence into a structured intent, and the third is the four-input fusion with its brief.
 
 ### Step 6: Deploy on Azure
 
@@ -337,7 +348,7 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 
 - **173 automated tests**, all passing, including abuse cases: a school van is never told more than 40, even on a 100 km/h road; a school gets one dawn fog notice a day, not one per forecast; a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
-- **Language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
+- **Backup language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
 
   | Share of vehicles with the app | Severe rear-end impacts (≥ 30 km/h) |
@@ -360,13 +371,13 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 
 | # | Gap | Level | Path |
 |---|---|---|---|
-| 1 | Impact numbers are simulated | High | The demo fleet is simulated (marked 🎭). The cab already keeps real GPS trips' "Did it help?" answers apart from the simulation; a real-road GPS clip is planned for the demo video. |
+| 1 | Impact numbers are simulated | High | The demo fleet is simulated (marked 🎭). The cab already keeps real GPS trips' "Did it help?" answers apart from the simulation; The demo fleet and the impact runs use an agent-based simulator over real OpenStreetMap road geometry (Shamli–Muzaffarnagar and Yamuna Expressway). Real-phone GPS matching to the road line and the spoken voice are live in Setu Cab today. Checking on a real road with a PWD patrol vehicle is phase 1 of the pilot. |
 | 2 | SMS posts work in the demo only | Medium | Real carrier SMS needs Indian DLT sender registration and a telecom gateway. Production plugs any gateway into `POST /api/sms/inbound`, signed with the `x-sms-key` header. |
 | 3 | No NHAI or state partner yet | Medium | Designed for a 40 km UP PWD pilot on the Shamli–Muzaffarnagar road, or the Yamuna Expressway with its authority, using existing toll plazas and panchayat roadside posts. |
 | 4 | Camera fog meter tested on synthetic fog | Medium | Validated on synthetic fog frames, with night and glare refused. Real photos can now be read in the cab; calibration on real foggy mornings is phase 1 of a pilot. |
-| 5 | Language model needs its server | Low | Qwen 2.5 3B via Ollama is installed and started by `./infra/azure/deploy.sh`; the header badge shows live whether it answers. To be checked on the Azure VM after deploy. Without it, the rules answer everything. |
+| 5 | Language model needs its server | Low | One model setting, two places: **Azure OpenAI GPT-4.1-mini is the main model** (Setu Crew and every agent), and **Qwen 2.5 3B on our own VM is the backup** used only when Azure does not answer. The header badge shows live which one answered. With neither, the rules answer everything. |
 | 6 | Village schools are not mapped | Low | OpenStreetMap maps schools only in the two towns at the road's ends, so the Banat school and Butrara market zones are badged "example", and schools' phone numbers are placeholders, until the district registers each school and its van drivers. |
-| 7 | No real-road drive recorded yet | Medium | Every drive shown is the simulator, or test GPS positions matched to the real road line. A short clip of the cab on a real road, speaking the speed, is planned before submission. |
+| 7 | Field validation is phase 1 | Medium | Driving in dense fog or on black ice to test is dangerous and cannot be repeated. So the demo runs the live production site with real OpenStreetMap coordinates, archived airport weather of real incidents, and a real phone browser's GPS, voice and vibration. On-road checks with a patrol vehicle are phase 1 of the pilot. |
 | 8 | A web page sleeps when the phone locks | Low | The cab holds the Screen Wake Lock so the display stays on. A native Android app, or Rajmargyatra integration, is the next step for background audio. |
 
 Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.md).
@@ -395,7 +406,7 @@ Links:
 
 - **Road lines and zones:** © OpenStreetMap contributors (ODbL 1.0), via Nominatim and the Overpass API. The expressway line as published at github.com/Suyash2527/Fog-Crash_Shiled.
 - **Data:** MoRTH, YEIDA, Iowa Environmental Mesonet, aviationweather.gov.
-- **Model:** Qwen 2.5 (Apache 2.0), run with Ollama (MIT).
+- **Models:** GPT-4.1-mini on Azure OpenAI (main); Qwen 2.5 (Apache 2.0) with Ollama (MIT) as backup.
 - **Method:** dark-channel prior (He, Sun and Tang, 2009); Koschmieder's law.
 - **Standards:** OASIS CAP 1.2, as used by India's SACHET; IRC:SP:55, IRC:67, IRC:35, IRC:99, IRC:103, IRC:SP:84, IRC:73; UNECE R112.
 - **Software:** Node.js, TypeScript, React, Vite, three.js, ws, vitest, Playwright, scikit-learn, Caddy.
