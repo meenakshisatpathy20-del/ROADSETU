@@ -6,6 +6,7 @@ import { Reporter } from "./pages/Reporter";
 import { Control } from "./pages/Control";
 import { Feed } from "./pages/Feed";
 import { Method } from "./pages/Method";
+import { Scorecard } from "./pages/Scorecard";
 
 /** Tiny path router: every screen is one link, so a judge never installs anything. */
 export function navigate(to: string) {
@@ -29,5 +30,6 @@ export function App() {
   if (path.startsWith("/control")) return <Control />;
   if (path.startsWith("/feed")) return <Feed />;
   if (path.startsWith("/method")) return <Method />;
+  if (path.startsWith("/scorecard")) return <Scorecard />;
   return <Landing />;
 }

@@ -4,6 +4,9 @@ export type { HotspotCell, BlockSignal, CabMessage, Corridor, Dir, Reading, Sign
 
 export interface WorldState {
   world: string;
+  crew?: import("./components/Crew").CrewRunView | null;
+  demoSeason?: string | null;
+  conditions?: { fromKm: number; toKm: number; surface: string; visCapM: number | null; season: string; reason: string; by: string }[];
   corridor: Corridor;
   fogWatchActive: boolean;
   snapshot: SignalSnapshot;

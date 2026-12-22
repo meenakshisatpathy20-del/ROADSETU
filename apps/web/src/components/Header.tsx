@@ -40,6 +40,7 @@ const NAV = [
   ["/cab", "Setu Cab"],
   ["/reporter", "Setu Reporter"],
   ["/feed", "Setu Feed"],
+  ["/scorecard", "AI Scorecard"],
   ["/method", "How it works"],
 ];
 
@@ -59,7 +60,7 @@ export function Header({ right }: { right?: ReactNode }) {
         </Link>
         <nav className="site-nav" aria-label="Screens">
           {NAV.map(([to, label]) => (
-            <Link key={to} to={to + (to === "/" || to === "/method" ? "" : q)} className={(to === "/" ? path === "/" : path.startsWith(to)) ? "on" : ""}>
+            <Link key={to} to={to + (to === "/" || to === "/method" || to === "/scorecard" ? "" : q)} className={(to === "/" ? path === "/" : path.startsWith(to)) ? "on" : ""}>
               {label}
             </Link>
           ))}
@@ -79,7 +80,7 @@ function ModelBadge() {
     fetch("/api/health/ai").then((r) => r.json()).then(setH).catch(() => setH({ online: false, model: "", latencyMs: 0 }));
   }, []);
   if (!h) return null;
-  const name = /qwen2\.5:3b/i.test(h.model) ? "Qwen 2.5 3B" : h.model;
+  const name = /gpt-?41?-?mini|gpt-4\.1-mini/i.test(h.model) ? "GPT-4.1-mini" : /qwen2\.5:3b/i.test(h.model) ? "Qwen 2.5 3B" : h.model;
   return h.online ? (
     <span className="pill model-badge on" data-ai="online" title={`Language model on this server: ${h.model}. It words answers; the rules set every speed.`}>
       🧠 {name} Live ({h.latencyMs}ms)<span className="mb-tail"> · Physics Guardrail Active</span>

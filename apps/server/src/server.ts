@@ -4,10 +4,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { chainage, CORRIDORS, directionOf, distanceAheadM, limitHere, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, L, LANGS, type RoadLine, type VehicleKind } from "@roadsetu/brain";
+import { chainage, CORRIDORS, pointAtKm, terrainOf, directionOf, distanceAheadM, limitHere, locate, OFF_ROAD_M, postedNow, roundDist, type Chainage, type Dir, type Lang, L, LANGS, type RoadLine, type VehicleKind } from "@roadsetu/brain";
 import { SCHOOLS } from "./schools.js";
 import { askAgent, fogBriefing, fusionBrief, refreshWeather, shiftSummary, triage, understand, type Fusion } from "./agents.js";
 import { aiHealth } from "./llm.js";
+import { DEMO_SEASONS, liveWeather, runCrew, waypointAt } from "./crew.js";
 import { llmStatus } from "./llm.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
 import { ALERT_SOP, FEEDBACK_ISSUES, World, type WorldState } from "./world.js";
@@ -86,15 +87,30 @@ function createWorld(id: string, corridorId = "yamuna-mathura"): Entry {
   const e = { staffCode, world, sim, runner: new ScenarioRunner() };
   // The rural road has no toll plaza, camera or patrol: example roadside posts stand in for the ones
   // the road authority registers (each texts from a basic phone). Marked as examples everywhere.
-  if (world.corridor.layout === "two_way")
-    for (const [name, km, phone] of [
+  const EXAMPLE_POSTS: Record<string, [string, number, string][]> = {
+    "rural-sugar-belt": [
       ["Banat school gate", 3.6, "9000000101"],
       ["Butrara panchayat office", 10.2, "9000000102"],
       ["Petrol pump, km 18", 18.1, "9000000103"],
       ["Highway dhaba, km 27", 27.4, "9000000104"],
       ["PHC, near Muzaffarnagar", 35.8, "9000000105"],
-    ] as const)
-      world.registerPost({ name, km, phone, example: true });
+    ],
+    "khandala-ghat": [
+      ["Khandala ghat police post", 9, "9000000401"],
+      ["Food court, km 4", 4, "9000000402"],
+    ],
+    "jaisalmer-desert": [
+      ["Dhaba, km 18", 18, "9000000501"],
+      ["Petrol pump, km 36", 36, "9000000502"],
+      ["Chandhan panchayat office", 54, "9000000503"],
+    ],
+    "manali-atal": [
+      ["Palchan dhaba", 10, "9000000301"],
+      ["Solang taxi stand", 14, "9000000302"],
+      ["Dhundi road maintenance camp", 22, "9000000303"],
+    ],
+  };
+  for (const [name, km, phone] of EXAMPLE_POSTS[corridorId] ?? []) world.registerPost({ name, km, phone, example: true });
   // Schools along the road (real ones from OpenStreetMap where mapped; phones are placeholders until the district registers them).
   for (const s of SCHOOLS[corridorId] ?? []) world.registerSchool(s);
   worlds.set(id, e);
@@ -266,6 +282,13 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 
   // Is the language model answering right now? One tiny request, 1.5 s at most; the page shows a badge.
   if (req.method === "GET" && path === "/api/health/ai") return json(res, 200, await aiHealth(1500));
+
+  // The Setu Crew's measured scorecard (scripts/eval-crew.ts writes it; the page shows it as measured).
+  if (req.method === "GET" && path === "/api/scorecard") {
+    const f = fileURLToPath(new URL("../eval/crew-scorecard.json", import.meta.url));
+    if (!existsSync(f)) return json(res, 404, { error: "No scorecard yet: run npm run eval-crew" });
+    return json(res, 200, JSON.parse(readFileSync(f, "utf8")));
+  }
 
   if (req.method === "GET" && path === "/api/corridors") return json(res, 200, Object.values(CORRIDORS));
 
@@ -569,6 +592,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
             bn: `পিছনের গাড়িগুলিকে বিপদের কথা জানানো হচ্ছে। ${me.kind === "bus" ? "যাত্রীদের" : "সবাই"} বাঁ দরজা দিয়ে নেমে রেলিংয়ের পিছনে যান। গাড়ির পিছনে দাঁড়াবেন না। 112-এ ফোন করুন।`,
           }),
         });
+      case "road_defect": {
+        // A driver's words about the road surface: a note for the Conditions agent, which must place it and
+        // pass the guard; one voice never changes a speed by itself.
+        if (limited(req, "road_defect", 4)) return json(res, 429, { reply: L(lang, { hi: "Aapki jaankari mil chuki hai. Dhanyavaad.", en: "We already have your report. Thank you.", pa: "ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਮਿਲ ਚੁੱਕੀ ਹੈ। ਧੰਨਵਾਦ।", bn: "আপনার তথ্য পেয়েছি। ধন্যবাদ।" }) });
+        const text = String(body.text ?? "").slice(0, 160);
+        e.world.addNote(Math.round(me.km * 10) / 10, me.dir, `km ${me.km.toFixed(1)}: ${text}`, `Driver voice (${me.kind})`);
+        e.world.log("voice", `Road condition from ${id} at km ${me.km.toFixed(1)}: "${text}"`);
+        return json(res, 200, { reply: L(lang, { hi: "Dhanyavaad. Sadak ki haalat control room ko bhej di. Dhyaan se chalayein.", en: "Thank you. The road condition is sent to the control room. Drive carefully.", pa: "ਧੰਨਵਾਦ। ਸੜਕ ਦੀ ਹਾਲਤ ਕੰਟਰੋਲ ਰੂਮ ਨੂੰ ਭੇਜ ਦਿੱਤੀ। ਧਿਆਨ ਨਾਲ ਚਲਾਓ।", bn: "ধন্যবাদ। রাস্তার অবস্থা কন্ট্রোল রুমে পাঠানো হয়েছে। সাবধানে চালান।" }) });
+      }
       case "visibility": {
         const visM = Number(body.visM);
         const camera = body.camera === true;
@@ -598,7 +630,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   // Control-room actions need the staff code too.
-  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck", "/api/alert/withdraw", "/api/agent"].includes(path) && body.staffCode !== e.staffCode)
+  if (["/api/fogwatch", "/api/reset", "/api/proposals", "/api/scenario", "/api/summary", "/api/fogcheck", "/api/alert/withdraw", "/api/agent", "/api/crew"].includes(path) && body.staffCode !== e.staffCode)
     return json(res, 403, { error: "Staff code needed for control-room actions" });
 
   if (path === "/api/scenario") {
@@ -622,6 +654,43 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!q) return json(res, 400, { error: "Ask a question" });
     e.world.log("voice", `Officer asked the Setu agent: "${q.slice(0, 120)}"`);
     return json(res, 200, await askAgent(e.world, q, { useModel: body.useModel !== false }));
+  }
+
+  // The Setu Crew: four agents read the road for this season and propose; the guard and the officer decide.
+  if (path === "/api/crew") {
+    if (limited(req, "crew", 8)) return json(res, 429, { error: "The crew is busy; wait a minute" });
+    const w = e.world;
+    const season = String(body.season ?? "live");
+    if (season === "off") {
+      w.demoSeason = null;
+      w.setConditions([], ["rules", "agent"]);
+      w.log("system", "Season conditions cleared");
+      return json(res, 200, { cleared: true });
+    }
+    const demo = DEMO_SEASONS.find((d) => d.id === season);
+    if (demo?.only && !demo.only.includes(terrainOf(w.corridor))) return json(res, 400, { error: `${demo.label} does not happen on a ${terrainOf(w.corridor)} road` });
+    let weather;
+    let notes = w.roadNotes;
+    if (demo) {
+      w.demoSeason = demo.id;
+      for (const n of demo.notes(w.corridor)) if (!w.roadNotes.some((x) => x.text === n.text)) w.addNote(n.km, "up", n.text, `${n.from} (demo)`);
+      notes = w.roadNotes;
+      weather = demo.weather(w.corridor);
+    } else {
+      w.demoSeason = null;
+      const r = roads.get(w.corridor.id);
+      try {
+        weather = await liveWeather(w.corridor, (km) => (r ? pointAtKm(r.line, r.ch, km) : waypointAt(w.corridor, km)));
+      } catch (err) {
+        return json(res, 502, { error: `Live weather not available: ${(err as Error).message}` });
+      }
+      if (!weather.length) return json(res, 502, { error: "No road line for live weather on this road" });
+    }
+    w.log("system", `Setu Crew run: ${demo ? `${demo.label} (demo)` : "live weather"}`);
+    const run = await runCrew(w, { weather, notes });
+    w.lastCrew = run;
+    w.log("system", `Setu Crew (${run.model}): ${run.applied.length} condition${run.applied.length === 1 ? "" : "s"} applied, ${run.blockedByGuard.length} blocked by the guard, ${run.actions.filter((a) => a.status === "proposed").length} action${run.actions.length === 1 ? "" : "s"} for approval`);
+    return json(res, 200, run);
   }
 
   if (path === "/api/fogcheck") {

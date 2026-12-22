@@ -105,6 +105,12 @@ export interface Corridor {
   shortName?: string;
   /** Fixed lower-speed stretches set by the road authority (villages, schools, curves). */
   zones?: SpeedZone[];
+  /** Known places on the road with coordinates and height, for weather when no full road line is loaded. */
+  waypoints?: { km: number; name: string; lat: number; lon: number; elevationM: number }[];
+  /** A hill road (snow and black ice seasons apply; demo weather uses the waypoints' heights). */
+  hill?: boolean;
+  /** The kind of country the road runs through: which seasons apply and what the demo shows. */
+  terrain?: "plains" | "hill" | "ghat" | "desert";
 }
 
 export type SignalState =
@@ -141,6 +147,14 @@ export interface BlockSignal {
   dataAt: number | null;
   /** Since when the block has been in this state, epoch ms. */
   since: number;
+  /** Road surface the speed was computed for (all seasons). Absent = dry. */
+  surface?: "dry" | "wet" | "snow" | "ice";
+  /** Road-condition defects in force here (potholes, unpaved, unmarked breaker, unlit at night). */
+  defects?: import("./seasons.js").RoadDefect[];
+  /** Season behind this block's conditions, when one applies. */
+  season?: string;
+  /** The worse stretch ahead this block eases drivers into ("fog bank in 2 km"). */
+  ahead?: { distKm: number; what: string };
 }
 
 export interface EngineOptions {
@@ -154,6 +168,16 @@ export interface EngineOptions {
   protectBlocks: number;
   /** When true, green needs fresh evidence; with no evidence the block is "nodata". */
   fogWatchActive: boolean;
+  /**
+   * Weather conditions on stretches of road (rules, or the Conditions agent after the guard). They
+   * can only lower a speed: a visibility cap lowers the visibility, a surface lowers the grip.
+   */
+  conditions?: import("./seasons.js").BlockCondition[];
+  /**
+   * Ease drivers down: no block's limit more than STEP_KMH above the next block's, so a driver in
+   * clear air is slowed before the fog bank, not at it (pile-ups start where fast traffic meets fog).
+   */
+  staged?: boolean;
 }
 
 export const DEFAULT_OPTIONS: EngineOptions = {

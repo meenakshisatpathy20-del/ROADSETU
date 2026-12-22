@@ -112,3 +112,25 @@ export function probeReadings(c: Corridor, positions: VehiclePosition[], now: nu
   }
   return out;
 }
+
+
+/**
+ * A pothole or bad bump felt by a phone (after Pothole Patrol, Eriksson et al., MobiSys 2008): a jolt
+ * of at least BUMP_G while moving at 20 km/h or more, and not braking (speed within 8 km/h over the
+ * second around it). One vehicle's jolt is only a hint; the server needs several vehicles at the same
+ * spot. A phone loose on the seat jolts on its own, so a vehicle counts once per block.
+ */
+export const BUMP_G = 0.8;
+export function detectBumps(samples: MotionSample[]): { t: number; speedKmh: number; g: number }[] {
+  const s = [...samples].sort((a, b) => a.t - b.t);
+  const out: { t: number; speedKmh: number; g: number }[] = [];
+  for (const x of s) {
+    if ((x.accelG ?? 0) < BUMP_G || x.speedKmh < 20) continue;
+    const near = s.filter((y) => Math.abs(y.t - x.t) <= 1000);
+    const dv = Math.max(...near.map((y) => y.speedKmh)) - Math.min(...near.map((y) => y.speedKmh));
+    if (dv > 8) continue; // braking or a crash, not the road
+    if (out.length && x.t - out[out.length - 1].t < 1500) continue;
+    out.push({ t: x.t, speedKmh: x.speedKmh, g: x.accelG! });
+  }
+  return out;
+}

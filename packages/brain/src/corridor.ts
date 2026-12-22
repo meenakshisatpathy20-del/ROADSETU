@@ -104,10 +104,109 @@ export const RURAL_SUGAR_BELT: Corridor = {
   shortName: "Rural road",
 };
 
+/**
+ * Hill road: Manali → Atal Tunnel South Portal (Leh–Manali highway), about 25 km and 2,050 → 3,060 m.
+ * Snow, black ice in shade and on bridges, and sudden whiteouts are the hazards (December 2026: over
+ * 1,000 vehicles evacuated near the tunnel after black ice). Place coordinates are from OpenStreetMap;
+ * the km values are road distances rounded from the map and the posted limits are assumed (the Himachal
+ * order to be entered by the road authority). The zones are examples at real places.
+ */
+export const MANALI_ATAL: Corridor = {
+  id: "manali-atal",
+  name: "Hill road · Manali → Atal Tunnel (Leh–Manali highway), 25 km",
+  kmStart: 0,
+  kmEnd: 25,
+  blockKm: 1,
+  postedKmh: { car: 50, two_wheeler: 40, truck: 40, bus: 40, tractor: 25, school_van: 40 },
+  layout: "two_way",
+  stopZonesKm: [],
+  zones: [
+    { kmStart: 9.5, kmEnd: 10.5, kind: "village", name: "Palchan village", kmh: 30, heavyKmh: 25, source: "example" },
+    { kmStart: 13.5, kmEnd: 14.5, kind: "market", name: "Solang turn, tourist stalls", kmh: 30, heavyKmh: 20, source: "example" },
+    { kmStart: 17, kmEnd: 21, kind: "curve", name: "Hairpin bends before Dhundi", kmh: 25, heavyKmh: 20, source: "example" },
+  ],
+  waypoints: [
+    { km: 0, name: "Manali", lat: 32.2455, lon: 77.1873, elevationM: 2050 },
+    { km: 10, name: "Palchan", lat: 32.3, lon: 77.181, elevationM: 2400 },
+    { km: 14, name: "Solang", lat: 32.3161, lon: 77.1566, elevationM: 2480 },
+    { km: 22, name: "Dhundi", lat: 32.3555, lon: 77.1265, elevationM: 2900 },
+    { km: 25, name: "Atal Tunnel South Portal", lat: 32.3635, lon: 77.1331, elevationM: 3060 },
+  ],
+  hill: true,
+  terrain: "hill",
+  demoStartKm: 6,
+  dirNames: { up: "Atal Tunnel", down: "Manali" },
+  shortName: "Manali–Atal",
+};
+
+/**
+ * Ghat road: the old Mumbai–Pune highway (NH48) up the Bhor ghat, Khopoli → Khandala → Lonavala,
+ * about 14 km and 60 → 620 m. Monsoon cloudbursts (over 100 mm in a day), dense mist at the top,
+ * rockfall and waterlogging. Place coordinates from OpenStreetMap; km rounded from the map; posted
+ * limits assumed (the authority enters its own); zones are examples at real places.
+ */
+export const KHANDALA_GHAT: Corridor = {
+  id: "khandala-ghat",
+  name: "Ghat road · Khopoli → Lonavala (old Mumbai–Pune highway), 14 km",
+  kmStart: 0,
+  kmEnd: 14,
+  blockKm: 1,
+  postedKmh: { car: 60, two_wheeler: 50, truck: 40, bus: 40, tractor: 25, school_van: 40 },
+  layout: "divided",
+  stopZonesKm: [],
+  zones: [
+    { kmStart: 3, kmEnd: 9, kind: "curve", name: "Bhor ghat bends", kmh: 40, heavyKmh: 30, source: "example" },
+    { kmStart: 10, kmEnd: 11, kind: "market", name: "Khandala market", kmh: 30, heavyKmh: 25, source: "example" },
+  ],
+  waypoints: [
+    { km: 0, name: "Khopoli", lat: 18.7877, lon: 73.3438, elevationM: 60 },
+    { km: 9, name: "Khandala", lat: 18.7548, lon: 73.3767, elevationM: 550 },
+    { km: 14, name: "Lonavala", lat: 18.7504, lon: 73.4069, elevationM: 620 },
+  ],
+  terrain: "ghat",
+  demoStartKm: 1,
+  dirNames: { up: "Lonavala", down: "Khopoli" },
+  shortName: "Khandala ghat",
+};
+
+/**
+ * Desert road: Jaisalmer → Chandhan on NH11, about 55 km of straight two-way road. Dust storms that cut
+ * visibility to near zero in seconds (April–June), 45 °C heat (tyre bursts, fatigue on long straights),
+ * camels and sheep on the road at dusk. Coordinates from OpenStreetMap; km rounded; limits assumed.
+ */
+export const JAISALMER_DESERT: Corridor = {
+  id: "jaisalmer-desert",
+  name: "Desert road · Jaisalmer → Chandhan (NH11), 55 km",
+  kmStart: 0,
+  kmEnd: 55,
+  blockKm: 1,
+  postedKmh: { car: 80, two_wheeler: 60, truck: 60, bus: 60, tractor: 25, school_van: 40 },
+  layout: "two_way",
+  stopZonesKm: [],
+  zones: [
+    { kmStart: 0, kmEnd: 2, kind: "market", name: "Jaisalmer town edge", kmh: 40, heavyKmh: 30, source: "example" },
+    { kmStart: 53, kmEnd: 55, kind: "village", name: "Chandhan village", kmh: 40, heavyKmh: 30, nightKmh: 30, source: "example" },
+  ],
+  waypoints: [
+    { km: 0, name: "Jaisalmer", lat: 27.0264, lon: 70.7775, elevationM: 225 },
+    { km: 55, name: "Chandhan", lat: 26.994, lon: 71.3086, elevationM: 230 },
+  ],
+  terrain: "desert",
+  demoStartKm: 20,
+  dirNames: { up: "Chandhan", down: "Jaisalmer" },
+  shortName: "Jaisalmer NH11",
+};
+
 export const CORRIDORS: Record<string, Corridor> = {
   [YAMUNA_MATHURA.id]: YAMUNA_MATHURA,
   [RURAL_SUGAR_BELT.id]: RURAL_SUGAR_BELT,
+  [MANALI_ATAL.id]: MANALI_ATAL,
+  [KHANDALA_GHAT.id]: KHANDALA_GHAT,
+  [JAISALMER_DESERT.id]: JAISALMER_DESERT,
 };
+
+export type Terrain = NonNullable<Corridor["terrain"]>;
+export const terrainOf = (c: Corridor): Terrain => c.terrain ?? (c.hill ? "hill" : "plains");
 
 /** India-time month-day "MM-DD" for an epoch ms. */
 function istMonthDay(now: number): string {

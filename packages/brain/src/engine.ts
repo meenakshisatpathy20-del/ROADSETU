@@ -1,5 +1,6 @@
 import { blockEntryKm, blockIndexAt, buildBlocks, distanceAheadM, postedNow, upstreamIndex } from "./corridor.js";
-import { advisedMaxKmh, policyBand } from "./speed.js";
+import { advisedMaxKmh, policyBand, safeSystemKmh, SURFACE_RANK, type Surface } from "./speed.js";
+import { DEFECT_CAP, DEFECT_WORDS, type BlockCondition, type RoadDefect } from "./seasons.js";
 import type {
   Block,
   BlockSignal,
@@ -151,19 +152,65 @@ export function blockVisibility(
   return { visM: worst.visM, evidence: worst.ids, lone };
 }
 
-function maxKmhFor(c: Corridor, state: SignalState, visM: number | null, now: number, hazardDistM: number | null = null): Record<VehicleKind, number | null> | null {
+/** IST night (18:00–06:00): unlit stretches matter only then. */
+const isNightIst = (t: number) => { const h = new Date(t + 5.5 * 3600_000).getUTCHours(); return h >= 18 || h < 6; };
+
+/** The firm cap for a vehicle kind from the road's defects, or Infinity. */
+export function defectCapKmh(defects: RoadDefect[] | undefined, kind: VehicleKind, now: number): number {
+  let cap = Infinity;
+  for (const d of defects ?? []) {
+    const p = DEFECT_CAP[d];
+    if (p.nightOnly && !isNightIst(now)) continue;
+    cap = Math.min(cap, kind === "two_wheeler" ? p.twoWheeler : ["truck", "bus", "tractor", "school_van"].includes(kind) ? p.heavy : p.light);
+  }
+  return cap;
+}
+
+function maxKmhFor(c: Corridor, state: SignalState, visM: number | null, now: number, hazardDistM: number | null = null, surface: Surface = "dry", defects?: RoadDefect[]): Record<VehicleKind, number | null> | null {
+  const out0 = maxKmhForWeather(c, state, visM, now, hazardDistM, surface);
+  if (!out0 || !defects?.length) return out0;
+  for (const k of KINDS) if (out0[k] != null) out0[k] = Math.min(out0[k]!, defectCapKmh(defects, k, now));
+  return out0;
+}
+
+function maxKmhForWeather(c: Corridor, state: SignalState, visM: number | null, now: number, hazardDistM: number | null = null, surface: Surface = "dry"): Record<VehicleKind, number | null> | null {
   if (state === "nodata") return null;
-  const posted = postedNow(c, now);
+  const p0 = postedNow(c, now);
+  // Never above the Safe System speed for the road type (70 on a two-way road with no median).
+  const posted = Object.fromEntries(KINDS.map((k) => [k, Math.min(p0[k], safeSystemKmh(c.layout))])) as Record<VehicleKind, number>;
   const out = {} as Record<VehicleKind, number | null>;
   for (const k of KINDS) {
     if (state === "hold") out[k] = null;
     else if (state === "danger") {
-      const adv = advisedMaxKmh(visM, k, posted[k]);
+      const adv = advisedMaxKmh(visM, k, posted[k], surface);
       out[k] = adv == null ? null : Math.min(adv, dangerCapKmh(hazardDistM));
-    } else out[k] = advisedMaxKmh(visM, k, posted[k]);
+    } else out[k] = advisedMaxKmh(visM, k, posted[k], surface);
   }
   return out;
 }
+
+/** Largest drop in advised speed from one block to the next when staging is on. */
+export const STEP_KMH = 20;
+
+/** The most cautious condition covering a block (worst surface, then lowest visibility cap). */
+export function conditionFor(conds: BlockCondition[] | undefined, kmStart: number, kmEnd: number, now: number): BlockCondition | null {
+  if (!conds?.length) return null;
+  const mid = (kmStart + kmEnd) / 2;
+  let best: BlockCondition | null = null;
+  for (const x of conds) {
+    if (x.until < now || mid < Math.min(x.fromKm, x.toKm) || mid > Math.max(x.fromKm, x.toKm)) continue;
+    if (!best) { best = x; continue; }
+    const worseSurface = SURFACE_RANK[x.surface] - SURFACE_RANK[best.surface];
+    const capA: number = x.visCapM ?? Infinity;
+    const capB: number = best.visCapM ?? Infinity;
+    const defects: RoadDefect[] = [...new Set([...(best.defects ?? []), ...(x.defects ?? [])])];
+    if (worseSurface > 0 || (worseSurface === 0 && capA < capB)) best = { ...x, visCapM: Math.min(capA, capB) === Infinity ? null : Math.min(capA, capB), defects };
+    else best = { ...best, ...(capA < capB ? { visCapM: capA } : {}), defects };
+  }
+  return best;
+}
+
+const SURFACE_WORDS: Record<Surface, string> = { dry: "", wet: "Wet road: braking takes 1.5–2× longer", snow: "Snow on the road: braking takes 3–4× longer", ice: "Black ice likely: braking takes 5–10× longer" };
 
 /**
  * Computes the signal of every block from fresh readings, applying asymmetric hysteresis:
@@ -224,7 +271,13 @@ export function computeSignals(
 
   const signals: BlockSignal[] = [];
   for (const b of blocks) {
-    const vis = blockVisibility(c, fresh, b, now, opts.visWindowMs);
+    const vis0 = blockVisibility(c, fresh, b, now, opts.visWindowMs);
+    const cond = conditionFor(opts.conditions, b.kmStart, b.kmEnd, now);
+    // A weather cap only ever lowers the visibility the block plans with.
+    const capped = cond?.visCapM != null && (vis0.visM == null || cond.visCapM < vis0.visM);
+    const vis = capped ? { ...vis0, visM: cond!.visCapM } : vis0;
+    const surface: Surface = cond?.surface ?? "dry";
+    const defects = (cond?.defects ?? []).filter((d) => !DEFECT_CAP[d].nightOnly || isNightIst(now));
     const inBlock = fresh.filter((r) => r.km >= b.kmStart && r.km < b.kmEnd && dirMatches(c, r, b.dir));
     const slowdown = inBlock.filter((r) => r.kind === "slowdown");
     const flowing = inBlock.filter((r) => r.kind === "flowing");
@@ -240,12 +293,19 @@ export function computeSignals(
     // who can see: an accepted visibility of 200 m or more, or a toll or patrol "road clear".
     const canSee = (vis.visM != null && vis.visM >= 200) || inBlock.some((r) => r.kind === "clear" && r.trust === "high");
 
+    const why = capped ? ` (${cond!.reason})` : "";
     if (band === "very_dense") {
       state = "hold";
-      reason = `Visibility under 50 m (${vis.visM} m): no speed number, hold and convoy at entry points`;
+      reason = `Visibility under 50 m (${vis.visM} m): no speed number, hold and convoy at entry points${why}`;
     } else if (band === "dense" || band === "moderate") {
       state = "slow";
-      reason = `Visibility about ${vis.visM} m`;
+      reason = `Visibility about ${vis.visM} m${why}`;
+    } else if (defects.length && KINDS.some((k) => defectCapKmh(defects, k, now) < (advisedMaxKmh(vis.visM, k, postedNow(c, now)[k], surface) ?? 0))) {
+      state = "slow";
+      reason = `${defects.map((d) => DEFECT_WORDS[d].en).join(", ")} (${cond!.reason})`;
+    } else if (surface !== "dry" && KINDS.some((k) => (advisedMaxKmh(vis.visM, k, postedNow(c, now)[k], surface) ?? 0) < (advisedMaxKmh(vis.visM, k, postedNow(c, now)[k]) ?? 0))) {
+      state = "slow";
+      reason = `${SURFACE_WORDS[surface]} (${cond!.reason})`;
     } else if (vis.lone && (vis.visM == null || vis.visM >= 200)) {
       state = "slow";
       reason = `One report of about ${vis.lone.visM} m visibility (unconfirmed; a second report confirms it)`;
@@ -325,7 +385,7 @@ export function computeSignals(
       kmStart: b.kmStart,
       kmEnd: b.kmEnd,
       state,
-      maxKmh: maxKmhFor(c, state, vis.visM ?? (state === "slow" && vis.lone ? Math.max(50, vis.lone.visM) : null), now, hazardDistM),
+      maxKmh: maxKmhFor(c, state, vis.visM ?? (state === "slow" && vis.lone ? Math.max(50, vis.lone.visM) : null), now, hazardDistM, surface, defects),
       visM: vis.visM,
       hazardKm,
       hazardDistM,
@@ -333,7 +393,54 @@ export function computeSignals(
       evidence: [...new Set(evidence)],
       dataAt: evidenceTimes.length ? Math.max(...evidenceTimes) : null,
       since: p && p.state === state ? p.since : now,
+      ...(surface !== "dry" ? { surface } : {}),
+      ...(defects.length ? { defects } : {}),
+      ...(cond && cond.season !== "clear" ? { season: cond.season } : {}),
     });
   }
+  if (opts.staged) stageDown(c, signals, now);
   return { corridorId: c.id, computedAt: now, signals, improving };
+}
+
+/**
+ * Staged step-down (weather-responsive speed limits lose compliance on big single drops, e.g. Wyoming
+ * I-80): walking against the direction of travel, no block may advise more than STEP_KMH above the
+ * block after it. A clear block that gets eased becomes "slow" and says what is ahead: drivers still
+ * in clear air hear "fog bank in 2 km" before they meet it (the Tennessee I-75 lesson).
+ */
+export function stageDown(c: Corridor, signals: BlockSignal[], now: number) {
+  const posted = postedNow(c, now);
+  for (const dir of ["up", "down"] as Dir[]) {
+    // In travel order: "up" travels with increasing index.
+    const seq = signals.filter((s) => s.dir === dir).sort((a, b) => (dir === "up" ? a.index - b.index : b.index - a.index));
+    let next: Record<VehicleKind, number> | null = null;
+    let worst: { at: number; what: string } | null = null;
+    for (let i = seq.length - 1; i >= 0; i--) {
+      const s = seq[i];
+      const own: Record<VehicleKind, number> = {} as Record<VehicleKind, number>;
+      for (const k of KINDS) {
+        const v = s.state === "hold" ? 0 : s.state === "nodata" ? posted[k] : (s.maxKmh?.[k] ?? 0);
+        own[k] = v;
+      }
+      if (s.state !== "clear" && s.state !== "nodata") worst = { at: i, what: s.state === "hold" ? "hold (visibility under 50 m)" : s.reason.split(" (")[0] };
+      if (next && (s.state === "clear" || s.state === "slow")) {
+        let eased = false;
+        const max = { ...(s.maxKmh ?? posted) } as Record<VehicleKind, number | null>;
+        for (const k of KINDS) {
+          const cap = Math.max(next[k] + STEP_KMH, 20);
+          if (own[k] > cap) { max[k] = cap; own[k] = cap; eased = true; }
+        }
+        if (eased) {
+          const distKm = worst ? Math.max(1, worst.at - i) : 1;
+          s.maxKmh = max;
+          s.ahead = { distKm, what: worst?.what ?? "slower stretch" };
+          if (s.state === "clear") {
+            s.state = "slow";
+            s.reason = `Easing down: ${s.ahead.what} in ${distKm} km`;
+          }
+        }
+      }
+      next = own;
+    }
+  }
 }

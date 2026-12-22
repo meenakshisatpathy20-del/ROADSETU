@@ -7,6 +7,7 @@ import { WinterScene } from "../components/WinterScene";
 import { Hotspots } from "../components/Hotspots";
 import { Loading } from "../components/Loading";
 import { GAPS } from "../gaps";
+import { CrewCard } from "../components/Crew";
 
 const TRUST: Record<string, string> = { patrol: "high", toll: "high", camera: "high", driver_voice: "medium", phone_camera: "medium", phone_line: "medium", roadside_post: "medium", auto_flare: "medium", probe: "medium", nowcast: "low" };
 
@@ -244,6 +245,7 @@ export function Control() {
                 )}
               </div>
             )}
+            <CrewCard crew={state.crew} demoSeason={state.demoSeason} act={act} terrain={state.corridor.terrain ?? (state.corridor.hill ? "hill" : "plains")} corridorId={state.corridor.id} openRoad={(id) => ensureSandbox(world, setWorld, id).then(() => undefined)} />
             <FusionCard world={world} computedAt={state.snapshot.computedAt} />
             <AIScenario world={world} state={state} setWorld={setWorld} store={scenario} />
             {state.posts && state.posts.length > 0 && <Posts state={state} act={act} />}
@@ -691,9 +693,16 @@ const STATUS_SAY: Record<Modality["status"], string> = { elevated: "risk rising"
  * Multi-modal AI fusion: four kinds of evidence (weather ML, camera CV, vehicle physics, human sensors),
  * which agree, and a two-sentence brief. The model may word the brief; the rules count, check and set speeds.
  */
+/** Human name for a model id: Azure deployment or local model. */
+export function modelName(id: string) {
+  if (/gpt-?4\.?1-?mini|gpt-41-mini/i.test(id)) return "GPT-4.1-mini (Azure OpenAI)";
+  if (/qwen2\.5:3b/i.test(id)) return "Qwen 2.5 3B (our server)";
+  return id;
+}
+
 function FusionCard({ world, computedAt }: { world: string; computedAt: number }) {
   const [f, setF] = useState<FusionView | null>(null);
-  const [ai, setAi] = useState<{ online: boolean; latencyMs: number } | null>(null);
+  const [ai, setAi] = useState<{ online: boolean; latencyMs: number; model?: string } | null>(null);
   const [last, setLast] = useState(0);
   useEffect(() => {
     if (Date.now() - last < 15_000 && f) return;
@@ -710,7 +719,7 @@ function FusionCard({ world, computedAt }: { world: string; computedAt: number }
       <div className="pipe">
         <span className={`pipe-b ${vision?.status === "no_data" ? "idle" : "on"}`} title="packages/brain/src/visibility.ts, runs on the phone">📷 Edge CV · dark-channel haze, Koschmieder β · {vision?.status === "no_data" ? "waiting for a camera reading" : "reading"}</span>
         <span className={`pipe-b ${weather?.status === "no_data" ? "idle" : "on"}`} title="apps/server/ml: logistic regression on airport METARs">🌫️ Predictive ML · fog forecaster, AUC 0.96 on unseen winters · {weather?.status === "no_data" ? "no weather yet" : "live"}</span>
-        <span className={`pipe-b ${ai?.online ? "on" : "idle"}`} title="Grounded LLM: words only; km and numbers fact-checked">🧠 Grounded LLM · Qwen 2.5 3B + physics lock · {ai?.online ? `live (${ai.latencyMs} ms)` : "rules writing"}</span>
+        <span className={`pipe-b ${ai?.online ? "on" : "idle"}`} title="Grounded LLM: words only; km and numbers fact-checked">🧠 Grounded LLM · {ai?.model ? modelName(ai.model) : "model"} + physics lock · {ai?.online ? `live (${ai.latencyMs} ms)` : "rules writing"}</span>
       </div>
       {!f ? (
         <Loading rows={1} label="Fusing weather, camera, vehicle and human reports…" />
@@ -727,7 +736,7 @@ function FusionCard({ world, computedAt }: { world: string; computedAt: number }
           <p className="agree" data-agree={f.agreement.agree}><b>{f.agreement.label}</b> · agreement {Math.round(f.aiConfidence * 100)}%</p>
           <p className="brief" data-by={f.by}>{f.corridorRiskBrief}</p>
           <p className="note" style={{ margin: 0 }}>
-            {f.by === "model" ? "✍️ Brief worded by Qwen 2.5 3B on our server; every km and number in it was checked against the facts." : "Brief written by the rules."}
+            {f.by === "model" ? `✍️ Brief worded by ${ai?.model ? modelName(ai.model) : "the language model"}; every km and number in it was checked against the facts.` : "Brief written by the rules."}
             {f.note ? ` ${f.note}` : ""} Speeds: {f.speedAuthority}.
           </p>
         </>
@@ -764,7 +773,7 @@ function AIScenario({ world, state, setWorld, store }: { world: string; state: W
       const show = (a: Ans, wait?: string) => `${a.answer}${a.note ? ` (${a.note})` : ""} · tools: ${a.used.join(", ")}${wait ?? ""}`;
       const fast = await post<Ans>("/api/agent", { world: id, staffCode: code, question, useModel: false });
       const live = !!(await get<{ online: boolean }>("/api/health/ai").catch(() => null))?.online;
-      add("3", "🤖 Setu agent · answered by the rules", show(fast, live ? " · Qwen 2.5 3B is now wording it on the server…" : ""));
+      add("3", "🤖 Setu agent · answered by the rules", show(fast, live ? " · the language model is now wording it…" : ""));
       setBusy(false);
       if (!live) return;
       const a = await post<Ans>("/api/agent", { world: id, staffCode: code, question }).catch(() => null);
@@ -772,7 +781,7 @@ function AIScenario({ world, state, setWorld, store }: { world: string; state: W
         ...x,
         steps: x.steps.map((st) =>
           st.k !== "3" ? st : a?.by === "model"
-            ? { k: "3", text: "🤖 Setu agent · worded by Qwen 2.5 3B, fact-checked", sub: show(a) }
+            ? { k: "3", text: "🤖 Setu agent · worded by the language model, fact-checked", sub: show(a) }
             : { k: "3", text: "🤖 Setu agent · answered by the rules", sub: show(fast, " · the model's wording did not pass the fact check, so the rules' answer stands") },
         ),
       }));

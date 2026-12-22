@@ -16,6 +16,7 @@ import {
   CORRIDORS,
   detectSuddenStop,
   probeReadings,
+  detectBumps,
   tailLightMessage,
   aheadNote,
   stopAdvice,
@@ -36,6 +37,7 @@ import {
   type StopAdvice,
   virtualTailLight,
   type BlockSignal,
+  type BlockCondition,
   type CabMessage,
   type Corridor,
   type Dir,
@@ -303,6 +305,17 @@ export class World {
   feedback: TripFeedback[] = [];
   fogWatchActive = true;
   /**
+   * Weather on stretches of the road (all seasons): from the rules, or from the Setu Crew after the
+   * guard checked that each one only lowers speeds. Each expires on its own.
+   */
+  conditions: BlockCondition[] = [];
+  /** A demo season set from the control room (labelled demo everywhere), or null for live weather. */
+  demoSeason: string | null = null;
+  /** The Setu Crew's last run, with its step-by-step trace, for the control room. */
+  lastCrew: import("./crew.js").CrewRun | null = null;
+  /** Free-text notes from roadside posts, patrol and drivers, for the Conditions agent to read. */
+  roadNotes: { at: number; km: number; dir: Dir; text: string; from: string }[] = [];
+  /**
    * Roadside posts: fixed reporters the road authority registers once (a petrol pump, a dhaba, a
    * school, a panchayat office) with their km and phone number. On a quiet rural road they are the
    * reporters who are always there; they text from any basic phone. Each counts as one medium-trust
@@ -403,6 +416,7 @@ export class World {
     if (p.samples?.length) {
       const hist = [...(this.motion.get(p.vehicleId) ?? []), ...p.samples].filter((s) => s.t >= at - 10_000);
       this.motion.set(p.vehicleId, hist);
+      if (!p.simulated) this.noteBumps(p.vehicleId, p.km, p.dir, p.samples, at);
       const stop = detectSuddenStop(this.corridor, p.km, hist, p.kind);
       const alreadyFlared = this.readings.some((r) => r.source === "auto_flare" && r.senderId === p.vehicleId && at - r.at < 5 * 60_000);
       if (stop && !alreadyFlared) {
@@ -422,8 +436,11 @@ export class World {
     // parked, not queued: it must not turn its block into a "slowdown". A queue creeps and restarts.
     const probes = probeReadings(this.corridor, [...this.positions.values()].filter((p) => !this.isParked(p.vehicleId, now)), now);
     const before = new Map(this.snapshot.signals.map((s) => [s.blockId, s.state]));
+    this.conditions = this.conditions.filter((x) => x.until > now);
     this.snapshot = computeSignals(this.corridor, [...this.readings, ...probes], now, this.snapshot, {
       fogWatchActive: this.fogWatchActive,
+      conditions: [...this.conditions, ...this.sensorConditions(now)],
+      staged: true,
     });
     for (const s of this.snapshot.signals) {
       const was = before.get(s.blockId);
@@ -906,6 +923,10 @@ export class World {
     this.visAsk.clear();
     this.visAnswer.clear();
     this.tracks.clear();
+    this.conditions = [];
+    this.demoSeason = null;
+    this.roadNotes = [];
+    this.lastCrew = null;
     this.snapshot = computeSignals(this.corridor, [], this.clock(), undefined, { fogWatchActive: this.fogWatchActive });
     this.log("system", "World reset");
     this.recompute();
@@ -1034,6 +1055,7 @@ export class World {
     const phone = from.replace(/\D/g, "").slice(-10);
     const post = this.posts.find((x) => x.phone === phone);
     if (!post) return null;
+    if (!/^\s*[123]\s*$/.test(text)) this.addNote(post.km, "up", text, post.name);
     post.lastAt = this.clock();
     post.lastText = text.slice(0, 60);
     this.monthOf(post);
@@ -1065,6 +1087,51 @@ export class World {
     if (visM != null) reading = this.addReading({ kind: "visibility", source: "roadside_post", senderId: sender, km: post.km, dir: "up", visM }) ?? reading;
     const what = [stopped ? "gaadi ruki" : "", visM != null ? `${visM} m` : ""].filter(Boolean).join(" + ");
     return { reply: `RoadSetu: dhanyavaad, ${post.name}. km ${post.km}: ${what} darj. Ek aur report milte hi peeche ki gaadiyon ko bataya jayega.`, reading, triage: t };
+  }
+
+  /** Keeps a free-text note (last 2 hours, at most 40) for the Conditions agent. */
+  addNote(km: number, dir: Dir, text: string, from: string) {
+    const now = this.clock();
+    this.roadNotes.push({ at: now, km, dir, text: text.slice(0, 200), from: from.slice(0, 40) });
+    this.roadNotes = this.roadNotes.filter((n) => now - n.at < 2 * 3600_000).slice(-40);
+  }
+
+  /** Replace the conditions of the given origins (rules, agent; sensors come from bumps); the engine recomputes at once. */
+  setConditions(list: BlockCondition[], by: BlockCondition["by"][] | "all") {
+    this.conditions = [...this.conditions.filter((x) => by !== "all" && !by.includes(x.by)), ...list];
+    this.recompute();
+  }
+
+  /**
+   * Bumps felt by real phones (never simulated vehicles), per block and carriageway: vehicle id → last
+   * time, kept 7 days. Road damage lasts; one vehicle counts once per block.
+   */
+  bumps = new Map<string, Map<string, number>>();
+  /** Distinct vehicles that must feel a bump in a block before it is marked potholed. */
+  static BUMP_VEHICLES = 3;
+
+  private noteBumps(vehicleId: string, km: number, dir: Dir, samples: MotionSample[], at: number) {
+    if (!detectBumps(samples).length) return;
+    const b = Math.floor((km - this.corridor.kmStart) / this.corridor.blockKm);
+    const key = `${this.corridor.layout === "two_way" ? "both" : dir}:${b}`;
+    const m = this.bumps.get(key) ?? new Map<string, number>();
+    const fresh = !m.has(vehicleId);
+    m.set(vehicleId, at);
+    this.bumps.set(key, m);
+    if (fresh && m.size === World.BUMP_VEHICLES) this.log("report", `Potholes: ${m.size} vehicles felt bumps at km ${(this.corridor.kmStart + b * this.corridor.blockKm).toFixed(0)}; speed capped there`);
+  }
+
+  /** Pothole conditions from the bump map. */
+  sensorConditions(now = this.clock()): BlockCondition[] {
+    const out: BlockCondition[] = [];
+    for (const [key, m] of this.bumps) {
+      for (const [v, t] of m) if (now - t > 7 * 86_400_000) m.delete(v);
+      if (m.size < World.BUMP_VEHICLES) continue;
+      const b = Number(key.split(":")[1]);
+      const fromKm = this.corridor.kmStart + b * this.corridor.blockKm;
+      out.push({ fromKm: fromKm + 0.01, toKm: fromKm + this.corridor.blockKm - 0.01, surface: "dry", visCapM: null, season: "clear", defects: ["potholes"], reason: `bumps felt by ${m.size} vehicles in the last 7 days`, by: "sensors", confidence: Math.min(0.95, 0.5 + 0.1 * m.size), until: now + 86_400_000 });
+    }
+    return out;
   }
 
   /** Adds one GPS step of a school van to its weekly figures. */
@@ -1173,6 +1240,10 @@ export class World {
       world: this.id,
       corridor: this.corridor,
       fogWatchActive: this.fogWatchActive,
+      conditions: [...this.conditions, ...this.sensorConditions()],
+      demoSeason: this.demoSeason,
+      crew: this.lastCrew,
+      roadNotes: this.roadNotes.slice(-10),
       snapshot: this.snapshot,
       vehicles: sim.map((p) => ({ id: p.vehicleId, kind: p.kind, km: p.km, dir: p.dir, speedKmh: Math.round(p.speedKmh), simulated: !!p.simulated })),
       audit: this.audit.slice(-60),

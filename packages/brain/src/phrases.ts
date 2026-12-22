@@ -1,3 +1,4 @@
+import { DEFECT_WORDS, type RoadDefect } from "./seasons.js";
 import { distanceAheadM, schoolHours } from "./corridor.js";
 import type { BlockSignal, SpeedZone, VehicleKind } from "./types.js";
 import type { TailLightAlert } from "./vehicles.js";
@@ -67,6 +68,23 @@ const KIND_WORD: Record<VehicleKind, Tr> = {
 const KIND_HI_SCRIPT: Record<VehicleKind, string> = { car: "गाड़ी", truck: "ट्रक", bus: "बस", two_wheeler: "दो-पहिया", tractor: "ट्रैक्टर", school_van: "स्कूल वैन" };
 
 /** The message for one vehicle in one block. `myKm` is where the vehicle is now. */
+const SURFACE_LINE: Record<"wet" | "snow" | "ice", { hi: string; en: string; pa: string; bn: string }> = {
+  wet: { hi: "सड़क गीली या फिसलन भरी", en: "Wet or slippery road", pa: "ਸੜਕ ਗਿੱਲੀ ਜਾਂ ਤਿਲਕਣ ਵਾਲੀ", bn: "রাস্তা ভেজা বা পিচ্ছিল" },
+  snow: { hi: "सड़क पर बर्फ़", en: "Snow on the road", pa: "ਸੜਕ ਉੱਤੇ ਬਰਫ਼", bn: "রাস্তায় বরফ" },
+  ice: { hi: "काली बर्फ़ हो सकती है · अचानक ब्रेक नहीं", en: "Black ice possible · no sudden braking", pa: "ਕਾਲੀ ਬਰਫ਼ ਹੋ ਸਕਦੀ ਹੈ · ਅਚਾਨਕ ਬ੍ਰੇਕ ਨਹੀਂ", bn: "কালো বরফ থাকতে পারে · হঠাৎ ব্রেক নয়" },
+};
+const DEFECT_SPOKEN_HI: Record<RoadDefect, string> = {
+  potholes: "Aage sadak mein gaddhe hain. ",
+  unpaved: "Aage kachchi sadak hai. ",
+  unmarked_breaker: "Aage bina nishaan ka speed breaker hai. ",
+  unlit: "Aage andheri sadak hai. ",
+};
+const SURFACE_SPOKEN_HI: Record<"wet" | "snow" | "ice", string> = {
+  wet: "Sadak geeli hai, brake der se lagega. ",
+  snow: "Sadak par barf hai. ",
+  ice: "Sadak par kaali barf ho sakti hai, achanak brake mat lagaiye. ",
+};
+
 export function cabMessage(sig: BlockSignal, kind: VehicleKind, myKm: number, lang: Lang): CabMessage {
   const max = sig.maxKmh?.[kind] ?? null;
   switch (sig.state) {
@@ -106,17 +124,22 @@ export function cabMessage(sig: BlockSignal, kind: VehicleKind, myKm: number, la
       return {
         state: "slow",
         title: L(lang, { hi: "धीरे", en: "Slow", pa: "ਹੌਲੀ", bn: "ধীরে" }),
-        line:
-          sig.visM != null
-            ? L(lang, { hi: `दृश्यता लगभग ${sig.visM} m`, en: `Visibility about ${sig.visM} m`, pa: `ਦਿੱਖ ਲਗਭਗ ${sig.visM} m`, bn: `দৃশ্যমানতা প্রায় ${sig.visM} m` })
-            : L(lang, { hi: "आगे धीमा यातायात", en: "Traffic slowing ahead", pa: "ਅੱਗੇ ਟ੍ਰੈਫ਼ਿਕ ਹੌਲੀ", bn: "সামনে যানবাহন ধীর" }),
+        line: sig.defects?.length && !sig.ahead && (sig.visM == null || sig.visM >= 200) && (!sig.surface || sig.surface === "dry")
+          ? L(lang, DEFECT_WORDS[sig.defects[0]])
+          : sig.ahead
+          ? L(lang, { hi: `${sig.ahead.distKm} km आगे खराब हालात · पहले से धीमे`, en: `Worse ahead in ${sig.ahead.distKm} km · easing down`, pa: `${sig.ahead.distKm} km ਅੱਗੇ ਮਾੜੇ ਹਾਲਾਤ · ਪਹਿਲਾਂ ਹੀ ਹੌਲੀ`, bn: `${sig.ahead.distKm} km সামনে খারাপ অবস্থা · আগে থেকেই ধীরে` })
+          : sig.surface && sig.surface !== "dry" && (sig.visM == null || sig.visM >= 200)
+            ? L(lang, SURFACE_LINE[sig.surface])
+            : sig.visM != null
+              ? L(lang, { hi: `दृश्यता लगभग ${sig.visM} m`, en: `Visibility about ${sig.visM} m`, pa: `ਦਿੱਖ ਲਗਭਗ ${sig.visM} m`, bn: `দৃশ্যমানতা প্রায় ${sig.visM} m` })
+              : L(lang, { hi: "आगे धीमा यातायात", en: "Traffic slowing ahead", pa: "ਅੱਗੇ ਟ੍ਰੈਫ਼ਿਕ ਹੌਲੀ", bn: "সামনে যানবাহন ধীর" }),
         big: null,
         maxKmh: max,
         spoken: L(lang, {
-          hi: `Dheere chalein. ${max ? `${hiNumber(max)} se zyada nahin.` : ""}`,
-          en: `Slow down. ${max ? `Not more than ${max}.` : ""}`,
-          pa: `ਹੌਲੀ ਚੱਲੋ। ${max ? `${max} ਤੋਂ ਵੱਧ ਨਹੀਂ।` : ""}`,
-          bn: `ধীরে চালান। ${max ? `${max}-এর বেশি নয়।` : ""}`,
+          hi: `${sig.ahead ? `${hiNumber(sig.ahead.distKm)} kilometre aage halaat kharab hain. ` : sig.surface && sig.surface !== "dry" ? SURFACE_SPOKEN_HI[sig.surface] : sig.defects?.length ? DEFECT_SPOKEN_HI[sig.defects[0]] : ""}Dheere chalein. ${max ? `${hiNumber(max)} se zyada nahin.` : ""}${kind === "two_wheeler" && (sig.surface === "ice" || sig.surface === "snow") ? " Pul par bike paidal le jaayein." : ""}`,
+          en: `${sig.ahead ? `Worse conditions in ${sig.ahead.distKm} kilometres. ` : sig.surface && sig.surface !== "dry" ? SURFACE_LINE[sig.surface].en + ". " : sig.defects?.length ? DEFECT_WORDS[sig.defects[0]].en + ". " : ""}Slow down. ${max ? `Not more than ${max}.` : ""}${kind === "two_wheeler" && (sig.surface === "ice" || sig.surface === "snow") ? " Walk the bike across bridges." : ""}`,
+          pa: `${sig.surface && sig.surface !== "dry" && !sig.ahead ? SURFACE_LINE[sig.surface].pa + "। " : ""}ਹੌਲੀ ਚੱਲੋ। ${max ? `${max} ਤੋਂ ਵੱਧ ਨਹੀਂ।` : ""}`,
+          bn: `${sig.surface && sig.surface !== "dry" && !sig.ahead ? SURFACE_LINE[sig.surface].bn + "। " : ""}ধীরে চালান। ${max ? `${max}-এর বেশি নয়।` : ""}`,
         }),
       };
     case "nodata":

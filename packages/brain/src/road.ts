@@ -100,3 +100,14 @@ export function directionOf(loc: Located, headingDeg: number | null, speedKmh: n
 
 /** Off the road if further than this from the centreline (a divided expressway is about 40 m wide). */
 export const OFF_ROAD_M = 120;
+
+/** The [lon, lat] point at a km along the line (for weather lookups along the road). */
+export function pointAtKm(line: RoadLine, ch: Chainage, km: number): [number, number] {
+  const m = Math.max(0, Math.min(ch.lengthM, (km - line.kmAtStart) * 1000));
+  let i = 1;
+  while (i < ch.cum.length - 1 && ch.cum[i] < m) i++;
+  const seg = ch.cum[i] - ch.cum[i - 1] || 1;
+  const t = (m - ch.cum[i - 1]) / seg;
+  const a = line.coords[i - 1], b = line.coords[i];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}

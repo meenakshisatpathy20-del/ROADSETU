@@ -190,9 +190,11 @@ const T: Record<Lang, typeof T_HI> = {
 
 
 /** Fixed voice intents, matched from what the driver says (Hindi, Hinglish or English). Never free text. */
-export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "confirm_crash" | "help" | "visibility" | null {
+export function matchIntent(text: string): "ack" | "ahead" | "report_stop" | "confirm_crash" | "help" | "visibility" | "road_defect" | null {
   const t = text.toLowerCase();
   if (isVisibilityReport(t)) return "visibility";
+  // Broken road: potholes, unpaved, unmarked breaker, slippery. Kept as a note for the Conditions agent.
+  if (/gaddh|gadd?he|गड्ढ|pothole|toot[iy] sadak|टूटी सड़क|kachch?i sadak|कच्ची सड़क|breaker|ब्रेकर|fisal|फिसल|ਟੋਏ|ਟੁੱਟੀ ਸੜਕ|গর্ত|ভাঙা রাস্তা/.test(t)) return "road_defect";
   // Hindi, Hinglish, English, Punjabi (ਗੁਰਮੁਖੀ) and Bengali (বাংলা).
   if (/accident|एक्सीडेंट|दुर्घटना|haan|हाँ|हां|ਹਾਦਸਾ|ਟੱਕਰ|ਐਕਸੀਡੈਂਟ|ਹਾਂ|দুর্ঘটনা|অ্যাক্সিডেন্ট|ধাক্কা|হ্যাঁ/.test(t)) return "confirm_crash";
   if (/madad|मदद|help|bachao|बचाओ|ਮਦਦ|ਬਚਾਓ|সাহায্য|বাঁচাও/.test(t)) return "help";
@@ -655,7 +657,7 @@ export function Cab() {
       if (vis != null) return answerVisibility(vis);
       if (answerMode) return notHeard();
       const hit = texts.map(matchIntent).find(Boolean);
-      if (hit) intent(hit);
+      if (hit) intent(hit, hit === "road_defect" ? { text: texts[0] } : {});
       else if (server.model.reachable)
         post<{ intent: string | null; visM: number | null }>("/api/voice/understand", { world, text: texts[0] })
           .then((r) => (r.intent === "visibility" && r.visM ? answerVisibility(r.visM) : r.intent ? intent(r.intent) : setReply(L(lang, { hi: `समझ नहीं आया: “${texts[0]}”. कहें: “आगे क्या है?”`, en: `Didn't catch that: “${texts[0]}”. Say “what's ahead?”`, pa: `ਸਮਝ ਨਹੀਂ ਆਇਆ: “${texts[0]}”। ਕਹੋ: “ਅੱਗੇ ਕੀ ਹੈ?”`, bn: `বুঝতে পারিনি: “${texts[0]}”। বলুন: “সামনে কী আছে?”` }))))
