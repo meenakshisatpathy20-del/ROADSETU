@@ -2,7 +2,7 @@
 
 **RoadSetu · जहाँ नज़र रुके, वहाँ सेतु देखे।** *Where your sight ends, Setu sees for you.*
 
-*Railway-style 1 km block signals and a live safe speed for highways and rural roads, all year, with a winter fog mode. Hindi, English, Punjabi and Bengali. The rules decide; open AI on our own server senses, forecasts and proposes; a person approves anything public.*
+*Railway-style 1 km block signals and a live safe speed for highways and rural roads, in every season: fog, rain, ice, snow, dust, night and broken roads. Hindi, English, Punjabi and Bengali. Physics sets every speed; AI agents sense, forecast and propose; a person approves anything public.*
 
 **Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** [watch on Google Drive](https://drive.google.com/file/d/1F7cKtz4rdx4PjE4y7R_RbAbQfCCRinfI/view?usp=sharing) · **Pitch deck:** [open on Google Drive](https://drive.google.com/file/d/1kHdOkBu-O4Drg9mp4wBMBlMiplMswqrz/view?usp=sharing) · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
 
@@ -61,7 +61,7 @@ This post walks through what the driver and the road authority see, how it is bu
 |---|---|---|
 | 🚚 **Ramesh, truck driver** | **Too many voices.** A voice every km for 200 km gets muted in 15 minutes. | It speaks only when something changes: a new speed, a hazard ahead, a zone 500 m away, or over-speeding for 4 s (at most once every 30 s). A steady green road stays silent. **🔕 Quiet mode** goes further: routine updates only flash on screen; warnings and hazards are still spoken. |
 | | **Battery, and phone calls.** A screen kept awake drains the battery, and a call hides the page. | **🔋 Audio-only** switches to a black screen while the voice keeps going. It turns on by itself when the battery falls to 20% and the phone is not charging. After a call, RoadSetu takes the screen lock back and repeats the current instruction once. |
-| | **He won't install an app for one road.** He already runs maps, FASTag and music. | **He doesn't have to.** Any app he already opens can ask for the safe speed at his spot: `GET /api/speed?km=127.4&dir=down&kind=truck`, or `?lat=…&lon=…` (matched to the road line). Digital signboards and gantries read `/api/feed`. Public alerts are CAP 1.2, the format SACHET cell broadcast takes. Integration with NHAI's Rajmargyatra, Mappls or a fleet tracker is a pilot conversation; it has **not** been done. |
+| | **He won't install an app for one road.** He already runs maps, FASTag and music. | **He doesn't have to.** Any app he already opens can ask for the safe speed at his spot: `GET /api/speed?km=127.4&dir=down&kind=truck`, or `?lat=…&lon=…` (matched to the road line). Digital signboards and gantries read `/api/feed`. Public alerts are CAP 1.2, the format SACHET cell broadcast takes (India's cell broadcast went live nationwide on 2 May 2026). Integration with NHAI's Rajmargyatra, Mappls or a fleet tracker is a pilot conversation; it has **not** been done. |
 | 🏪 **Dhaba owner, roadside post** | **No reason to text after day 3.** They won't remember `DHUND 50` every foggy morning. | **RoadSetu asks them.** When the fog forecaster sees dense fog likely, or fog watch is turned on, each post gets one SMS: *"…ke paas dhund hai? 1 = saaf, 2 = halki, 3 = ghani"*. A one-digit reply is enough. Posts are asked at most once every 6 hours. Each post's monthly count ("12 reports · 9 confirmed by another source") is shown in Setu Control as thanks for the panchayat and the district road safety committee. Real texts need an SMS gateway (`SMS_OUTBOUND_URL`); the demo shows them in an outbox. Paid incentives are a pilot decision. |
 | 🖥️ **Control-room officer** | **Fear of blame.** They won't approve a public alert if a false alarm lands on them. | **[SOP RS-ALERT-01](docs/SOP.md)** is on the approval screen. They tick two required checks (two independent sources agree; the alert is advisory, expires in 20 min and will be withdrawn), plus an optional "patrol asked to verify", and can add their officer ID. The checklist is written into the audit log with the approval. The server refuses a public alert without it. The SOP is a draft for the authority to adopt; it is not a legal protection by itself. |
 
@@ -132,6 +132,17 @@ Every speed on the cab says what it rests on, in one line:
 
 ![Three roadside gantries before a stopped vehicle: 60 and 50 in fog, then 40, then 30](docs/img/boards.png)
 
+
+### Every season, every road: Setu Crew (new)
+
+| | |
+|---|---|
+| 🤖 **Four AI agents** on Azure OpenAI (GPT-4.1-mini) | **Conditions** reads live weather and people's words (*"pul pe paala"*, *"gaddhe hain"*) and places wet, snow, ice, fog, dust and road damage on kilometres · **Verifier** may only remove · **Dispatcher** proposes patrols, school notices, roadside questions · **Messenger** drafts Hindi and English; any number not from the engine falls back to a template |
+| 🛡️ **Code decides** | A guard blocks anything outside the road, any number not in the facts, anything less cautious than the weather rules. One anonymous voice cannot mark potholes: it needs a second driver, a roadside post or **3 phones that felt the jolt**. The engine turns what passes into a speed per vehicle (stopping distance with that surface's grip, Safe System limits, IMD fog bands): **an agent can lower a speed, never raise one** |
+| ⏱ **Runs on its own** | Live weather every 20 min, and about 2 min after a new road report, without an officer pressing a button. It only proposes. |
+| 🛣️ **Five road types** | Yamuna Expressway, Shamli rural highway, Manali → Atal Tunnel (hill), Khandala (ghat), Jaisalmer (desert) |
+| 📊 **Measured, not claimed** ([AI Scorecard](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com/scorecard)) | Every case run 3 times and counted right only if all 3 are: **32/34 with the agents vs 19/34 rules alone**; held-out cases **10/11**; **3/3 real incidents rebuilt** from archived airport weather (Yamuna pile-up 16 Dec 2025, Atal Tunnel black ice Dec 2026, Mumbai–Pune ghat landslide Jul 2026); **0 false alarms, 0 unsafe outputs reached drivers**; median 5.8 s per run. 31 of 34 cases are written by us; every earlier, worse run stays on the page. |
+
 ### The AI: three models fused, the rules locked
 
 | | What it does | How well |
@@ -161,7 +172,7 @@ The header badge says live whether the model answers (**🧠 Qwen 2.5 3B Live (8
 |---|---|---|
 | **NHAI fog signboards** and loudspeakers at a few points | One fixed speed at a few points; nothing between them | A live speed for **every kilometre**, inside the cab |
 | **Map-app fog alerts** (Google Maps, since Oct 2024) | Anyone can report; no one confirms; no speed | Trust levels, a second driver, a speed and an expiry per km |
-| **Mappls** speed, curve and blackspot alerts | Fixed points; nothing about fog or a crash now | Live, verified, about what is ahead of you now |
+| **Mappls** speed, curve, blackspot and (in Bengaluru, 2025) pothole alerts | Mapped points; nothing about fog, ice or a crash now, and no speed per vehicle | Live, verified, about what is ahead of you now |
 | **Europe's C-ITS in-vehicle signage** | Radios in new cars and on the roadside | The same idea on any phone today; basic phones get the SMS |
 
 ## 3. How it works

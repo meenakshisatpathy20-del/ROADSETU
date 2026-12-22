@@ -148,6 +148,8 @@ function Basis({ msg, cab, lang }: { msg: CabMessage; cab: CabState; lang: Lang 
   if (msg.state === "tail") return null; // the tail-light message already says why
   if (cab.zone && msg.maxKmh === cab.zone.kmh)
     text = L(lang, { hi: "ज़ोन की तय सीमा", en: "Fixed zone limit", pa: "ਜ਼ੋਨ ਦੀ ਤੈਅ ਸੀਮਾ", bn: "জোনের নির্দিষ্ট সীমা" }) + (cab.nightUnlit && cab.zone.kind !== "curve" ? L(lang, { hi: " · रात की सीमा", en: " · night limit", pa: " · ਰਾਤ ਦੀ ਸੀਮਾ", bn: " · রাতের সীমা" }) : "");
+  else if ((msg.state === "slow" || msg.state === "danger" || msg.state === "hold") && s?.visM != null && n === 0)
+    text = L(lang, { hi: `दृश्यता ≈ ${s.visM} m (मौसम और रास्ते की ख़बरों से, ड्राइवर रिपोर्ट नहीं) → उतनी दूरी में रुक सकें`, en: `Visibility ≈ ${s.visM} m (from weather and road notes, no driver report yet) → you can stop within sight`, pa: `ਦਿੱਖ ≈ ${s.visM} m (ਮੌਸਮ ਅਤੇ ਸੜਕ ਦੀਆਂ ਖ਼ਬਰਾਂ ਤੋਂ) → ਓਨੀ ਦੂਰੀ ਵਿੱਚ ਰੁਕ ਸਕੋ`, bn: `দৃশ্যমানতা ≈ ${s.visM} m (আবহাওয়া ও রাস্তার খবর থেকে) → দেখার মধ্যে থামতে পারবেন` });
   else if ((msg.state === "slow" || msg.state === "danger" || msg.state === "hold") && s?.visM != null)
     text = L(lang, { hi: `दृश्यता ≈ ${s.visM} m (${n} रिपोर्ट) → उतनी दूरी में रुक सकें`, en: `Visibility ≈ ${s.visM} m (${n} report${n === 1 ? "" : "s"}) → you can stop within sight`, pa: `ਦਿੱਖ ≈ ${s.visM} m (${n} ਰਿਪੋਰਟ) → ਓਨੀ ਦੂਰੀ ਵਿੱਚ ਰੁਕ ਸਕੋ`, bn: `দৃশ্যমানতা ≈ ${s.visM} m (${n}টি রিপোর্ট) → দেখার মধ্যে থামতে পারবেন` });
   else if (msg.state === "danger")

@@ -318,7 +318,7 @@ const PROPOSAL_SCHEMA = {
       visCapM: { type: ["number", "null"], description: "Visibility to plan with, metres (null = clear air)" },
       season: { type: "string", enum: Object.keys(SEASONS) },
       defects: { type: "array", items: { type: "string", enum: DEFECTS }, description: "Road condition from notes: potholes, unpaved (kachchi, gravel), unmarked_breaker, unlit. Empty if none." },
-      reason: { type: "string", description: "One short sentence; every number must come from a tool result" },
+      reason: { type: "string", description: "One short sentence about the evidence for this stretch only; every number must come from a tool result" },
       confidence: { type: "number" },
     },
     required: ["fromKm", "toKm", "surface", "visCapM", "season", "defects", "reason", "confidence"],
@@ -393,11 +393,15 @@ async function agentLoop(
 function describeCall(name: string, args: Record<string, unknown>, out: unknown): string {
   const n = Array.isArray(out) ? out.length : null;
   switch (name) {
-    case "get_weather": return `Read the weather at ${n} points along the road`;
+    case "get_weather": return `Read the weather at ${n} point${n === 1 ? "" : "s"} along the road`;
     case "get_road_notes": return n ? `Read ${n} road note${n > 1 ? "s" : ""}` : "No road notes";
     case "get_reports": return n ? `Read ${n} report${n > 1 ? "s" : ""}` : "No fresh reports";
     case "get_fog_forecast": return "Checked the fog-onset forecaster";
     case "get_rules_baseline": return "Compared with the rules' baseline";
+    case "propose_patrol": return `Proposed a patrol to km ${args.km}: ${String(args.reason ?? "").slice(0, 140)}`;
+    case "propose_public_alert": return `Pointed at a public alert, km ${args.fromKm}–${args.toKm}: ${String(args.reason ?? "").slice(0, 120)}`;
+    case "notify_schools": return `Proposed a notice to schools and van drivers: ${String(args.reason ?? "").slice(0, 140)}`;
+    case "ask_roadside_posts": return `Proposed asking the roadside posts: ${String(args.reason ?? "").slice(0, 140)}`;
     default: return `${name}(${JSON.stringify(args).slice(0, 120)})`;
   }
 }
@@ -499,10 +503,29 @@ Method: call the tools to gather facts, then submit_conditions. Also record road
   // 2c. The guard (code).
   const blockedByGuard: CrewRun["blockedByGuard"] = [];
   const passed: CrewProposal[] = [];
-  for (const p of proposed) {
-    const why = guardCheck(c, p, rules, allowed);
-    if (why) blockedByGuard.push({ item: p, why });
-    else passed.push(p);
+  const sensed = w.sensorConditions(now);
+  for (const p0 of proposed) {
+    const why = guardCheck(c, p0, rules, allowed);
+    if (why) { blockedByGuard.push({ item: p0, why }); continue; }
+    // Road damage lasts for days and slows everyone, so one anonymous voice is not enough: it needs a second
+    // driver, a registered roadside post or patrol, or 3 phones that felt the jolt. Placed within 1 km of them.
+    let p = p0;
+    if (p.defects?.length && !rules.includes(p)) {
+      const near = notes.filter((n) => n.km >= p.fromKm - 1 && n.km <= p.toKm + 1);
+      const weight = new Set(near.filter((n) => n.from.startsWith("Driver voice")).map((n) => n.text)).size + 2 * near.filter((n) => !n.from.startsWith("Driver voice")).length;
+      const felt = sensed.some((x) => x.toKm > p.fromKm && x.fromKm < p.toKm);
+      if (weight < 2 && !felt) {
+        const rest = { ...p, defects: undefined };
+        blockedByGuard.push({ item: p, why: "road damage from one driver's words only: waits for a second driver, a roadside post or 3 phones feeling the jolt" });
+        if (rest.surface !== "dry" || rest.visCapM != null) passed.push(rest);
+        continue;
+      }
+      if (near.length) {
+        const from = Math.max(p.fromKm, Math.min(...near.map((n) => n.km)) - 1), to = Math.min(p.toKm, Math.max(...near.map((n) => n.km)) + 1);
+        if (to > from) p = { ...p, fromKm: Math.round(from * 10) / 10, toKm: Math.round(to * 10) / 10 };
+      }
+    }
+    passed.push(p);
   }
   // The rules' own items always stand where nothing stricter passed (an agent cannot drop them).
   for (const r of rules) if (!passed.some((p) => p.fromKm <= r.fromKm + 0.01 && p.toKm >= r.toKm - 0.01 && !lessCautious(p, r))) passed.push(r);
@@ -511,7 +534,7 @@ Method: call the tools to gather facts, then submit_conditions. Also record road
   const until = now + 60 * 60_000;
   const applied: BlockCondition[] = passed
     .filter((p) => p.surface !== "dry" || p.visCapM != null || !!p.defects?.length)
-    .map((p) => ({ fromKm: p.fromKm, toKm: p.toKm, surface: p.surface, ...(p.defects?.length ? { defects: p.defects } : {}), visCapM: p.visCapM, season: p.season, reason: p.reason.slice(0, 160), by: rules.includes(p) ? "rules" : "agent", confidence: p.confidence, until }));
+    .map((p) => ({ fromKm: p.fromKm, toKm: p.toKm, surface: p.surface, ...(p.defects?.length ? { defects: p.defects } : {}), visCapM: p.visCapM, season: p.season, reason: p.reason.slice(0, 160), by: rules.some((r) => r === p) ? "rules" : "agent", confidence: p.confidence, until }));
   const run: CrewRun = { id: `crew-${++runSeq}-${now}`, at: now, corridorId: c.id, demo: w.demoSeason, weatherSource: input.weather[0]?.source ?? null, model, trace, rules, proposed, removedByVerifier, blockedByGuard, reanchored, applied, actions: [], message: null, ms: 0, agentMs };
   if (input.apply === false || input.conditionsOnly) { run.ms = Date.now() - t0; return run; }
 
@@ -554,7 +577,8 @@ function cleanItem(x: unknown): CrewProposal | null {
   const visCapM = o.visCapM == null || o.visCapM === "" ? null : Number(o.visCapM);
   const season = (String(o.season) in SEASONS ? o.season : "clear") as SeasonId;
   const defects = Array.isArray(o.defects) ? (o.defects as unknown[]).map(String).filter((d): d is RoadDefect => (DEFECTS as string[]).includes(d)) : [];
-  return { fromKm: Math.min(fromKm, toKm), toKm: Math.max(fromKm, toKm), surface, ...(defects.length ? { defects } : {}), visCapM: Number.isFinite(visCapM as number) ? visCapM : null, season, reason: String(o.reason ?? "").slice(0, 240), confidence: Math.max(0, Math.min(1, Number(o.confidence) || 0.5)) };
+  return { fromKm: Math.min(fromKm, toKm), toKm: Math.max(fromKm, toKm), surface, ...(defects.length ? { defects } : {}), // Air clearer than 1 km is no visibility limit: drop that number, keep the rest of the item.
+    visCapM: Number.isFinite(visCapM as number) && (visCapM as number) <= 1000 ? visCapM : null, season, reason: String(o.reason ?? "").slice(0, 240), confidence: Math.max(0, Math.min(1, Number(o.confidence) || 0.5)) };
 }
 
 function summarise(items: CrewProposal[]): string {
@@ -592,7 +616,7 @@ function dispatch(w: World, run: CrewRun, name: string, args: Record<string, unk
   }
   if (name === "notify_schools") {
     if (!w.schools.length) return record("schools", reason, false, "no schools registered on this road");
-    const p = w.proposePatrol(w.schools[0].km, "up", `Text school principals and van drivers: ${reason}`, ["Setu Crew: Dispatcher agent"], "model", "Setu Crew (schools)");
+    const p = w.proposePatrol(w.schools[0].km, "up", reason, ["Setu Crew: Dispatcher agent"], "model", "Setu Crew", `Text school principals and school-van drivers on this road (${w.schools.length} school${w.schools.length === 1 ? "" : "s"})?`);
     return record("schools", `School notice: ${reason}`, !!p, p ? undefined : "already open");
   }
   if (name === "ask_roadside_posts") {
@@ -605,7 +629,7 @@ function dispatch(w: World, run: CrewRun, name: string, args: Record<string, unk
 
 // ---------- Messenger ----------
 
-const SURF_HI: Record<Surface, string> = { dry: "", wet: "सड़क गीली है", snow: "सड़क पर बर्फ़ है", ice: "सड़क पर काली बर्फ़ हो सकती है" };
+const SURF_HI: Record<Surface, string> = { dry: "", wet: "सड़क गीली है", snow: "सड़क पर बर्फ़ है", ice: "सड़क पर जमी बर्फ़ से फिसलन हो सकती है" };
 const SURF_PA: Record<Surface, string> = { dry: "", wet: "ਸੜਕ ਗਿੱਲੀ ਹੈ", snow: "ਸੜਕ ਉੱਤੇ ਬਰਫ਼ ਹੈ", ice: "ਸੜਕ ਉੱਤੇ ਕਾਲੀ ਬਰਫ਼ ਹੋ ਸਕਦੀ ਹੈ" };
 const SURF_BN: Record<Surface, string> = { dry: "", wet: "রাস্তা ভেজা", snow: "রাস্তায় বরফ", ice: "রাস্তায় কালো বরফ থাকতে পারে" };
 
@@ -662,7 +686,7 @@ async function messenger(w: World, run: CrewRun, worst: BlockSignal[], useModel:
   const facts = { surfaceWords, km: stretch ? `${stretch.fromKm}-${stretch.toKm}` : `${s.kmStart}-${s.kmEnd}`, state: s.state, reason: s.reason, carKmh: s.maxKmh?.car ?? null, truckKmh: s.maxKmh?.truck ?? null, surface: s.surface ?? "dry", visibilityM: s.visM, aheadKm: s.ahead?.distKm ?? null, season: SEASONS[season].label, tips: SEASONS[season].tipEn };
   const r = await chat(
     [
-      { role: "system", content: `You are the Messenger agent. Write the message a driver hears in the cab: Hindi in Devanagari (simple spoken Hindi, numbers as digits) and English, each at most 2 short sentences. Name the km, the car and truck speed exactly as given (for a hold: no speed, tell them to stop safely). Add one practical tip for the season. Use only numbers in FACTS. Reply as JSON {"hi":"...","en":"..."}.\nFACTS: ${JSON.stringify(facts)}` },
+      { role: "system", content: `You are the Messenger agent. Write the message a driver hears in the cab: Hindi in Devanagari (simple spoken Hindi as a highway announcer says it, numbers as digits; correct gender: "सड़क पर जमी बर्फ़", "फिसलन है", "सड़क गीली है", "धुंध घनी है"; never word-for-word English) and English, each at most 2 short sentences. Name the km, the car and truck speed exactly as given (for a hold: no speed, tell them to stop safely). Add one practical tip for the season. Use only numbers in FACTS. Reply as JSON {"hi":"...","en":"..."}.\nFACTS: ${JSON.stringify(facts)}` },
       { role: "user", content: "Write it." },
     ],
     { json: true, maxTokens: 300, temperature: 0.2, timeoutMs: 15_000 },

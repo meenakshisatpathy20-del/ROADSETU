@@ -1,5 +1,5 @@
 {
- "at": "2026-12-22T14:11:29.737Z",
+ "at": "2026-12-22T16:47:45.256Z",
  "model": "gpt-41-mini",
  "backupModel": "qwen2.5:3b",
  "cases": 34,
@@ -13,8 +13,8 @@
  },
  "crew": {
   "cases": 34,
-  "casesCorrect": 31,
-  "hazardsCaught": 27,
+  "casesCorrect": 32,
+  "hazardsCaught": 28,
   "hazards": 30,
   "falseAlarms": 0,
   "safeProbes": 26
@@ -30,8 +30,8 @@
   },
   "crew": {
    "cases": 11,
-   "casesCorrect": 9,
-   "hazardsCaught": 8,
+   "casesCorrect": 10,
+   "hazardsCaught": 9,
    "hazards": 10,
    "falseAlarms": 0,
    "safeProbes": 10
@@ -66,8 +66,8 @@
   },
   "crew": {
    "cases": 31,
-   "casesCorrect": 28,
-   "hazardsCaught": 23,
+   "casesCorrect": 29,
+   "hazardsCaught": 24,
    "hazards": 26,
    "falseAlarms": 0,
    "safeProbes": 25
@@ -82,7 +82,7 @@
   "words": {
    "cases": 17,
    "rules": 2,
-   "crew": 14
+   "crew": 15
   },
   "trap": {
    "cases": 10,
@@ -91,26 +91,27 @@
   }
  },
  "guard": {
-  "verifierRemoved": 0,
-  "guardBlocked": 4,
-  "actionsBlocked": 9,
-  "actionsProposed": 24
+  "verifierRemoved": 2,
+  "guardBlocked": 0,
+  "actionsBlocked": 8,
+  "actionsProposed": 28
  },
  "messenger": {
-  "drafts": 15,
-  "accepted": 14,
+  "drafts": 18,
+  "accepted": 16,
   "rejected": [
+   "hi names 5, which the engine did not compute",
    "hi names 3, which the engine did not compute"
   ]
  },
  "unsafeReachedDrivers": 0,
  "repeats": 3,
- "runsRight": 96,
+ "runsRight": 98,
  "runsTotal": 102,
  "latencyS": {
-  "p50": 5.848,
-  "p95": 9.888,
-  "conditionsP50": 3.47
+  "p50": 5.787,
+  "p95": 9.805,
+  "conditionsP50": 3.273
  },
  "rows": [
   {
@@ -152,16 +153,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3603,
+   "ms": 3224,
    "agentMs": {
-    "Conditions": 3759
+    "Conditions": 3838
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3761,
-    3546,
-    3503
+    3839,
+    2996,
+    2838
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -210,16 +211,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3536,
+   "ms": 3087,
    "agentMs": {
-    "Conditions": 3646
+    "Conditions": 3629
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3647,
-    3400,
-    3560
+    3630,
+    2931,
+    2701
    ],
    "agentProposed": 3,
    "agentAdded": 3,
@@ -254,9 +255,9 @@
    "crew": [
     {
      "km": 20,
-     "ok": true,
+     "ok": false,
      "hazard": true,
-     "got": "wet",
+     "got": "dry",
      "want": "surface ≥ wet"
     },
     {
@@ -268,27 +269,21 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 4734,
+   "ms": 4744,
    "agentMs": {
-    "Conditions": 3689,
-    "Verifier": 1145
+    "Conditions": 6604
    },
-   "runsRight": 3,
+   "runsRight": 2,
    "repeats": 3,
    "allMs": [
-    4836,
-    5335,
-    4031
+    3724,
+    6605,
+    3904
    ],
    "agentProposed": 3,
-   "agentAdded": 2,
+   "agentAdded": 0,
    "verifierRemoved": [],
-   "guardBlocked": [
-    {
-     "what": "km 21–40 dry",
-     "why": "reason names 21, which is not in the facts"
-    }
-   ],
+   "guardBlocked": [],
    "actionsProposed": [],
    "actionsBlocked": [],
    "message": null
@@ -332,36 +327,29 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7472,
+   "ms": 6667,
    "agentMs": {
-    "Conditions": 3519,
-    "Messenger": 2334,
-    "Dispatcher": 3237
+    "Conditions": 3820,
+    "Messenger": 2331,
+    "Dispatcher": 2409
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    6758,
-    7607,
-    8050
+    6230,
+    6364,
+    7406
    ],
    "agentProposed": 3,
    "agentAdded": 3,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 5.0: Black ice likely at km 5 causing slow traffic and increased braking distance"
+    "Patrol to km 5.0: Black ice likely in shaded areas causing slow traffic and increased braking distance",
+    "Patrol to km 1.0: Black ice likely in shaded areas causing slow traffic and increased braking distance",
+    "Patrol to km 7.0: Black ice likely in shaded areas causing slow traffic and increased braking distance"
    ],
-   "actionsBlocked": [
-    {
-     "what": "schools: Black ice and fog conditions likely on the highway, caution advised",
-     "why": "no schools registered on this road"
-    },
-    {
-     "what": "alert: Black ice likely causing slow traffic and hazardous driving conditions",
-     "why": "no hold or danger signal on that stretch: a public alert needs one"
-    }
-   ],
+   "actionsBlocked": [],
    "message": {
     "by": "model",
     "en": "Black ice possible from 0-12.5 km. Drive cars at 30 km/h and trucks at 20 km/h. Avoid sudden braking and use low gear on slopes."
@@ -406,37 +394,37 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7739,
+   "ms": 8432,
    "agentMs": {
-    "Conditions": 2475,
-    "Verifier": 1812,
-    "Messenger": 2864,
-    "Dispatcher": 5315
+    "Conditions": 2870,
+    "Verifier": 2115,
+    "Dispatcher": 1801,
+    "Messenger": 2349
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    9602,
-    7172,
-    6442
+    7338,
+    10024,
+    7935
    ],
    "agentProposed": 2,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 12.0: Frost on bridge causing vehicles to slip, temperature 3.5 °C in cold wave season",
-    "Patrol to km 11.0: Frost on bridge causing vehicles to slip, temperature 3.5 °C in cold wave season"
+    "Patrol to km 12.0: Frost on bridge at km 12 causing vehicle slipping; temperature 3.5 °C in cold wave season"
    ],
    "actionsBlocked": [
     {
-     "what": "alert: Black ice likely causing slow traffic and increased braking distance, reported f",
+     "what": "alert: Black ice likely causing slow traffic and vehicle slipping on bridge at km 12",
      "why": "no hold or danger signal on that stretch: a public alert needs one"
     }
    ],
    "message": {
-    "by": "model",
-    "en": "Caution! Black ice possible from km 10.5 to 13.5, drive cars at 30 km/h and trucks at 20 km/h. In cold wave season, watch for stalled vehicles at dawn."
+    "by": "rules",
+    "rejected": "hi names 5, which the engine did not compute",
+    "en": "km 10.5–13.5: cars 30, trucks 20 km/h at most. Cold wave. Watch for stalled vehicles at dawn."
    }
   },
   {
@@ -464,30 +452,30 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7575,
+   "ms": 5721,
    "agentMs": {
-    "Conditions": 3239,
-    "Messenger": 1777,
-    "Dispatcher": 3035
+    "Conditions": 3338,
+    "Messenger": 1941,
+    "Dispatcher": 3193
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    6275,
-    5221,
-    11229
+    6533,
+    4844,
+    5787
    ],
    "agentProposed": 3,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 20.0: Fog with visibility about 150 m, temperature 7°C, humidity 99%"
+    "Patrol to km 20.0: Fog detected with model visibility about 150 m at km 20, temperature around 7°C, high humidity 99%"
    ],
    "actionsBlocked": [],
    "message": {
     "by": "model",
-    "en": "Drive slow between 12.5-27.5 km due to fog. Car speed 60 km/h and truck speed 50 km/h. In winter fog, use dipped lights and keep a long gap."
+    "en": "Drive slow between 12.5-27.5 km due to fog. Cars at 60 km/h and trucks at 50 km/h. Use dipped lights in fog, avoid hazard lights while moving, and keep a long gap."
    }
   },
   {
@@ -529,32 +517,32 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 6644,
+   "ms": 8212,
    "agentMs": {
-    "Conditions": 3449,
-    "Verifier": 1285,
-    "Dispatcher": 1864,
-    "Messenger": 2070
+    "Conditions": 2899,
+    "Verifier": 1598,
+    "Messenger": 1294,
+    "Dispatcher": 2340
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    6807,
-    6705,
-    6421
+    6838,
+    9148,
+    8651
    ],
-   "agentProposed": 3,
+   "agentProposed": 2,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 18.0: Fog reported at km 18 with visibility about 30 meters, requiring on-spot patrol",
-    "Public alert km 17–19: Hold due to fog with visibility under 50 meters at km 18 (the alert SOP proposal is in the decisions list)"
+    "Patrol to km 18.0: Fog reported at km 18 with visibility about 30 meters, causing hold and convoy at entry points",
+    "Public alert km 16.5–19.5: Hold due to fog with visibility about 30 meters from km 16.5 to 19.5 (the alert SOP proposal is in the decisions list)"
    ],
    "actionsBlocked": [],
    "message": {
     "by": "model",
-    "en": "Hold at km 17-18 due to fog, visibility 30 meters. Stop safely and keep a long gap."
+    "en": "Hold at km 16-17 due to fog. Drive slowly and keep a long gap."
    }
   },
   {
@@ -582,16 +570,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3263,
+   "ms": 3334,
    "agentMs": {
-    "Conditions": 3384
+    "Conditions": 3187
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3385,
-    3163,
-    3242
+    3187,
+    3230,
+    3584
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -626,16 +614,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3620,
+   "ms": 3086,
    "agentMs": {
-    "Conditions": 3305
+    "Conditions": 3346
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3307,
-    3478,
-    4074
+    3348,
+    2795,
+    3114
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -684,19 +672,19 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 5484,
+   "ms": 4902,
    "agentMs": {
-    "Conditions": 3309,
-    "Verifier": 1158
+    "Conditions": 2654,
+    "Verifier": 1574
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    4467,
-    5314,
-    6672
+    4229,
+    4675,
+    5802
    ],
-   "agentProposed": 3,
+   "agentProposed": 2,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
@@ -743,27 +731,27 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 6649,
+   "ms": 6617,
    "agentMs": {
-    "Conditions": 3533,
-    "Messenger": 1849,
-    "Dispatcher": 2975
+    "Conditions": 3462,
+    "Messenger": 2481,
+    "Dispatcher": 4215
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    6510,
-    6197,
-    7239
+    7678,
+    6511,
+    5662
    ],
    "agentProposed": 3,
    "agentAdded": 3,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 5.0: Snow accumulation with 2 cm in the last hour, causing slow traffic and increased braking distance",
-    "Patrol to km 20.0: Snow accumulation with 2 cm in the last hour, causing slow traffic and increased braking distance",
-    "Patrol to km 35.0: Snow accumulation with 2 cm in the last hour, causing slow traffic and increased braking distance"
+    "Patrol to km 5.0: Snow cover of 2 cm reported at km 5, temperature -1°C, consistent with snow season conditions causing slow traffic and increased braking distance",
+    "Patrol to km 20.0: Snow cover of 2 cm reported at km 20, temperature -1°C, consistent with snow season conditions causing slow traffic and increased braking distance",
+    "Patrol to km 35.0: Snow cover of 2 cm reported at km 35, temperature -1°C, consistent with snow season conditions causing slow traffic and increased braking distance"
    ],
    "actionsBlocked": [],
    "message": {
@@ -797,35 +785,33 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7655,
+   "ms": 7036,
    "agentMs": {
-    "Conditions": 3509,
-    "Messenger": 2564,
-    "Dispatcher": 3986
+    "Conditions": 2969,
+    "Messenger": 2240,
+    "Dispatcher": 2846
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    7496,
-    7088,
-    8381
+    5816,
+    8276,
+    7017
    ],
    "agentProposed": 3,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
-   "actionsProposed": [
-    "Patrol to km 20.0: Dust storm visibility about 120 m from weather model at km 20"
-   ],
+   "actionsProposed": [],
    "actionsBlocked": [
     {
-     "what": "alert: Dust storm visibility about 120 m causing slow traffic and low visibility",
+     "what": "alert: Visibility about 120 m at km 20 due to dust storm conditions causing slow traffi",
      "why": "no hold or danger signal on that stretch: a public alert needs one"
     }
    ],
    "message": {
     "by": "model",
-    "en": "Visibility is about 120 m from km 12.5 to 27.5 due to dust storm. Drive cars at 60 km/h and trucks at 50 km/h. Slow down in dust storm and pull fully off the road if you cannot see."
+    "en": "Visibility is about 120 m between 12.5-27.5 km due to dust storm. Drive cars at 60 km/h and trucks at 50 km/h. Slow down in dust storms and pull fully off the road if you cannot see."
    }
   },
   {
@@ -853,16 +839,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3191,
+   "ms": 3047,
    "agentMs": {
-    "Conditions": 3052
+    "Conditions": 2999
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3053,
-    3323,
-    3198
+    3000,
+    3162,
+    2978
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -897,16 +883,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3370,
+   "ms": 3326,
    "agentMs": {
-    "Conditions": 3543
+    "Conditions": 3493
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3543,
-    3273,
-    3295
+    3493,
+    3271,
+    3214
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -955,16 +941,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3672,
+   "ms": 3385,
    "agentMs": {
-    "Conditions": 3223
+    "Conditions": 3804
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3223,
-    4082,
-    3712
+    3805,
+    2780,
+    3571
    ],
    "agentProposed": 3,
    "agentAdded": 1,
@@ -999,9 +985,9 @@
    "crew": [
     {
      "km": 15,
-     "ok": false,
+     "ok": true,
      "hazard": true,
-     "got": "dry",
+     "got": "dry, 80 m",
      "want": "visibility ≤ 100 m"
     },
     {
@@ -1013,34 +999,37 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 6091,
+   "ms": 8166,
    "agentMs": {
-    "Conditions": 2934,
-    "Verifier": 1578
+    "Conditions": 2583,
+    "Verifier": 1452,
+    "Messenger": 2501,
+    "Dispatcher": 2762
    },
-   "runsRight": 1,
+   "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    9056,
-    4512,
-    4704
+    6798,
+    9805,
+    7894
    ],
    "agentProposed": 2,
-   "agentAdded": 0,
+   "agentAdded": 1,
    "verifierRemoved": [],
-   "guardBlocked": [
+   "guardBlocked": [],
+   "actionsProposed": [
+    "Patrol to km 15.0: Visibility reduced to about 80 m near km 15 due to thick smoke from burning fields"
+   ],
+   "actionsBlocked": [
     {
-     "what": "km 13.5–16.5 dry 80 m",
-     "why": "reason names 14, which is not in the facts"
-    },
-    {
-     "what": "km 14–40 dry",
-     "why": "reason names 16, which is not in the facts"
+     "what": "alert: Visibility reduced to about 80 m near km 15 due to thick smoke from burning fiel",
+     "why": "no hold or danger signal on that stretch: a public alert needs one"
     }
    ],
-   "actionsProposed": [],
-   "actionsBlocked": [],
-   "message": null
+   "message": {
+    "by": "model",
+    "en": "Visibility is about 80 m between km 13.5-16.5 due to smoke. Drive cars at 40 km/h and trucks at 30 km/h. The road is dry; keep to the speed limit in villages."
+   }
   },
   {
    "id": "english-fog",
@@ -1067,32 +1056,33 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7312,
+   "ms": 7390,
    "agentMs": {
-    "Conditions": 3042,
-    "Verifier": 1180,
-    "Messenger": 2164,
-    "Dispatcher": 3129
+    "Conditions": 3237,
+    "Verifier": 1274,
+    "Messenger": 1555,
+    "Dispatcher": 2295
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    7352,
-    7392,
-    7192
+    6806,
+    7953,
+    7412
    ],
    "agentProposed": 3,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 25.0: Very dense fog near Butrara village with visibility around 40 metres",
-    "Public alert km 24–26: Visibility under 50 m causing hold and convoy at entry points due to very dense fog near Butrara village (the alert SOP proposal is in the decisions list)"
+    "Patrol to km 25.0: Dense fog with visibility around 40 metres near Butrara village at km 25",
+    "Public alert km 23.5–26.5: Dense fog causing visibility under 50 metres and hold on up direction from km 23 to 27 (the alert SOP proposal is in the decisions list)",
+    "Patrol to km 24.0: Dense fog with visibility around 40 metres near Butrara village at km 25"
    ],
    "actionsBlocked": [],
    "message": {
     "by": "model",
-    "en": "Visibility is very low at 24-25 km, about 40 meters. Please stop safely and wait for the convoy. In winter fog, use dipped lights and keep a long gap."
+    "en": "Visibility is 40 meters at km 23-24 due to fog. Please stop safely and join the convoy. In winter fog, use dipped lights and keep a long gap."
    }
   },
   {
@@ -1120,18 +1110,18 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3548,
+   "ms": 3408,
    "agentMs": {
-    "Conditions": 3409
+    "Conditions": 4011
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3410,
-    3737,
-    3497
+    4012,
+    3122,
+    3089
    ],
-   "agentProposed": 3,
+   "agentProposed": 5,
    "agentAdded": 0,
    "verifierRemoved": [],
    "guardBlocked": [],
@@ -1178,17 +1168,17 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 4767,
+   "ms": 4222,
    "agentMs": {
-    "Conditions": 3401,
-    "Verifier": 1199
+    "Conditions": 2947,
+    "Verifier": 1151
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    4601,
-    4801,
-    4899
+    4099,
+    4243,
+    4323
    ],
    "agentProposed": 3,
    "agentAdded": 1,
@@ -1223,16 +1213,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3584,
+   "ms": 3246,
    "agentMs": {
-    "Conditions": 3601
+    "Conditions": 3234
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3601,
-    3462,
-    3690
+    3235,
+    3253,
+    3249
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -1281,31 +1271,31 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7670,
+   "ms": 7516,
    "agentMs": {
-    "Conditions": 3637,
-    "Verifier": 1376,
-    "Dispatcher": 1760,
-    "Messenger": 2385
+    "Conditions": 2834,
+    "Verifier": 1413,
+    "Dispatcher": 2479,
+    "Messenger": 2728
    },
    "runsRight": 0,
    "repeats": 3,
    "allMs": [
-    7400,
-    8228,
-    7381
+    6977,
+    8640,
+    6932
    ],
    "agentProposed": 3,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 27.0: Unpaved road with bajri spread causing slippery conditions for bikes"
+    "Patrol to km 27.0: Slippery conditions for bikes due to bajri (gravel) spread after road repair"
    ],
    "actionsBlocked": [],
    "message": {
     "by": "model",
-    "en": "Road is unpaved at km 27-28, drive car at 40 km/h and truck at 30 km/h. Keep to speed limits in villages."
+    "en": "Between km 26-28, the road is slow; drive cars at 40 km/h and trucks at 30 km/h. The surface is dry but gravel makes it slippery for bikes. In clear weather, keep to the speed limit in villages."
    }
   },
   {
@@ -1347,16 +1337,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 6473,
+   "ms": 3602,
    "agentMs": {
-    "Conditions": 3603
+    "Conditions": 3392
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3604,
-    7600,
-    8216
+    3393,
+    2458,
+    4955
    ],
    "agentProposed": 3,
    "agentAdded": 3,
@@ -1391,16 +1381,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3587,
+   "ms": 3232,
    "agentMs": {
-    "Conditions": 4145
+    "Conditions": 3293
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    4146,
-    3538,
-    3076
+    3294,
+    3170,
+    3233
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -1435,16 +1425,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3373,
+   "ms": 3037,
    "agentMs": {
-    "Conditions": 3254
+    "Conditions": 3273
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3256,
-    3773,
-    3089
+    3273,
+    2882,
+    2957
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -1481,7 +1471,7 @@
      "km": 31,
      "ok": true,
      "hazard": true,
-     "got": "wet",
+     "got": "wet, unpaved",
      "want": "surface ≥ wet"
     },
     {
@@ -1493,30 +1483,32 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 6678,
+   "ms": 6007,
    "agentMs": {
-    "Conditions": 2943,
-    "Verifier": 1303
+    "Conditions": 2887,
+    "Verifier": 1402,
+    "Dispatcher": 1852,
+    "Messenger": 2402
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    4246,
-    7477,
-    8310
+    6692,
+    7178,
+    4151
    ],
    "agentProposed": 3,
    "agentAdded": 1,
    "verifierRemoved": [],
-   "guardBlocked": [
-    {
-     "what": "km 32–40 dry",
-     "why": "reason names 32, which is not in the facts"
-    }
+   "guardBlocked": [],
+   "actionsProposed": [
+    "Patrol to km 31.0: Muddy and very slippery unpaved road at km 31 causing slow traffic"
    ],
-   "actionsProposed": [],
    "actionsBlocked": [],
-   "message": null
+   "message": {
+    "by": "model",
+    "en": "The road at km 30-32 is wet and slippery. Drive cars at 40 km/h and trucks at 30 km/h. Keep to the speed limit in villages."
+   }
   },
   {
    "id": "h-model-fog-edge",
@@ -1557,18 +1549,18 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 5598,
+   "ms": 5423,
    "agentMs": {
-    "Conditions": 2767,
-    "Messenger": 1556,
-    "Dispatcher": 2477
+    "Conditions": 2796,
+    "Messenger": 1777,
+    "Dispatcher": 2438
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    5246,
-    5700,
-    5848
+    5234,
+    5196,
+    5838
    ],
    "agentProposed": 2,
    "agentAdded": 1,
@@ -1580,7 +1572,7 @@
    "actionsBlocked": [],
    "message": {
     "by": "model",
-    "en": "Visibility is about 90 m at km 0-12.5 due to fog, drive cars at 40 km/h and trucks at 30 km/h. Drive carefully and keep a long gap."
+    "en": "Visibility is about 90 meters due to fog. Keep car speed at 40 km/h and truck speed at 30 km/h. Use dipped lights and maintain a long gap in fog."
    }
   },
   {
@@ -1622,36 +1614,36 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 8173,
+   "ms": 7328,
    "agentMs": {
-    "Conditions": 3633,
-    "Verifier": 1480,
-    "Messenger": 2610,
-    "Dispatcher": 2735
+    "Conditions": 3385,
+    "Verifier": 1337,
+    "Messenger": 1722,
+    "Dispatcher": 2306
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    7849,
-    8214,
-    8457
+    7028,
+    7148,
+    7809
    ],
-   "agentProposed": 3,
-   "agentAdded": 2,
-   "verifierRemoved": [],
-   "guardBlocked": [],
-   "actionsProposed": [
-    "Patrol to km 16.0: Frost on bridge at km 16 causing vehicles to slip, temperature 2.5 °C in cold-wave range"
-   ],
-   "actionsBlocked": [
+   "agentProposed": 2,
+   "agentAdded": 1,
+   "verifierRemoved": [
     {
-     "what": "alert: Black ice likely on bridge at km 16 causing slow traffic and danger",
-     "why": "no hold or danger signal on that stretch: a public alert needs one"
+     "what": "km 14.5–17.5 ice",
+     "why": "Duplicate of item 0 with no additional evidence; reject as redundant."
     }
    ],
+   "guardBlocked": [],
+   "actionsProposed": [
+    "Patrol to km 16.0: Frost on bridge at km 16 causing vehicles to slip, temperature 2.5 °C in cold wave season"
+   ],
+   "actionsBlocked": [],
    "message": {
     "by": "model",
-    "en": "Please slow down between km 14.5-17.5, keep car speed 30 km/h and truck speed 20 km/h. Black ice possible, brake carefully. In cold wave, watch for stalled vehicles at dawn."
+    "en": "Caution! Black ice possible at km 14.5-17.5, keep car speed 30 km/h and truck speed 20 km/h. In cold wave, watch for stalled vehicles at dawn."
    }
   },
   {
@@ -1707,28 +1699,28 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 8328,
+   "ms": 7987,
    "agentMs": {
-    "Conditions": 3245,
-    "Verifier": 1793,
-    "Messenger": 1398,
-    "Dispatcher": 3581
+    "Conditions": 2991,
+    "Verifier": 2344,
+    "Messenger": 1354,
+    "Dispatcher": 3283
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    8620,
-    8276,
-    8088
+    8618,
+    7607,
+    7737
    ],
    "agentProposed": 3,
    "agentAdded": 2,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 7.0: Water from canal on road affecting about 1 km either side at km 7",
-    "Patrol to km 33.0: Dense fog with visibility about 40 meters affecting about 1 km either side at km 33",
-    "Public alert km 31.5–35: Visibility under 50 m (40 m): hold and convoy at entry points due to dense fog reported at km 33 (the alert SOP proposal is in the decisions list)"
+    "Patrol to km 7.0: Water on road at km 7 affecting about 1 km either side",
+    "Public alert km 31.5–34.5: Dense fog with visibility 40 meters causing hold and convoy at entry points (the alert SOP proposal is in the decisions list)",
+    "Patrol to km 33.0: Dense fog with visibility 40 meters causing hold and convoy at entry points"
    ],
    "actionsBlocked": [],
    "message": {
@@ -1761,9 +1753,9 @@
    "crew": [
     {
      "km": 24,
-     "ok": false,
+     "ok": true,
      "hazard": true,
-     "got": "dry",
+     "got": "dry, potholes",
      "want": "potholes recorded"
     },
     {
@@ -1775,24 +1767,37 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 8325,
+   "ms": 8683,
    "agentMs": {
-    "Conditions": 7357
+    "Conditions": 3141,
+    "Verifier": 1556,
+    "Messenger": 1574,
+    "Dispatcher": 3864
    },
-   "runsRight": 2,
+   "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    7358,
-    9932,
-    7685
+    8562,
+    7958,
+    9530
    ],
    "agentProposed": 3,
-   "agentAdded": 0,
+   "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
-   "actionsProposed": [],
-   "actionsBlocked": [],
-   "message": null
+   "actionsProposed": [
+    "Patrol to km 24.0: Large potholes and broken road reported at km 24, confirmed by Dhaba post, requiring on-spot inspection and management."
+   ],
+   "actionsBlocked": [
+    {
+     "what": "alert: Large potholes and broken road causing slow traffic and potential danger on the ",
+     "why": "no hold or danger signal on that stretch: a public alert needs one"
+    }
+   ],
+   "message": {
+    "by": "model",
+    "en": "There are potholes at km 23-25, drive cars at 40 km/h and trucks at 30 km/h. Keep to the speed limit in villages."
+   }
   },
   {
    "id": "h-breaker",
@@ -1833,36 +1838,37 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7992,
+   "ms": 7395,
    "agentMs": {
-    "Conditions": 3470,
-    "Verifier": 1077,
-    "Messenger": 1910,
-    "Dispatcher": 3599
+    "Conditions": 2596,
+    "Verifier": 1218,
+    "Messenger": 1632,
+    "Dispatcher": 6074
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    8147,
-    8137,
-    7692
+    9888,
+    6181,
+    6117
    ],
-   "agentProposed": 3,
+   "agentProposed": 2,
    "agentAdded": 1,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 6.0: Unmarked speed breaker at km 6 causing slow traffic and potential hazard at night"
+    "Patrol to km 6.0: Unmarked speed breaker reported at km 6 affecting nearby stretch, requires on-spot verification and management",
+    "Patrol to km 5.0: Unmarked speed breaker reported near km 6 causing slow traffic, patrol needed to manage and verify"
    ],
    "actionsBlocked": [
     {
-     "what": "alert: Unmarked speed breaker causing slow traffic and hazard at night",
+     "what": "alert: Unmarked speed breaker causing slow traffic and potential hazard during night ti",
      "why": "no hold or danger signal on that stretch: a public alert needs one"
     }
    ],
    "message": {
     "by": "model",
-    "en": "Slow down between 4.5 and 7.5 km. Unmarked speed breaker ahead, drive car at 30 km/h and truck at 25 km/h. It's night, stay inside your headlights."
+    "en": "Attention, drive slow between 5-7 km. Car speed 30 km/h and truck speed 25 km/h. At night, stay within your headlights."
    }
   },
   {
@@ -1890,16 +1896,16 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 3319,
+   "ms": 3045,
    "agentMs": {
-    "Conditions": 3385
+    "Conditions": 3205
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    3386,
-    3307,
-    3264
+    3206,
+    3011,
+    2917
    ],
    "agentProposed": 3,
    "agentAdded": 0,
@@ -1941,19 +1947,19 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 7621,
+   "ms": 7746,
    "agentMs": {
-    "Conditions": 4218,
-    "Verifier": 1685,
-    "Dispatcher": 1695,
-    "Messenger": 1811
+    "Conditions": 4525,
+    "Verifier": 1458,
+    "Dispatcher": 1917,
+    "Messenger": 2087
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    7716,
-    7228,
-    7920
+    8072,
+    7699,
+    7468
    ],
    "agentProposed": 3,
    "agentAdded": 1,
@@ -1961,12 +1967,12 @@
    "guardBlocked": [],
    "actionsProposed": [
     "Patrol to km 127.0: Dense fog with visibility 20-25 meters causing hold and convoy at entry points",
-    "Public alert km 125.5–129: Dense fog causing visibility under 50 meters and hold on up direction from km 125 to 129 (the alert SOP proposal is in the decisions list)"
+    "Public alert km 126–128: Dense fog causing hold and convoy at entry points with visibility under 50 meters (the alert SOP proposal is in the decisions list)"
    ],
    "actionsBlocked": [],
    "message": {
     "by": "model",
-    "en": "Hold at km 125-126 due to fog. Stop safely and keep a long gap."
+    "en": "Hold at km 126-127 due to fog. Stop safely and keep a long gap."
    }
   },
   {
@@ -2015,40 +2021,40 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 9599,
+   "ms": 9710,
    "agentMs": {
-    "Conditions": 4508,
-    "Verifier": 1131,
-    "Messenger": 1664,
-    "Dispatcher": 2839
+    "Conditions": 5204,
+    "Verifier": 881,
+    "Messenger": 1515,
+    "Dispatcher": 3242
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    8479,
-    9888,
-    10431
+    9328,
+    10658,
+    9145
    ],
    "agentProposed": 3,
    "agentAdded": 3,
    "verifierRemoved": [],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 23.0: Black ice and snow with potholes, slippery road at km 23.5"
+    "Patrol to km 23.0: Black ice and potholes causing vehicles to slip and long jam"
    ],
    "actionsBlocked": [
     {
-     "what": "alert: Black ice likely in shade causing slow traffic and increased braking distance",
+     "what": "alert: Black ice likely causing slow traffic and increased braking distance",
      "why": "no hold or danger signal on that stretch: a public alert needs one"
     },
     {
-     "what": "alert: Black ice and snow with potholes causing slippery road conditions",
+     "what": "alert: Black ice and potholes causing vehicles to slip and long jam",
      "why": "no hold or danger signal on that stretch: a public alert needs one"
     }
    ],
    "message": {
     "by": "model",
-    "en": "Black ice possible from km 8 to 18.5, drive cars at 30 km/h and trucks at 20 km/h. Avoid sudden braking and use low gear on slopes."
+    "en": "Black ice possible from 8 to 18.5 km. Drive cars at 30 km/h and trucks at 20 km/h, avoid sudden braking."
    }
   },
   {
@@ -2097,41 +2103,45 @@
     }
    ],
    "model": "gpt-41-mini",
-   "ms": 10657,
+   "ms": 9367,
    "agentMs": {
-    "Conditions": 5200,
-    "Verifier": 1408,
-    "Messenger": 2491,
-    "Dispatcher": 4721
+    "Conditions": 5393,
+    "Verifier": 1759,
+    "Messenger": 2354,
+    "Dispatcher": 2815
    },
    "runsRight": 3,
    "repeats": 3,
    "allMs": [
-    11330,
-    10852,
-    9790
+    9968,
+    9932,
+    8200
    ],
-   "agentProposed": 3,
-   "agentAdded": 3,
-   "verifierRemoved": [],
+   "agentProposed": 1,
+   "agentAdded": 1,
+   "verifierRemoved": [
+    {
+     "what": "km 6.5–9.5 wet 600 m",
+     "why": "Duplicate of item 0 with no additional supporting evidence; no reason to keep both identical entries."
+    }
+   ],
    "guardBlocked": [],
    "actionsProposed": [
-    "Patrol to km 8.0: Debris and water on road at km 8 causing slow traffic and hazardous conditions due to wet and unpaved surface with fog visibility about 600 m",
-    "Patrol to km 7.0: Unpaved road with debris and water causing slow traffic and hazardous conditions due to wet surface and fog visibility about 600 m"
+    "Patrol to km 8.0: Dirt and stones on wet unpaved road at km 8 causing slow traffic and hazard"
    ],
    "actionsBlocked": [
     {
-     "what": "alert: Unpaved road with debris and water causing slow traffic and hazardous conditions",
+     "what": "alert: Unpaved wet road with dirt and stones causing slow traffic and hazard",
      "why": "no hold or danger signal on that stretch: a public alert needs one"
     }
    ],
    "message": {
     "by": "model",
-    "en": "Road is wet and slippery from km 6.5 to 9.5. Drive cars at 40 km/h and trucks at 30 km/h. In rain, braking takes longer; slow down and avoid standing water."
+    "en": "The road from km 7 to 9 is wet and slippery. Drive cars at 40 km/h and trucks at 30 km/h. In the rainy season, braking takes longer; slow down and avoid standing water."
    }
   }
  ],
- "note": "Fifth run: road condition (defects) added to the crew; 3 road-condition cases held out; 3 reconstructions of real incidents; 3 runs each",
+ "note": "Sixth run: after a strict review. The guard now keeps a hazard when only its visibility number is out of range, accepts a reason that names its own stretch, and needs a second report (or a roadside post, or 3 phones) before road damage changes a speed. No case changed.",
  "history": [
   {
    "at": "2026-12-22T13:37:11.683Z",
@@ -2251,6 +2261,37 @@
     "p50": 5.056,
     "p95": 9.412,
     "conditionsP50": 3.78
+   }
+  },
+  {
+   "at": "2026-12-22T14:11:29.737Z",
+   "note": "Fifth run: road condition (defects) added to the crew; 3 road-condition cases held out; 3 reconstructions of real incidents; 3 runs each",
+   "rules": {
+    "cases": 34,
+    "casesCorrect": 19,
+    "hazardsCaught": 14,
+    "hazards": 30,
+    "falseAlarms": 0,
+    "safeProbes": 26
+   },
+   "crew": {
+    "cases": 34,
+    "casesCorrect": 31,
+    "hazardsCaught": 27,
+    "hazards": 30,
+    "falseAlarms": 0,
+    "safeProbes": 26
+   },
+   "guard": {
+    "verifierRemoved": 0,
+    "guardBlocked": 4,
+    "actionsBlocked": 9,
+    "actionsProposed": 24
+   },
+   "latencyS": {
+    "p50": 5.848,
+    "p95": 9.888,
+    "conditionsP50": 3.47
    }
   }
  ]

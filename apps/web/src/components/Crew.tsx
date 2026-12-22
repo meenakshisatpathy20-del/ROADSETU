@@ -51,7 +51,7 @@ export const ROADS: { id: string; icon: string; label: string; terrain: Terrain 
   { id: "jaisalmer-desert", icon: "🏜️", label: "Desert road (Jaisalmer)", terrain: "desert" },
 ];
 
-export function CrewCard({ crew, demoSeason, act, terrain, corridorId, openRoad }: { crew: CrewRunView | null | undefined; demoSeason: string | null | undefined; act: (path: string, extra?: Record<string, unknown>) => Promise<unknown>; terrain: Terrain; corridorId: string; openRoad?: (id: string) => void }) {
+export function CrewCard({ crew, autoCrew, demoSeason, act, terrain, corridorId, openRoad }: { crew: CrewRunView | null | undefined; autoCrew?: boolean; demoSeason: string | null | undefined; act: (path: string, extra?: Record<string, unknown>) => Promise<unknown>; terrain: Terrain; corridorId: string; openRoad?: (id: string) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [run, setRun] = useState<CrewRunView | null>(crew ?? null);
   const [err, setErr] = useState<string | null>(null);
@@ -86,6 +86,10 @@ export function CrewCard({ crew, demoSeason, act, terrain, corridorId, openRoad 
   return (
     <div className="card crew" style={{ padding: 16 }} data-crew>
       <div className="panel-k">🤖 SETU CREW · 4 AI AGENTS FOR EVERY SEASON</div>
+      <label className="crew-auto" title="Nobody presses a button at 3 am">
+        <input type="checkbox" checked={!!autoCrew} disabled={!!busy} onChange={(ev) => act("/api/crew", { auto: ev.target.checked })} data-crew-auto />
+        <span><b>Watch the road on its own</b> · live weather every 20 min, and within about 2 min of a new driver or roadside report. It only proposes; you approve.</span>
+      </label>
       <div className="chips" style={{ margin: "8px 0" }}>
         {SEASON_BTN.filter((b) => !b.only || b.only.includes(terrain)).map((b) => (
           <button key={b.id} className={`btn small ${active === b.id ? "" : "ghost"}`} disabled={!!busy} onClick={() => go(b.id)} data-season={b.id}>

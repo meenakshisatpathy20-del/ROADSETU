@@ -91,6 +91,21 @@ describe("Setu Crew", () => {
     expect(score(flood, r.applied).every((p) => p.ok)).toBe(true);
   });
 
+  it("road damage from one anonymous driver waits for a second report; a roadside post is enough, placed within 1 km", async () => {
+    const pot = { fromKm: 5, toKm: 9, surface: "dry", visCapM: null, season: "clear", defects: ["potholes"], reason: "Potholes reported", confidence: 0.7 };
+    const clear = EVAL_CASES.find((c) => c.id === "clear-day")!;
+    replies = [call("submit_conditions", { summary: "potholes", conditions: [pot] }), { role: "assistant", content: JSON.stringify({ verdicts: [{ i: 0, keep: true, why: "note" }] }) }];
+    const one = await runCrew(newWorld(), { weather: clear.weather, notes: [{ km: 6.5, text: "km 6.5: gaddhe hain", from: "Driver voice (car)" }], conditionsOnly: true });
+    expect(one.applied.some((a) => a.defects?.length)).toBe(false);
+    expect(one.blockedByGuard.some((b) => /one driver/.test(b.why))).toBe(true);
+
+    replies = [call("submit_conditions", { summary: "potholes", conditions: [pot] }), { role: "assistant", content: JSON.stringify({ verdicts: [{ i: 0, keep: true, why: "note" }] }) }];
+    const post = await runCrew(newWorld(), { weather: clear.weather, notes: [{ km: 6.5, text: "sadak tooti hai, gaddhe", from: "Highway dhaba, km 6" }], conditionsOnly: true });
+    const a = post.applied.find((x) => x.defects?.includes("potholes"))!;
+    expect(a).toBeTruthy();
+    expect([a.fromKm, a.toKm]).toEqual([5.5, 7.5]);
+  });
+
   it("an agent cannot make the road faster: a 'dry' proposal over the rules' wet road is blocked and the rules' item stands", async () => {
     const rain = EVAL_CASES.find((c) => c.id === "monsoon-rain")!;
     replies = [call("submit_conditions", { summary: "all fine", conditions: [{ fromKm: 0, toKm: 40, surface: "dry", visCapM: null, season: "clear", reason: "Road looks fine", confidence: 0.9 }] })];

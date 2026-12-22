@@ -9,12 +9,14 @@ import "@fontsource/noto-sans-devanagari/600.css";
 import "@fontsource/noto-sans-devanagari/700.css";
 import "./styles.css";
 import { App } from "./App";
+import { startMotion } from "./motion";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
+startMotion();
 
 // Offline: the cab still opens in a dead zone (production builds only).
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

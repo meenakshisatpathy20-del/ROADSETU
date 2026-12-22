@@ -245,7 +245,7 @@ export function Control() {
                 )}
               </div>
             )}
-            <CrewCard crew={state.crew} demoSeason={state.demoSeason} act={act} terrain={state.corridor.terrain ?? (state.corridor.hill ? "hill" : "plains")} corridorId={state.corridor.id} openRoad={(id) => ensureSandbox(world, setWorld, id).then(() => undefined)} />
+            <CrewCard crew={state.crew} autoCrew={state.autoCrew} demoSeason={state.demoSeason} act={act} terrain={state.corridor.terrain ?? (state.corridor.hill ? "hill" : "plains")} corridorId={state.corridor.id} openRoad={(id) => ensureSandbox(world, setWorld, id).then(() => undefined)} />
             <FusionCard world={world} computedAt={state.snapshot.computedAt} />
             <AIScenario world={world} state={state} setWorld={setWorld} store={scenario} />
             {state.posts && state.posts.length > 0 && <Posts state={state} act={act} />}

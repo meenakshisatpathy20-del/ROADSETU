@@ -353,7 +353,8 @@ export function computeSignals(
           state = "nodata";
           reason = "Hazard reports expired without a confirmed clear";
         }
-      } else if (p.state !== "danger") {
+      } else if (p.state !== "danger" && !(p.state === "nodata" && !opts.fogWatchActive)) {
+        // ("No data" exists only because of fog watch; with fog watch off nothing unknown is being held back.)
         const since = prev!.improving[b.id] ?? now;
         if (now - since < opts.improveAfterMs) {
           improving[b.id] = since;

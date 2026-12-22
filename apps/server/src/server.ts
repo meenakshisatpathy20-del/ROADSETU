@@ -9,7 +9,7 @@ import { SCHOOLS } from "./schools.js";
 import { askAgent, fogBriefing, fusionBrief, refreshWeather, shiftSummary, triage, understand, type Fusion } from "./agents.js";
 import { aiHealth } from "./llm.js";
 import { DEMO_SEASONS, liveWeather, runCrew, waypointAt } from "./crew.js";
-import { llmStatus } from "./llm.js";
+import { llmConfig, llmStatus } from "./llm.js";
 import { FleetSim, foggyMorning, ruralNight, ScenarioRunner } from "./sim.js";
 import { ALERT_SOP, FEEDBACK_ISSUES, World, type WorldState } from "./world.js";
 
@@ -164,6 +164,8 @@ function restoreWorlds() {
 }
 
 const pub = createWorld("public");
+// A real deployment (no replay): the Crew watches the road on its own from the start.
+if (process.env.PUBLIC_REPLAY === "off") pub.world.autoCrew = true;
 /** The public world replays the foggy morning every 2 minutes, so a visitor never lands on an empty road. */
 function replayPublic() {
   pub.sim.vehicles = pub.sim.vehicles.filter((v) => !v.id.includes("HERO"));
@@ -190,6 +192,67 @@ setInterval(() => {
     }
   }
 }, 60_000);
+
+/** One Setu Crew run on a world: a demo season, live weather, or "off" to clear. */
+async function crewRun(e: Entry, season: string): Promise<{ status: number; body: unknown }> {
+  const w = e.world;
+  if (season === "off") {
+    w.clearDemo();
+    w.setConditions([], ["rules", "agent"]);
+    w.log("system", "Season conditions cleared");
+    return { status: 200, body: { cleared: true } };
+  }
+  const demo = DEMO_SEASONS.find((d) => d.id === season);
+  if (demo?.only && !demo.only.includes(terrainOf(w.corridor))) return { status: 400, body: { error: `${demo.label} does not happen on a ${terrainOf(w.corridor)} road` } };
+  if (w.demoSeason && w.demoSeason !== demo?.id) w.clearDemo();
+  let weather;
+  if (demo) {
+    w.demoSeason = demo.id;
+    // A demo season sets fog watch to match its own weather: no "fog warning" on an icy or rainy demo road.
+    const foggy = demo.weather(w.corridor).some((x) => x.visM != null && x.visM < 1000);
+    if (w.fogWatchActive !== foggy) w.setFogWatch(foggy);
+    for (const n of demo.notes(w.corridor)) if (!w.roadNotes.some((x) => x.text === n.text)) w.addNote(n.km, "up", n.text, `${n.from} (demo)`);
+    weather = demo.weather(w.corridor);
+  } else {
+    const r = roads.get(w.corridor.id);
+    try {
+      weather = await liveWeather(w.corridor, (km) => (r ? pointAtKm(r.line, r.ch, km) : waypointAt(w.corridor, km)));
+    } catch (err) {
+      return { status: 502, body: { error: `Live weather not available: ${(err as Error).message}` } };
+    }
+    if (!weather.length) return { status: 502, body: { error: "No road line for live weather on this road" } };
+  }
+  w.log("system", `Setu Crew run: ${demo ? `${demo.label} (demo)` : "live weather"}`);
+  const run = await runCrew(w, { weather, notes: w.roadNotes });
+  w.lastCrew = run;
+  w.lastAutoCrew = Date.now();
+  w.log("system", `Setu Crew (${run.model}): ${run.applied.length} condition${run.applied.length === 1 ? "" : "s"} applied, ${run.blockedByGuard.length} blocked by the guard, ${run.actions.filter((a) => a.status === "proposed").length} action${run.actions.length === 1 ? "" : "s"} for approval`);
+  return { status: 200, body: run };
+}
+
+/**
+ * Nobody presses a button at 3 am. With automatic runs on, the Crew reads live weather every AUTO_CREW_MIN
+ * minutes, and about 2 minutes after a new road report (a driver's words, a roadside post), so a pothole or a
+ * flooded underpass is placed on the road without waiting for the officer. It still only proposes actions.
+ */
+const AUTO_CREW_MIN = Number(process.env.AUTO_CREW_MIN ?? 20);
+const crewBusy = new Set<string>();
+setInterval(() => {
+  if (!llmConfig.on) return;
+  const now = Date.now();
+  for (const [id, e] of worlds) {
+    const w = e.world;
+    if (!w.autoCrew || w.demoSeason || crewBusy.has(id)) continue;
+    const newReport = w.roadNotes.some((n) => n.at > w.lastAutoCrew && !n.from.endsWith("(demo)"));
+    const due = now - w.lastAutoCrew > AUTO_CREW_MIN * 60_000 || (newReport && now - w.lastAutoCrew > 2 * 60_000);
+    if (!due) continue;
+    crewBusy.add(id);
+    crewRun(e, "live")
+      .then((r) => r.status !== 200 && w.log("system", `Automatic Crew run skipped: ${(r.body as { error?: string }).error ?? r.status}`))
+      .catch((err) => console.warn(`auto crew ${id}: ${(err as Error).message}`))
+      .finally(() => { w.lastAutoCrew = Date.now(); crewBusy.delete(id); });
+  }
+}, 30_000).unref();
 
 /** A judge's demo drive runs at 4× real time so it reaches the hazard within a short video. */
 const DEMO_TIME_SCALE = Number(process.env.DEMO_TIME_SCALE ?? 4);
@@ -658,39 +721,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 
   // The Setu Crew: four agents read the road for this season and propose; the guard and the officer decide.
   if (path === "/api/crew") {
+    if (typeof body.auto === "boolean") {
+      e.world.autoCrew = body.auto;
+      e.world.log("system", `Setu Crew automatic runs ${body.auto ? `on: live weather every ${AUTO_CREW_MIN} min, and soon after any new road report` : "off"}`);
+      e.world.recompute();
+      return json(res, 200, { auto: e.world.autoCrew });
+    }
     if (limited(req, "crew", 8)) return json(res, 429, { error: "The crew is busy; wait a minute" });
-    const w = e.world;
-    const season = String(body.season ?? "live");
-    if (season === "off") {
-      w.demoSeason = null;
-      w.setConditions([], ["rules", "agent"]);
-      w.log("system", "Season conditions cleared");
-      return json(res, 200, { cleared: true });
-    }
-    const demo = DEMO_SEASONS.find((d) => d.id === season);
-    if (demo?.only && !demo.only.includes(terrainOf(w.corridor))) return json(res, 400, { error: `${demo.label} does not happen on a ${terrainOf(w.corridor)} road` });
-    let weather;
-    let notes = w.roadNotes;
-    if (demo) {
-      w.demoSeason = demo.id;
-      for (const n of demo.notes(w.corridor)) if (!w.roadNotes.some((x) => x.text === n.text)) w.addNote(n.km, "up", n.text, `${n.from} (demo)`);
-      notes = w.roadNotes;
-      weather = demo.weather(w.corridor);
-    } else {
-      w.demoSeason = null;
-      const r = roads.get(w.corridor.id);
-      try {
-        weather = await liveWeather(w.corridor, (km) => (r ? pointAtKm(r.line, r.ch, km) : waypointAt(w.corridor, km)));
-      } catch (err) {
-        return json(res, 502, { error: `Live weather not available: ${(err as Error).message}` });
-      }
-      if (!weather.length) return json(res, 502, { error: "No road line for live weather on this road" });
-    }
-    w.log("system", `Setu Crew run: ${demo ? `${demo.label} (demo)` : "live weather"}`);
-    const run = await runCrew(w, { weather, notes });
-    w.lastCrew = run;
-    w.log("system", `Setu Crew (${run.model}): ${run.applied.length} condition${run.applied.length === 1 ? "" : "s"} applied, ${run.blockedByGuard.length} blocked by the guard, ${run.actions.filter((a) => a.status === "proposed").length} action${run.actions.length === 1 ? "" : "s"} for approval`);
-    return json(res, 200, run);
+    const r = await crewRun(e, String(body.season ?? "live"));
+    return json(res, r.status, r.body);
   }
 
   if (path === "/api/fogcheck") {

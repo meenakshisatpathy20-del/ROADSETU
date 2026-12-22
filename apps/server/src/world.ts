@@ -315,6 +315,9 @@ export class World {
   lastCrew: import("./crew.js").CrewRun | null = null;
   /** Free-text notes from roadside posts, patrol and drivers, for the Conditions agent to read. */
   roadNotes: { at: number; km: number; dir: Dir; text: string; from: string }[] = [];
+  /** Setu Crew runs on its own (live weather every few minutes, and after new road reports). */
+  autoCrew = false;
+  lastAutoCrew = 0;
   /**
    * Roadside posts: fixed reporters the road authority registers once (a petrol pump, a dhaba, a
    * school, a panchayat office) with their km and phone number. On a quiet rural road they are the
@@ -640,24 +643,24 @@ export class World {
    * The Setu agent suggests sending a patrol to one place, with its reasons. Approving it only records
    * the dispatch in the audit log: the agent cannot move a signal or reach the public.
    */
-  proposePatrol(km: number, dir: Dir, reason: string, evidence: string[], writtenBy: "rules" | "model" = "model", by = "Setu agent"): Proposal | null {
+  proposePatrol(km: number, dir: Dir, reason: string, evidence: string[], writtenBy: "rules" | "model" = "model", by = "Setu agent", ask?: string): Proposal | null {
     if (!(km >= this.corridor.kmStart && km <= this.corridor.kmEnd)) return null;
     const now = this.clock();
-    if (this.proposals.some((p) => p.kind === "patrol" && p.status === "open" && Math.abs(p.atKm - km) < 1 && p.dir === dir)) return null;
+    if (ask ? this.proposals.some((p) => p.status === "open" && p.text.startsWith(ask)) : this.proposals.some((p) => p.kind === "patrol" && p.status === "open" && Math.abs(p.atKm - km) < 1 && p.dir === dir && !p.text.startsWith("Text school"))) return null;
     const p: Proposal = {
       id: newId("p"),
       kind: "patrol",
       dir,
       atKm: Math.round(km * 10) / 10,
       place: `km ${km.toFixed(1)}`,
-      text: `Send a patrol to km ${km.toFixed(1)} towards ${this.corridor.dirNames?.[dir] ?? dir}? ${reason}`.slice(0, 400),
+      text: `${ask ?? `Send a patrol to km ${km.toFixed(1)} towards ${this.corridor.dirNames?.[dir] ?? dir}?`} ${reason}`.slice(0, 400),
       evidence: evidence.slice(0, 5),
       writtenBy,
       status: "open",
       createdAt: now,
     };
     this.proposals.push(p);
-    this.log("policy", `${by} proposed a patrol at km ${p.atKm}. Waiting for a person to approve.`);
+    this.log("policy", `${by} proposed ${ask ? `"${ask}"` : `a patrol at km ${p.atKm}`}. Waiting for a person to approve.`);
     this.notify();
     return p;
   }
@@ -701,7 +704,10 @@ export class World {
     }
     if (approve && p.kind === "fogwatch") this.setFogWatch(true);
     // A patrol approved: drivers approaching that km hear it, so a stopped or struggling driver knows help is coming.
-    if (approve && p.kind === "patrol")
+    // A school notice the Crew proposed: approving it texts the principals and van drivers, nothing else.
+    const schoolAsk = p.kind === "patrol" && p.text.startsWith("Text school");
+    if (approve && schoolAsk) this.notifySchools(p.text.replace(/^Text school[^?]*\?\s*/, ""), true);
+    if (approve && p.kind === "patrol" && !schoolAsk)
       this.notices.push({
         dir: p.dir,
         beforeKm: p.atKm,
@@ -1089,6 +1095,24 @@ export class World {
     return { reply: `RoadSetu: dhanyavaad, ${post.name}. km ${post.km}: ${what} darj. Ek aur report milte hi peeche ki gaadiyon ko bataya jayega.`, reading, triage: t };
   }
 
+  /**
+   * Leaving a demo season: its made-up road notes and the Crew's still-open proposals from it go, so a demo
+   * never feeds a live run or waits in the officer's queue.
+   */
+  clearDemo() {
+    const notes = this.roadNotes.length;
+    this.roadNotes = this.roadNotes.filter((n) => !n.from.endsWith("(demo)"));
+    let closed = 0;
+    for (const p of this.proposals)
+      if (p.status === "open" && p.evidence?.some((x) => x.startsWith("Setu Crew"))) {
+        p.status = "rejected";
+        p.decidedAt = this.clock();
+        closed++;
+      }
+    this.demoSeason = null;
+    if (notes !== this.roadNotes.length || closed) this.log("system", `Demo cleared: ${notes - this.roadNotes.length} demo notes and ${closed} open Crew proposals removed`);
+  }
+
   /** Keeps a free-text note (last 2 hours, at most 40) for the Conditions agent. */
   addNote(km: number, dir: Dir, text: string, from: string) {
     const now = this.clock();
@@ -1241,6 +1265,7 @@ export class World {
       corridor: this.corridor,
       fogWatchActive: this.fogWatchActive,
       conditions: [...this.conditions, ...this.sensorConditions()],
+      autoCrew: this.autoCrew,
       demoSeason: this.demoSeason,
       crew: this.lastCrew,
       roadNotes: this.roadNotes.slice(-10),

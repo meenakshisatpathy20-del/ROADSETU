@@ -9,6 +9,8 @@ import { WinterScene } from "../components/WinterScene";
 import { LivePhone } from "../components/LivePhone";
 import { Legend, Strip } from "../components/Strip";
 import { Loading } from "../components/Loading";
+import { SpeedPoster } from "../components/SpeedPoster";
+import { SeasonRoad } from "../components/SeasonRoad";
 
 
 export function Landing() {
@@ -19,6 +21,8 @@ export function Landing() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [steps, setSteps] = useState<{ atS: number; label: string }[]>([]);
+  const [sc, setSc] = useState<{ cases: number; crew: { casesCorrect: number }; rules: { casesCorrect: number }; reconstructions?: { crew: { casesCorrect: number; cases: number } }; unsafeReachedDrivers: number } | null>(null);
+  useEffect(() => { fetch("/api/scorecard").then((r) => (r.ok ? r.json() : null)).then(setSc).catch(() => {}); }, []);
 
   const cabUrl = `${location.origin}/cab?world=${world}`;
   useEffect(() => {
@@ -90,14 +94,14 @@ export function Landing() {
         <div className="hero-grid">
           <div>
             <p className="eyebrow">
-              <span aria-hidden="true">🛣️ </span>Safer speeds on rural roads and highways · winter fog mode{" "}
+              <span aria-hidden="true">🛣️ </span>Safer speeds on rural roads and highways · every season: fog, rain, ice, snow, dust, night{" "}
               <span style={{ verticalAlign: "-2px" }}><Snowflake size={15} /></span>
             </p>
             <h1 className="deva">जहाँ नज़र रुके, वहाँ सेतु देखे।</h1>
             <p className="en">Signals like trains and planes have, for the road. The signboard speaks inside your cab: the safe speed for this kilometre, now.</p>
-            <p className="mission">
-              Protects <b>drivers, two-wheeler riders, truck and tractor crews, school vans</b>, and the people they cannot see: <b>schoolchildren, market crowds, a stalled vehicle</b>. Every visitor gets their own live sandbox.
-            </p>
+            <div className="who-row" aria-label="Who it protects">
+              {["🚗", "🏍️", "🚚", "🚌", "🚜", "🚐", "🧒", "🚶"].map((e, i) => <span key={i} style={{ animationDelay: `${i * 80}ms` }}>{e}</span>)}
+            </div>
             <div className="paths" role="group" aria-label="Choose a scenario">
               <button className="path rural" onClick={runRural} disabled={busy} data-path="rural">
                 <span className="path-k">🚜 Every night, all year</span>
@@ -116,13 +120,13 @@ export function Landing() {
             </div>
             {err && <p style={{ color: "var(--stop)", fontSize: 13 }}>{err}</p>}
             <div className="story">
-              <b>16 Dec 2025, about 4:30 am · Yamuna Expressway, milestone 127, near Mathura, towards Noida.</b> In dense fog, buses and cars drove one after
-              another into a crash they could not see. Eight buses burned; 13 people died (as reported). Nobody behind the first crash was told, and nobody stopped in the queue was told to get out.
+              <b>16 Dec 2025, 4:30 am · Yamuna Expressway km 127.</b> Buses drove into a crash they could not see in fog. 13 died. Nobody behind was warned.
             </div>
-            <p className="sub">
-              Over-speeding is linked to <b>70.4% of road deaths</b> in India (MoRTH 2025), and in winter fog killed <b>17,015 people</b>. A train never needs to see the train ahead: a block signal tells it.
-              RoadSetu gives every <b>1 km of highway or rural road</b> that signal and a safe speed, all year, and speaks it in Hindi, so the driver never has to find a signboard pole.
-            </p>
+            <div className="stat-row">
+              <div><b>70.4%</b><span>of road deaths linked to speeding</span></div>
+              <div><b>17,015</b><span>killed in fog (MoRTH)</span></div>
+              <div><b>1 km</b><span>a live safe speed for every block</span></div>
+            </div>
             <div className="qr">
               {qr && <img src={qr} width={84} height={84} alt="QR code to open the cab screen on your phone" />}
               <span>
@@ -158,9 +162,9 @@ export function Landing() {
         <p className="eyebrow">Two ideas, one system: signals like trains and planes have, and the signboard inside your cab</p>
         <div className="screens three" style={{ marginBottom: 22 }}>
           {[
-            ["🚆", "Block signals, as on railways", "Trains in fog are kept apart by block signals, not eyesight. Every carriageway here is cut into 1 km blocks, each green, yellow, red or purple, with a safe speed. A stopped vehicle turns its block and the two behind it red."],
-            ["✈️", "Reports and warnings, as in aviation", "Pilots report what they see to the tower, and every airliner warns of traffic the pilot cannot see. Drivers here answer one spoken question, “Kitni door tak dikh raha hai?”, and a virtual tail-light warns of a slow vehicle ahead before it is visible."],
-            ["🪧", "The signboard comes to you", "Fog signboards stand at a few points, and in fog you have to find the pole first. RoadSetu speaks the signboard for your kilometre inside the cab: a tone, then one Hindi sentence. The same signal drives the roadside boards."],
+            ["🚆", "Block signals, like railways", "1 km blocks: green, yellow, red, purple. A crash turns the blocks behind it red."],
+            ["✈️", "Reports, like aviation", "“Kitni door tak dikh raha hai?” One answer, a second driver confirms."],
+            ["🪧", "The signboard comes to you", "A tone, then one Hindi sentence for your kilometre."],
           ].map(([icon, h, p]) => (
             <div key={h} className="card screen-card idea-card">
               <div style={{ fontSize: 34 }} aria-hidden="true">{icon}</div>
@@ -172,32 +176,52 @@ export function Landing() {
         <div className="compare card">
           <b>What exists today, and what it misses</b>
           <ul>
-            <li><b>Fog signboards (NHAI):</b> one fixed message at a few points; nothing between them. <span>RoadSetu: a live signal for every km, spoken in the cab.</span></li>
-            <li><b>Map-app fog alerts:</b> anyone can report, no one confirms, no speed. <span>RoadSetu: trust levels, a second driver, a speed and an expiry for each km.</span></li>
-            <li><b>In-car signage (Europe):</b> needs radios in new cars and on the road. <span>RoadSetu: any phone today; basic phones get the SMS.</span></li>
+            <li><b>Fog signboards:</b> a few fixed poles. <span>→ every km, spoken in the cab</span></li>
+            <li><b>Map apps:</b> unconfirmed reports, no speed. <span>→ confirmed, a speed per vehicle, an expiry</span></li>
+            <li><b>In-car signage:</b> new cars only. <span>→ any phone; basic phones by SMS</span></li>
           </ul>
         </div>
-        <p className="eyebrow" style={{ marginTop: 26 }}>AI on our own server: it senses, forecasts and proposes; the rules and a person decide</p>
+        <p className="eyebrow" style={{ marginTop: 26 }}>AI senses, forecasts and proposes; physics and a person decide</p>
         <div className="screens three ai-row">
           {[
-            ["📷", "The phone camera is a fog sensor", "Point the phone at the road. Computer vision reads the haze row by row, knows how far each row is on a flat road, and turns it into metres of visibility (Koschmieder's law). The image never leaves the phone.", "Computer vision · in the browser"],
-            ["🌫️", "Fog forecast, 3 hours ahead", "Trained on seven winters of Delhi, Lucknow and Agra airport weather. On two winters it never saw it caught 85% of dense-fog onsets with 62% fewer false alarms than the old rule (AUC 0.96). It proposes fog watch; an officer approves.", "Machine learning · logistic regression"],
-            ["🧠", "Setu agent for the control room", "Ask it “Patrol kahan bhejun?”. An open language model on our server looks at the live blocks, hotspots, reports and forecast through tools, answers in two sentences, and can only propose. Free Hindi words from drivers become fixed commands.", "Language model · tools · Ollama or Azure OpenAI"],
-          ].map(([icon, h, p, tag]) => (
+            ["📷", "Camera reads the fog", "Point the phone at the road; it gives metres of visibility.", "Computer vision", "30–400 m", "on synthetic fog"],
+            ["🌫️", "Fog forecast, 3 h ahead", "Learned from 7 winters of airport weather.", "Machine learning", "AUC 0.96", "85% of fog onsets caught"],
+            ["🤖", "Setu Crew: 4 AI agents", "Read weather and people's words, place the hazard, check each other.", "AI agents · Azure OpenAI", sc ? `${sc.crew.casesCorrect}/${sc.cases}` : "—", sc ? `right · rules alone ${sc.rules.casesCorrect} · ${sc.unsafeReachedDrivers} unsafe` : "AI Scorecard"],
+          ].map(([icon, h, p, tag, big, small]) => (
             <div key={h} className="card screen-card idea-card ai-card">
               <div className="ai-icon" aria-hidden="true">{icon}</div>
               <h3>{h}</h3>
+              <div className="ai-big"><b>{big}</b><span>{small}</span></div>
               <p>{p}</p>
               <span className="ai-tag">{tag}</span>
             </div>
           ))}
         </div>
+        <p className="eyebrow" style={{ marginTop: 26 }}>One road, every season</p>
+        <SeasonRoad />
+        <p className="eyebrow" style={{ marginTop: 26 }}>Every vehicle, every season: the speed only goes down</p>
+        <SpeedPoster />
+        <p className="eyebrow" style={{ marginTop: 26 }}>Every kind of road</p>
+        <div className="card road-kinds" style={{ padding: 16 }}>
+          <div className="chips">
+            {[
+              ["🛣️", "Expressway", "fog pile-ups"],
+              ["🌾", "Village road", "tractors, mandi, schools"],
+              ["🏔️", "Hill", "snow, black ice"],
+              ["⛰️", "Ghat", "monsoon, slips"],
+              ["🏜️", "Desert", "dust storms"],
+              ["🕳️", "Broken road", "potholes, kachchi"],
+            ].map(([i, h, p]) => (
+              <span key={h} className="road-kind"><span className="rk-icon" aria-hidden="true">{i}</span><b>{h}</b><span className="note">{p}</span></span>
+            ))}
+          </div>
+        </div>
         <p className="eyebrow" style={{ marginTop: 26 }}>Why drivers can trust the signal</p>
         <div className="screens three">
           {[
-            ["🌫️", "Green needs someone who can see", "On 16 Dec traffic was moving fast right up to the wreck. With fog watch on, moving phones never turn a block green: only a reported visibility of 200 m or more, or a toll or patrol clear."],
-            ["👁", "Every driver is a fog sensor", "On a grey block the cab asks once, out loud: “Kitni door tak dikh raha hai?” One answer makes it yellow; a second driver confirms. Phones must have driven the road to count."],
-            ["⏱", "An alert that expires on time", "Each public alert has a page with a deadline that revisions never move. Only a person extends it. When the road clears, the same forwarded link says: do not forward."],
+            ["🟢", "Green needs someone who can see", "Moving traffic alone never turns fog green."],
+            ["👥", "Two reports, not one", "One voice makes it yellow; a second confirms."],
+            ["⏱", "Alerts expire", "Only a person extends them."],
           ].map(([icon, h, p]) => (
             <div key={h} className="card screen-card">
               <div style={{ fontSize: 30 }} aria-hidden="true">{icon}</div>
