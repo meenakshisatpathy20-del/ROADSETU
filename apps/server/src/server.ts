@@ -511,6 +511,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     const keyOk = process.env.SMS_INBOUND_KEY ? req.headers["x-sms-key"] === process.env.SMS_INBOUND_KEY : false;
     if (!keyOk && body.staffCode !== e.staffCode) return json(res, 403, { error: "Unsigned SMS" });
     if (limited(req, "sms", 30)) return json(res, 429, { error: "Too many texts" });
+    // "SAFE" from any number, a basic phone with no app included: the live road in one SMS.
+    if (/^\s*(SAFE|SPEED|SURAKSHIT|सुरक्षित)(\s|$)/i.test(String(body.text ?? ""))) {
+      e.world.log("report", "SMS SAFE: a phone asked for the live road; one reply sent");
+      return json(res, 200, { reply: e.world.roadSummarySms(String(body.text)), accepted: false });
+    }
     // The control room's "simulate a text" names the post; a real gateway gives the sender's number.
     const from = !keyOk && typeof body.postId === "string" ? e.world.posts.find((p) => p.id === body.postId)?.phone ?? "" : String(body.from ?? "");
     if (!e.world.posts.some((p) => p.phone === from.replace(/\D/g, "").slice(-10))) return json(res, 404, { reply: "RoadSetu: yeh number kisi roadside post ka nahin hai." });
@@ -697,7 +702,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 403, { error: "Staff code needed for control-room actions" });
 
   if (path === "/api/scenario") {
-    e.sim.vehicles = e.sim.vehicles.filter((v) => !v.id.includes("HERO"));
+    e.sim.vehicles = e.sim.vehicles.filter((v) => !v.id.includes("HERO") && !v.id.includes("ripple"));
     e.world.positions.delete("sim-truck-HERO");
     e.world.positions.delete("sim-tractor-HERO");
     e.world.reset();
@@ -778,7 +783,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
 
   if (path === "/api/reset") {
     e.runner.cancel();
-    e.sim.vehicles = e.sim.vehicles.filter((v) => !v.id.includes("HERO"));
+    e.sim.vehicles = e.sim.vehicles.filter((v) => !v.id.includes("HERO") && !v.id.includes("ripple"));
     e.world.positions.delete("sim-truck-HERO");
     e.world.positions.delete("sim-tractor-HERO");
     e.world.reset();

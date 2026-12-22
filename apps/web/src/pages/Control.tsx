@@ -87,7 +87,7 @@ export function Control() {
             <button className={`btn small ${state.fogWatchActive ? "" : "ghost"}`} onClick={() => act("/api/fogwatch", { on: !state.fogWatchActive })}>
               ❄ Fog watch {state.fogWatchActive ? "ON" : "OFF"}
             </button>
-            <button className="btn small ghost" onClick={() => act("/api/scenario", { speed: 1 })}>▶ Foggy morning</button>
+            <button className="btn small ghost" onClick={() => act("/api/scenario", { speed: 1 })}>{state.corridor.layout === "two_way" ? "▶ Rural night replay" : "▶ Foggy morning"}</button>
             <button className="btn small ghost" onClick={() => act("/api/reset")}>Reset</button>
           </div>
         </div>
@@ -410,7 +410,7 @@ function Situation({ state, counts, act }: { state: WorldState; counts: Record<s
   const open = state.proposals.filter((p) => p.status === "open").length;
   const danger = (counts.danger ?? 0) + (counts.hold ?? 0);
   const live = state.broadcasts.filter((b) => state.serverTime < b.expires).length;
-  let tone = "calm", icon = "🟢", head = "Road normal", next = "Press ▶ Foggy morning to replay 16 Dec 2025 on this road.";
+  let tone = "calm", icon = "🟢", head = "Road normal", next = state.corridor.layout === "two_way" ? "Press ▶ Rural night replay: an unlit tractor with no phone, found from how the cars behind it brake." : "Press ▶ Foggy morning to replay 16 Dec 2025 on this road.";
   if (state.fogWatchActive) {
     tone = "watch"; icon = "🌫️";
     head = `Fog watch on · ${counts.slow ?? 0} km slow · ${counts.nodata ?? 0} km with no fresh report`;
@@ -436,7 +436,7 @@ function Situation({ state, counts, act }: { state: WorldState; counts: Record<s
         <p>{next}</p>
       </div>
       {!state.fogWatchActive && danger === 0 && open === 0 && (
-        <button className="btn small" onClick={() => act("/api/scenario", { speed: 1 })}>▶ Foggy morning</button>
+        <button className="btn small" onClick={() => act("/api/scenario", { speed: 1 })}>{state.corridor.layout === "two_way" ? "▶ Rural night replay" : "▶ Foggy morning"}</button>
       )}
     </div>
   );
@@ -572,7 +572,7 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
   const posts = state.posts!;
   const [pick, setPick] = useState(posts[0]?.id ?? "");
   const [text, setText] = useState("DHUND 60");
-  const examples = ["DHUND 60", "GAADI RUKI", "3", "aage truck kharab khada hai, kuch dikh nahi raha"];
+  const examples = ["DHUND 60", "GAADI RUKI", "3", "aage truck kharab khada hai, kuch dikh nahi raha", "SAFE TRUCK"];
   const [reply, setReply] = useState("");
   async function send() {
     const p = posts.find((x) => x.id === pick);
@@ -588,7 +588,7 @@ function Posts({ state, act }: { state: WorldState; act: (p: string, e?: Record<
     <div className="card posts" style={{ padding: 16 }}>
       <div className="panel-k">ROADSIDE POSTS · REPORTERS WHO ARE ALWAYS THERE</div>
       <p className="note" style={{ margin: "4px 0 8px" }}>
-        No toll plaza, camera or patrol on this road, so the authority registers fixed reporters once. Each texts from any basic phone: <b>DHUND 50</b> or <b>GAADI RUKI</b>. One post makes a block yellow; a second post or a driver confirms it.
+        No toll plaza, camera or patrol on this road, so the authority registers fixed reporters once. Each texts from any basic phone: <b>DHUND 50</b> or <b>GAADI RUKI</b>. One post makes a block yellow; a second post or a driver confirms it. <b>Any</b> driver with a basic phone can text <b>SAFE</b> (or SAFE TRUCK) to the same number and gets the live road back in one SMS.
       </p>
       <ul className="post-list">
         {posts.map((p) => (

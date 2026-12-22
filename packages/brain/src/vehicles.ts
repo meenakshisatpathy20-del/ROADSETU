@@ -134,3 +134,68 @@ export function detectBumps(samples: MotionSample[]): { t: number; speedKmh: num
   }
   return out;
 }
+
+/**
+ * A vehicle that had to brake hard to a crawl, away from any zone or toll plaza that explains it:
+ * the trace an unseen slow vehicle (an unlit tractor-trolley or bullock cart with no phone) leaves
+ * on the phones that come up behind it.
+ */
+export interface SlowEvent {
+  vehicleId: string;
+  km: number;
+  dir: Dir;
+  at: number;
+  fromKmh: number;
+  toKmh: number;
+}
+
+/** True when a drop from `fromKmh` to `toKmh` looks like being held up, not a normal slowdown. */
+export function isHeldUp(fromKmh: number, toKmh: number): boolean {
+  return toKmh <= 25 && fromKmh - toKmh >= 15;
+}
+
+export interface InferredObstacle {
+  dir: Dir;
+  /** Estimated position now: just ahead of the front vehicle that is held up. */
+  km: number;
+  /** Its estimated speed: what the held-up vehicles behind it are forced down to. */
+  speedKmh: number;
+  moving: boolean;
+  /** How many different vehicles were held up. */
+  n: number;
+  label: string;
+}
+
+/**
+ * The braking ripple: two or more vehicles in the same direction, within 1.5 km of each other, that
+ * each braked hard to a crawl in the last 4 minutes and are still crawling at about the same speed,
+ * are stuck behind something no phone reports. If they crawl at 5–30 km/h it is moving (a tractor,
+ * a cart, an overloaded truck); under 3 km/h it has stopped. Only a hint: it can lower a speed,
+ * never raise one, and a person or a report still has to confirm a stopped vehicle.
+ */
+export function inferUnseenObstacles(positions: VehiclePosition[], events: SlowEvent[], now: number): InferredObstacle[] {
+  const recent = new Set(events.filter((e) => now - e.at <= 4 * 60_000).map((e) => e.vehicleId));
+  const out: InferredObstacle[] = [];
+  for (const dir of ["up", "down"] as Dir[]) {
+    const stuck = positions
+      .filter((p) => p.dir === dir && recent.has(p.vehicleId) && now - p.at <= 15_000 && p.speedKmh <= 30)
+      .sort((a, b) => (dir === "up" ? b.km - a.km : a.km - b.km)); // front first
+    const used = new Set<string>();
+    for (const front of stuck) {
+      if (used.has(front.vehicleId)) continue;
+      const group = stuck.filter((p) => !used.has(p.vehicleId) && Math.abs(p.km - front.km) <= 1.5 && Math.abs(p.speedKmh - front.speedKmh) <= 8);
+      if (group.length < 2) continue;
+      group.forEach((p) => used.add(p.vehicleId));
+      const speeds = group.map((p) => p.speedKmh).sort((a, b) => a - b);
+      const v = Math.round(speeds[Math.floor(speeds.length / 2)]);
+      const moving = v >= 5;
+      if (!moving && v >= 3) continue; // in between: not sure which it is
+      const km = Math.round((front.km + (dir === "up" ? 0.05 : -0.05)) * 1000) / 1000;
+      out.push({
+        dir, km, speedKmh: moving ? v : 0, moving, n: group.length,
+        label: moving ? `Unlit slow tractor or cart (~${v} km/h) · inferred from braking ripple` : "Stopped vehicle (0 km/h) · traffic stopped behind it",
+      });
+    }
+  }
+  return out;
+}

@@ -4,6 +4,7 @@ import {
   zoneMessage,
   childrenOnBoard,
   zoneNear,
+  inStopZone,
   triageRules,
   triageReadings,
   type Triage,
@@ -36,6 +37,11 @@ import {
   type AheadNote,
   type StopAdvice,
   virtualTailLight,
+  inferUnseenObstacles,
+  isHeldUp,
+  inferredTailMessage,
+  type SlowEvent,
+  type InferredObstacle,
   type BlockSignal,
   type BlockCondition,
   type CabMessage,
@@ -168,6 +174,8 @@ export interface CabState {
   zone: { kind: SpeedZone["kind"]; name: string; distanceM: number; kmh: number; carKmh: number; heavyKmh: number; source: "osm" | "example" | null } | null;
   /** After dark (18:00–06:00 India time) on a road with no street lights. */
   nightUnlit: boolean;
+  /** Why: a person or the agents reported this km unlit, or it is a rural road at night (no lights assumed). */
+  nightUnlitWhy?: "reported" | "assumed";
 }
 
 /** A control-room decision proposed by the rules and taken by a person (human in the loop). */
@@ -344,6 +352,11 @@ export class World {
   private visAnswer = new Map<string, number>();
   /** Each vehicle's recent track (a point every few seconds, last 5 min): proof it is really on the road. */
   private tracks = new Map<string, TrackPoint[]>();
+  /** Recent speeds per vehicle (30 s) and hard slow-downs to a crawl: the braking ripple. */
+  private recentSpeeds = new Map<string, { t: number; v: number }[]>();
+  private slowEvents: SlowEvent[] = [];
+  /** Unseen slow or stopped vehicles worked out from the braking ripple, newest recompute. */
+  inferred: InferredObstacle[] = [];
   /** Over-limit time per block over the last hour, for the authority's hotspot view. */
   speedLog = new SpeedLog();
   lastTouched = Date.now();
@@ -409,8 +422,21 @@ export class World {
       while (tr.length && at - tr[0].t > 5 * 60_000) tr.shift();
       this.tracks.set(p.vehicleId, tr);
     }
+    // Braking ripple: a hard drop to a crawl where no zone, toll plaza or advice explains it.
+    const rs = (this.recentSpeeds.get(p.vehicleId) ?? []).filter((x) => at - x.t <= 30_000);
+    const peak = Math.max(0, ...rs.map((x) => x.v));
+    rs.push({ t: at, v: p.speedKmh });
+    this.recentSpeeds.set(p.vehicleId, rs);
+    if (isHeldUp(peak, p.speedKmh) && p.speedKmh >= 3 && !inStopZone(this.corridor, p.km)) {
+      const zn = zoneNear(this.corridor, p.km, p.dir, p.kind, at);
+      const adv = this.signalAt(p.km, p.dir)?.maxKmh?.[p.kind];
+      const explained = (zn && zn.distanceM <= 300 && zn.kmh <= p.speedKmh + 10) || (adv != null && adv <= p.speedKmh + 10);
+      const last = this.slowEvents.find((e) => e.vehicleId === p.vehicleId && at - e.at < 60_000);
+      if (!explained && !last) this.slowEvents.push({ vehicleId: p.vehicleId, km: p.km, dir: p.dir, at, fromKmh: peak, toKmh: p.speedKmh });
+    }
+    if (this.slowEvents.length > 500) this.slowEvents = this.slowEvents.filter((e) => at - e.at <= 4 * 60_000);
     const lim = limitHere(this.corridor, this.signalAt(p.km, p.dir), p.km, p.kind, at);
-    this.speedLog.add(this.corridor, p.vehicleId, p.km, p.dir, p.speedKmh, lim, at);
+    this.speedLog.add(this.corridor, p.vehicleId, p.km, p.dir, p.speedKmh, lim, at, p.kind);
     if (p.kind === "school_van" && !p.simulated) this.addVanTime(p.vehicleId, p.speedKmh, lim.kmh, prevAt == null ? 0 : Math.min(10, (at - prevAt) / 1000), at);
     // A stop starts under 3 km/h; creeping in a stop-and-go queue (under 15 km/h) does not end it.
     if (p.speedKmh < 3) { if (!this.stoppedSince.has(p.vehicleId)) this.stoppedSince.set(p.vehicleId, at); }
@@ -445,6 +471,7 @@ export class World {
       conditions: [...this.conditions, ...this.sensorConditions(now)],
       staged: true,
     });
+    this.applyInferred(now);
     for (const s of this.snapshot.signals) {
       const was = before.get(s.blockId);
       if (was && was !== s.state && (s.state === "danger" || was === "danger" || s.state === "hold"))
@@ -455,6 +482,32 @@ export class World {
     this.followBroadcasts(now);
     this.lastTouched = Date.now();
     this.notify();
+  }
+
+  /**
+   * An unseen slow vehicle found from the braking ripple lowers its own block to "slow" (never
+   * raises anything). Skipped when a phone in that vehicle already reports it: then the ordinary
+   * virtual tail-light covers it.
+   */
+  private applyInferred(now: number) {
+    const pos = [...this.positions.values()];
+    const found = inferUnseenObstacles(pos, this.slowEvents, now).filter(
+      (o) => !pos.some((p) => p.dir === o.dir && Math.abs(p.speedKmh - o.speedKmh) <= 8 && distanceAheadM(o.dir, o.km, p.km) >= -0.05 * 1000 && distanceAheadM(o.dir, o.km, p.km) <= 150 && !this.slowEvents.some((e) => e.vehicleId === p.vehicleId)),
+    );
+    for (const o of found)
+      if (!this.inferred.some((x) => x.dir === o.dir && Math.abs(x.km - o.km) < 1 && x.moving === o.moving))
+        this.log("report", `Braking ripple: ${o.n} vehicles held up · ${o.label} · km ${o.km.toFixed(1)} ${o.dir === "up" ? "→" : "←"}`);
+    this.inferred = found;
+    for (const o of found) {
+      const s = this.snapshot.signals.find((x) => x.dir === o.dir && o.km >= x.kmStart && o.km < x.kmEnd);
+      if (!s || (s.state !== "clear" && s.state !== "nodata")) continue;
+      const cap = (k: VehicleKind) => Math.min(s.maxKmh?.[k] ?? this.corridor.postedKmh[k], o.moving ? 40 : 30);
+      s.state = "slow";
+      s.reason = o.label;
+      s.hazardKm = o.km;
+      s.maxKmh = Object.fromEntries((Object.keys(this.corridor.postedKmh) as VehicleKind[]).map((k) => [k, cap(k)])) as Record<VehicleKind, number | null>;
+      s.evidence = [...(s.evidence ?? []), `${o.n} vehicles braked hard to ~${o.speedKmh} km/h`];
+    }
   }
 
   /**
@@ -845,6 +898,13 @@ export class World {
     if (!signal || signal.state === "clear" || signal.state === "slow" || signal.state === "nodata") {
       const tail = virtualTailLight(me, [...this.positions.values()], signal?.visM ?? null, now);
       if (tail) message = tailLightMessage(tail, lang);
+      else {
+        const o = this.inferred
+          .map((x) => ({ x, d: distanceAheadM(me.dir, me.km, x.km) }))
+          .filter((y) => y.x.dir === me.dir && y.d > 0 && y.d <= 800 && me.speedKmh > y.x.speedKmh + 10)
+          .sort((a, b) => a.d - b.d)[0];
+        if (o) message = inferredTailMessage(o.x, o.d, lang);
+      }
     }
     // Distant signal: warn about red or hold ahead even while this block is grey, yellow or green.
     let ahead: AheadNote | null = null;
@@ -878,7 +938,8 @@ export class World {
       notice: this.noticeFor(me, lang, now),
       stopped: this.isStoppedInFog(me, signal, now) ? stopAdvice(me.kind, lang) : null,
       zone: zn ? { kind: zn.zone.kind, name: zn.zone.name, distanceM: Math.round(zn.distanceM), kmh: zn.kmh, carKmh: zoneKmh(zn.zone, "car", now), heavyKmh: zoneKmh(zn.zone, "truck", now), source: zn.zone.source ?? null } : null,
-      nightUnlit: this.corridor.layout === "two_way" && (istH >= 18 || istH < 6),
+      nightUnlit: (istH >= 18 || istH < 6) && (this.corridor.layout === "two_way" || !!signal?.defects?.includes("unlit")),
+      nightUnlitWhy: signal?.defects?.includes("unlit") ? "reported" : "assumed",
       limit: { kmh: postedNow(this.corridor, now)[me.kind], label: inSeason(this.corridor, now) ? this.corridor.season!.label : null },
       dataAgeMs: signal?.dataAt ? now - signal.dataAt : null,
       simulatedFleet: [...this.positions.values()].some((p) => p.simulated),
@@ -929,6 +990,9 @@ export class World {
     this.visAsk.clear();
     this.visAnswer.clear();
     this.tracks.clear();
+    this.slowEvents = [];
+    this.recentSpeeds.clear();
+    this.inferred = [];
     this.conditions = [];
     this.demoSeason = null;
     this.roadNotes = [];
@@ -1001,6 +1065,50 @@ export class World {
       };
     };
     return { phonesNow: phones.length, gps: by("gps"), demo: by("demo") };
+  }
+
+  /**
+   * "SAFE" (or SPEED, SURAKSHIT) from any phone, even a basic one with no app: one SMS back with
+   * where the road is not clear right now and the safe speed there, for a car or the vehicle named
+   * ("SAFE TRUCK"). At most 160 characters, in Hinglish that any SMS phone shows.
+   */
+  roadSummarySms(text: string): string {
+    const KIND: Record<string, VehicleKind> = { TRUCK: "truck", BUS: "bus", BIKE: "two_wheeler", TRACTOR: "tractor", VAN: "school_van", CAR: "car" };
+    const word = (text.toUpperCase().match(/\b(TRUCK|BUS|BIKE|TRACTOR|VAN|CAR)\b/) ?? [])[1];
+    const kind: VehicleKind = (word && KIND[word]) || "car";
+    const what = (s: BlockSignal): string => {
+      if (s.state === "hold") return "ruk jaiye/convoy";
+      if (s.state === "danger") return "gaadi ruki, khatra";
+      if (this.inferred.some((o) => o.dir === s.dir && o.km >= s.kmStart && o.km < s.kmEnd && o.moving)) return "dheema tractor";
+      if (s.surface === "ice") return "barf, fisalan";
+      if (s.surface === "snow") return "barf";
+      const vis = s.visM ?? Number((s.reason.match(/about (\d+) m visibility/) ?? [])[1] ?? NaN);
+      if (vis > 0 && vis < 1000) return `dhundh ~${vis}m`;
+      if (s.defects?.includes("potholes")) return "gaddhe";
+      if (s.surface === "wet") return "geeli sadak";
+      return "dheere";
+    };
+    type Run = { a: number; b: number; w: string; max: number | null; sev: number };
+    const runs: Run[] = [];
+    // Either side of the road: an SMS cannot know which way the sender drives.
+    for (const s of [...this.snapshot.signals].sort((x, y) => x.kmStart - y.kmStart)) {
+      if (s.state === "clear" || s.state === "nodata") continue;
+      const w = what(s), max = s.state === "hold" ? null : (s.maxKmh?.[kind] ?? null);
+      const sev = { danger: 3, hold: 4, slow: 1 }[s.state as "danger" | "hold" | "slow"] ?? 0;
+      const cat = (x: string) => x.replace(/~\d+m/, "");
+      const vis = (x: string) => Number((x.match(/~(\d+)m/) ?? [])[1] ?? Infinity);
+      const last = runs.find((r) => cat(r.w) === cat(w) && s.kmStart <= r.b + 0.01 && s.kmEnd >= r.a - 0.01);
+      if (last) { if (vis(w) < vis(last.w)) last.w = w; last.a = Math.min(last.a, s.kmStart); last.b = Math.max(last.b, s.kmEnd); last.max = last.max == null || max == null ? null : Math.min(last.max, max); last.sev = Math.max(last.sev, sev); }
+      else runs.push({ a: s.kmStart, b: s.kmEnd, w, max, sev });
+    }
+    const road = this.corridor.shortName ?? this.corridor.name;
+    if (!runs.length) return `${road} LIVE: abhi koi khatra nahin. Posted speed ka dhyan rakhein. Surakshit chalein. -RoadSetu`;
+    const top = runs.sort((x, y) => y.sev - x.sev || x.a - y.a).slice(0, 3).sort((x, y) => x.a - y.a);
+    const km = (r: Run) => (Math.round(r.a) === Math.round(r.b) - 1 ? `km ${Math.round(r.a)}` : `km ${Math.round(r.a)}-${Math.round(r.b)}`);
+    const parts = top.map((r) => `${km(r)} ${r.w}${r.max != null ? ` (max ${r.max})` : ""}`);
+    let out = `${road} LIVE: ${parts.join(", ")}. Surakshit chalein. -RoadSetu`;
+    while (out.length > 160 && parts.length > 1) { parts.pop(); out = `${road} LIVE: ${parts.join(", ")} +more. Surakshit chalein.`; }
+    return out.slice(0, 160);
   }
 
   registerPost(p: Omit<RoadsidePost, "id">): RoadsidePost {
@@ -1266,6 +1374,7 @@ export class World {
       fogWatchActive: this.fogWatchActive,
       conditions: [...this.conditions, ...this.sensorConditions()],
       autoCrew: this.autoCrew,
+      inferred: this.inferred,
       demoSeason: this.demoSeason,
       crew: this.lastCrew,
       roadNotes: this.roadNotes.slice(-10),

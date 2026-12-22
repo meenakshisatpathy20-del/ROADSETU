@@ -19,6 +19,8 @@ export interface SimVehicle {
   manual?: boolean;
   /** Demo drives of a judge's phone run faster than real time (labelled in the cab). */
   timeScale?: number;
+  /** No phone on board (an unlit tractor-trolley, a cart): never reports its own position. */
+  noApp?: boolean;
 }
 
 const KIND_MIX: [VehicleKind, number][] = [
@@ -124,6 +126,7 @@ export class FleetSim {
     }
     for (const v of this.vehicles) {
       if (v.manual && v.id.startsWith("phone-")) continue; // phones report their own position
+      if (v.noApp) continue; // no phone on board: only the vehicles behind it can tell
       this.world.updateVehicle({ vehicleId: v.id, kind: v.kind, km: v.km, dir: v.dir, speedKmh: v.speedKmh, simulated: !v.id.startsWith("phone-") });
       // Asked on a grey block (the same rule as for a phone): answer with the true visibility ± 20%.
       if (this.fog && !v.id.startsWith("phone-") && this.world.cabState(v.id)?.askVisibility && this.rnd() < this.answerRate * dt) {
@@ -275,23 +278,31 @@ export function ruralNight(): ScenarioStep[] {
     },
     {
       atS: 4,
-      label: "21:33 · A tractor-trolley loaded with cane is moving at 18 km/h, no tail-lights",
-      run: (_w, sim) => sim.add({ id: tractor, kind: "tractor", km: 9.6, dir: "up", speedKmh: 18, desiredKmh: 18, complies: true, stopped: false, manual: true }),
+      label: "21:33 · A tractor-trolley loaded with cane moves at 18 km/h: no tail-lights, no phone, no app",
+      run: (_w, sim) => {
+        sim.add({ id: tractor, kind: "tractor", km: 9.6, dir: "up", speedKmh: 18, desiredKmh: 18, complies: true, stopped: false, manual: true, noApp: true });
+        // Cars with the app come up behind it and have to brake hard to its speed.
+        [9.5, 9.38, 9.24].forEach((km, i) => sim.add({ id: `sim-car-ripple-${i}`, kind: "car", km, dir: "up", speedKmh: 48, desiredKmh: 48, complies: false, stopped: false }));
+      },
     },
     {
-      atS: 30,
-      label: "21:36 · The tractor's axle breaks; its driver says “gaadi ruki hai” on his phone",
+      atS: 22,
+      label: "21:34 · Cars behind it brake hard to 18 km/h: RoadSetu infers an unlit slow vehicle and slows the block for everyone behind",
+      run: () => {},
+    },
+    {
+      atS: 40,
+      label: "21:36 · The tractor's axle breaks; a car driver stuck behind says “gaadi ruki hai”",
       run: (w, sim) => {
         const t = sim.get(tractor);
         if (!t) return;
         t.stopped = true;
         t.speedKmh = 0;
-        w.updateVehicle({ vehicleId: tractor, kind: "tractor", km: t.km, dir: "up", speedKmh: 0, simulated: true });
-        w.addReading({ kind: "stopped", source: "driver_voice", senderId: tractor, km: t.km, dir: "up" });
+        w.addReading({ kind: "stopped", source: "driver_voice", senderId: "sim-car-ripple-0", km: t.km, dir: "up" });
       },
     },
     {
-      atS: 34,
+      atS: 44,
       label: "21:36 · A car driver behind confirms by voice: red sent back 2 blocks; oncoming lane told to slow",
       run: (w, sim) => {
         const t = sim.get(tractor);

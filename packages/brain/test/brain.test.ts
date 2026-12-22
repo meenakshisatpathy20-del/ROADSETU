@@ -390,3 +390,23 @@ describe("hotspot fixes are cheap, standard and costed", () => {
     for (const w of ["zone", "fog", "posted", null] as const) expect(lowCostFix(w, "market").costInr[1]).toBeLessThan(GANTRY_COST_INR[0] / 10);
   });
 });
+
+describe("hotspot card: night share and the interceptor window", () => {
+  it("speeding after dark adds studs and chevrons; the busiest 5 minutes and vehicle kind are named", async () => {
+    const { SpeedLog, lowCostFix, CORRIDORS } = await import("../src/index.js");
+    const c = CORRIDORS["rural-sugar-belt"];
+    const log = new SpeedLog();
+    const t0 = Date.UTC(2027, 0, 10, 15, 0); // 20:30 IST
+    for (let i = 0; i < 120; i++) log.add(c, "t1", 20.5, "up", 64, { kmh: 50, why: "posted", label: "posted limit" }, t0 + i * 2000, "truck");
+    const cell = log.summary(c, t0 + 300_000).find((x) => x.overSecs > 0)!;
+    expect(cell.nightShare).toBe(1);
+    expect(cell.topKind).toEqual({ kind: "truck", avgKmh: 64, limitKmh: 50 });
+    const f = lowCostFix(cell.why, cell.reason, cell);
+    expect(f.night).toBe(true);
+    expect(f.measure).toMatch(/solar road studs/);
+    expect(f.window).toMatch(/^20:30–20:35 IST · mostly trucks, avg 64 in a 50 limit$/);
+    // By day, no night line.
+    const day = lowCostFix(cell.why, cell.reason, { ...cell, nightShare: 0 });
+    expect(day.night).toBeUndefined();
+  });
+});

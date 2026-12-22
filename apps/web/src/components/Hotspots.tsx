@@ -32,13 +32,14 @@ const lakh = (n: number) => (n / 100_000).toLocaleString("en-IN", { maximumFract
 
 /** The decision card: over-limit share → cause → cheap engineering step → cost → enforcement. */
 function FixCard({ c }: { c: HotspotCell }) {
-  const f = lowCostFix(c.why, c.reason);
+  const f = lowCostFix(c.why, c.reason, c);
   return (
     <div className="fix-card">
       <div><span className="fix-k">Cause</span> {c.reason}</div>
+      {f.night && <div><span className="fix-k">Night</span> 🌙 {Math.round(c.nightShare * 100)}% of the over-limit time was after dark</div>}
       <div><span className="fix-k">Fix</span> {f.measure} <span className="fix-std">{f.standard}</span></div>
       <div><span className="fix-k">Cost</span> ≈ ₹{lakh(f.costInr[0])}–{lakh(f.costInr[1])} lakh, one time <span className="fix-std">vs ₹{lakh(GANTRY_COST_INR[0])}–{lakh(GANTRY_COST_INR[1])} lakh for a VMS gantry</span></div>
-      <div><span className="fix-k">Enforce</span> {f.enforce}</div>
+      <div><span className="fix-k">Enforce</span> {f.enforce}{f.window && <> <span className="fix-std">· peak in the last hour: {f.window}</span></>}</div>
     </div>
   );
 }

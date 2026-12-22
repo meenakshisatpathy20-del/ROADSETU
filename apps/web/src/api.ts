@@ -51,6 +51,7 @@ export interface CabState {
   zone?: { kind: "village" | "school" | "market" | "curve"; name: string; distanceM: number; kmh: number; carKmh: number; heavyKmh: number; source: "osm" | "example" | null } | null;
   /** After dark on a road with no street lights. */
   nightUnlit?: boolean;
+  nightUnlitWhy?: "reported" | "assumed";
 }
 
 export async function post<T = any>(path: string, body: unknown): Promise<T> {

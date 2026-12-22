@@ -216,6 +216,29 @@ export function tailLightMessage(a: TailLightAlert, lang: Lang): CabMessage {
   };
 }
 
+/** An unseen slow vehicle ahead, worked out from how the traffic in front of you is braking. */
+export function inferredTailMessage(o: { speedKmh: number; moving: boolean }, distanceM: number, lang: Lang): CabMessage {
+  const d = roundDist(distanceM);
+  const v = o.speedKmh;
+  if (!o.moving)
+    return {
+      state: "tail",
+      title: L(lang, { hi: "आगे गाड़ियाँ रुकी हैं", en: "Traffic stopped ahead", pa: "ਅੱਗੇ ਗੱਡੀਆਂ ਰੁਕੀਆਂ", bn: "সামনে গাড়ি থেমে আছে" }),
+      line: L(lang, { hi: "0 km/h · गाड़ियों की ब्रेकिंग से पता चला", en: "0 km/h · from how traffic ahead braked", pa: "0 km/h · ਬ੍ਰੇਕਾਂ ਤੋਂ ਪਤਾ ਲੱਗਾ", bn: "0 km/h · ব্রেক থেকে বোঝা গেছে" }),
+      big: `${d} m`,
+      maxKmh: null,
+      spoken: L(lang, { hi: `Aage gaadiyaan ruki hain, ${hiMetres(distanceM)} aage. Dheere ho jaiye.`, en: `Traffic stopped ${d} metres ahead. Slow down.`, pa: `ਅੱਗੇ ਗੱਡੀਆਂ ਰੁਕੀਆਂ ਹਨ, ${d} ਮੀਟਰ। ਹੌਲੀ ਹੋ ਜਾਓ।`, bn: `সামনে ${d} মিটারে গাড়ি থেমে আছে। ধীরে চলুন।` }),
+    };
+  return {
+    state: "tail",
+    title: L(lang, { hi: "आगे अंधेरे में धीमा वाहन", en: "Unlit slow vehicle ahead", pa: "ਅੱਗੇ ਹਨੇਰੇ ਵਿੱਚ ਹੌਲੀ ਗੱਡੀ", bn: "সামনে আলোহীন ধীর গাড়ি" }),
+    line: L(lang, { hi: `ट्रैक्टर या बैलगाड़ी, ~${v} km/h · आगे की गाड़ियों की ब्रेकिंग से पता चला`, en: `Tractor or cart, ~${v} km/h · inferred from braking ripple`, pa: `ਟਰੈਕਟਰ ਜਾਂ ਗੱਡਾ, ~${v} km/h · ਬ੍ਰੇਕਾਂ ਤੋਂ ਪਤਾ ਲੱਗਾ`, bn: `ট্র্যাক্টর বা গরুর গাড়ি, ~${v} km/h · ব্রেক থেকে বোঝা গেছে` }),
+    big: `${d} m`,
+    maxKmh: null,
+    spoken: L(lang, { hi: `Aage andhere mein dheema vaahan, shaayad tractor, ${hiMetres(distanceM)} aage.`, en: `Unlit slow vehicle, probably a tractor, ${d} metres ahead.`, pa: `ਅੱਗੇ ਹਨੇਰੇ ਵਿੱਚ ਹੌਲੀ ਗੱਡੀ, ਸ਼ਾਇਦ ਟਰੈਕਟਰ, ${d} ਮੀਟਰ।`, bn: `সামনে আলোহীন ধীর গাড়ি, সম্ভবত ট্র্যাক্টর, ${d} মিটার।` }),
+  };
+}
+
 /** Upcoming danger or hold beyond the driver's own block (like a railway distant signal). */
 export interface AheadNote {
   state: "danger" | "hold";

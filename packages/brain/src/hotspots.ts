@@ -53,6 +53,12 @@ export interface HotspotCell {
   /** The limit most often broken here (label as in LimitHere). */
   reason: string | null;
   why: LimitWhy | null;
+  /** Share of the over-limit time that was after dark (18:00–06:00 IST), 0–1. */
+  nightShare: number;
+  /** The 5-minute slice of the window with the most over-limit time (epoch ms start), or null. */
+  peakT0: number | null;
+  /** The vehicle kind with the most over-limit time here, its average speed and the limit then. */
+  topKind: { kind: VehicleKind; avgKmh: number; limitKmh: number } | null;
 }
 
 interface Acc {
@@ -60,7 +66,11 @@ interface Acc {
   overSecs: number;
   worst: number;
   reasons: Map<string, { secs: number; why: LimitWhy }>;
+  overNight: number;
+  kinds: Map<VehicleKind, { secs: number; sumV: number; sumLim: number }>;
 }
+const emptyAcc = (): Acc => ({ secs: 0, overSecs: 0, worst: 0, reasons: new Map(), overNight: 0, kinds: new Map() });
+const isNightIst = (t: number) => { const h = new Date(t + 5.5 * 3600_000).getUTCHours(); return h >= 18 || h < 6; };
 
 /** A rolling record of moving time and over-limit time per block and direction. */
 export class SpeedLog {
@@ -74,7 +84,7 @@ export class SpeedLog {
   }
 
   /** One position from one vehicle. Time between its posts is counted, capped at 5 s. */
-  add(c: Corridor, vehicleId: string, km: number, dir: Dir, speedKmh: number, limit: LimitHere, at: number) {
+  add(c: Corridor, vehicleId: string, km: number, dir: Dir, speedKmh: number, limit: LimitHere, at: number, kind?: VehicleKind) {
     const prev = this.lastAt.get(vehicleId);
     this.lastAt.set(vehicleId, at);
     if (speedKmh < 3) return;
@@ -88,7 +98,7 @@ export class SpeedLog {
       this.buckets = this.buckets.filter((x) => x.t0 > at - this.windowMs);
     }
     const key = `${dir}:${blockIndexAt(c, km)}`;
-    const a = b.cells.get(key) ?? { secs: 0, overSecs: 0, worst: 0, reasons: new Map() };
+    const a = b.cells.get(key) ?? emptyAcc();
     a.secs += dt;
     const over = speedKmh - limit.kmh;
     if (over > HOTSPOT_TOLERANCE_KMH) {
@@ -97,6 +107,12 @@ export class SpeedLog {
       const r = a.reasons.get(limit.label) ?? { secs: 0, why: limit.why };
       r.secs += dt;
       a.reasons.set(limit.label, r);
+      if (isNightIst(at)) a.overNight += dt;
+      if (kind) {
+        const k = a.kinds.get(kind) ?? { secs: 0, sumV: 0, sumLim: 0 };
+        k.secs += dt; k.sumV += speedKmh * dt; k.sumLim += limit.kmh * dt;
+        a.kinds.set(kind, k);
+      }
     }
     b.cells.set(key, a);
     if (this.lastAt.size > 20_000) this.lastAt.clear();
@@ -110,13 +126,21 @@ export class SpeedLog {
   /** Every block with any moving time in the window, oldest data dropped. */
   summary(c: Corridor, now: number): HotspotCell[] {
     const sum = new Map<string, Acc>();
+    const peak = new Map<string, { t0: number; over: number }>();
     for (const b of this.buckets) {
       if (b.t0 <= now - this.windowMs) continue;
       for (const [k, a] of b.cells) {
-        const s = sum.get(k) ?? { secs: 0, overSecs: 0, worst: 0, reasons: new Map() };
+        const s = sum.get(k) ?? emptyAcc();
         s.secs += a.secs;
         s.overSecs += a.overSecs;
         s.worst = Math.max(s.worst, a.worst);
+        s.overNight += a.overNight;
+        for (const [kind, x] of a.kinds) {
+          const t = s.kinds.get(kind) ?? { secs: 0, sumV: 0, sumLim: 0 };
+          t.secs += x.secs; t.sumV += x.sumV; t.sumLim += x.sumLim;
+          s.kinds.set(kind, t);
+        }
+        if (a.overSecs > (peak.get(k)?.over ?? 0)) peak.set(k, { t0: b.t0, over: a.overSecs });
         for (const [label, r] of a.reasons) {
           const t = s.reasons.get(label) ?? { secs: 0, why: r.why };
           t.secs += r.secs;
@@ -132,6 +156,8 @@ export class SpeedLog {
       const kmStart = c.kmStart + index * c.blockKm;
       let top: [string, { secs: number; why: LimitWhy }] | null = null;
       for (const e of a.reasons) if (!top || e[1].secs > top[1].secs) top = e;
+      let tk: [VehicleKind, { secs: number; sumV: number; sumLim: number }] | null = null;
+      for (const e of a.kinds) if (!tk || e[1].secs > tk[1].secs) tk = e;
       out.push({
         dir: dir as Dir,
         index,
@@ -142,6 +168,9 @@ export class SpeedLog {
         worstOverKmh: Math.round(a.worst),
         reason: top ? top[0] : null,
         why: top ? top[1].why : null,
+        nightShare: a.overSecs > 0 ? Math.round((a.overNight / a.overSecs) * 100) / 100 : 0,
+        peakT0: peak.get(k)?.t0 ?? null,
+        topKind: tk ? { kind: tk[0], avgKmh: Math.round(tk[1].sumV / tk[1].secs), limitKmh: Math.round(tk[1].sumLim / tk[1].secs) } : null,
       });
     }
     return out.sort((x, y) => x.dir.localeCompare(y.dir) || x.index - y.index);
@@ -166,7 +195,8 @@ export function topHotspots(cells: HotspotCell[], n = 3): HotspotCell[] {
       c.secs += h.secs;
       c.overSecs += h.overSecs;
       c.worstOverKmh = Math.max(c.worstOverKmh, h.worstOverKmh);
-      if (h.overSecs > run.topOver) Object.assign(c, { reason: h.reason, why: h.why }), (run.topOver = h.overSecs);
+      c.nightShare = Math.max(c.nightShare, h.nightShare);
+      if (h.overSecs > run.topOver) Object.assign(c, { reason: h.reason, why: h.why, peakT0: h.peakT0, topKind: h.topKind }), (run.topOver = h.overSecs);
       run.lastIndex = h.index;
     } else runs.push({ cell: { ...h }, lastIndex: h.index, topOver: h.overSecs });
   }
@@ -185,6 +215,10 @@ export interface LowCostFix {
   costInr: [number, number];
   /** Enforcement to pair with it while the work is done. */
   enforce: string;
+  /** True when most of the speeding is after dark and the fix adds night visibility. */
+  night?: boolean;
+  /** The busiest over-limit slice in the speed log's window, and who: where the interceptor goes first. */
+  window?: string;
 }
 
 /** A VMS gantry with its ATMS share, the usual alternative, per site (rupees, rough). */
@@ -194,7 +228,28 @@ export const GANTRY_COST_INR: [number, number] = [5_000_000, 10_000_000];
  * The cheap engineering and enforcement step for a hotspot, by the limit that was broken.
  * Costs are rough ranges for one site, for comparison with a gantry, not a tender estimate.
  */
-export function lowCostFix(why: LimitWhy | null, reason: string | null): LowCostFix {
+export function lowCostFix(why: LimitWhy | null, reason: string | null, cell?: Pick<HotspotCell, "nightShare" | "peakT0" | "topKind">, bucketMs = 5 * 60_000): LowCostFix {
+  const base = baseFix(why, reason);
+  if (!cell) return base;
+  const out = { ...base };
+  // Mostly after dark: the fix has to work without daylight.
+  if (cell.nightShare >= 0.5 && !/stud/.test(out.measure)) {
+    out.measure += "; most of it after dark: solar road studs on both edges and retro-reflective chevrons";
+    out.standard += ", IRC:SP:84 (studs)";
+    out.costInr = [out.costInr[0] + 100_000, out.costInr[1] + 150_000];
+    out.night = true;
+  }
+  if (cell.peakT0 != null) {
+    const ist = (t: number) => new Date(t + 5.5 * 3600_000).toISOString().slice(11, 16);
+    const who = cell.topKind ? ` · mostly ${KIND_EN[cell.topKind.kind]}, avg ${cell.topKind.avgKmh} in a ${cell.topKind.limitKmh} limit` : "";
+    out.window = `${ist(cell.peakT0)}–${ist(cell.peakT0 + bucketMs)} IST${who}`;
+  }
+  return out;
+}
+
+const KIND_EN: Record<VehicleKind, string> = { car: "cars", two_wheeler: "two-wheelers", truck: "trucks", bus: "buses", tractor: "tractors", school_van: "school vans" };
+
+function baseFix(why: LimitWhy | null, reason: string | null): LowCostFix {
   const r = reason ?? "";
   if (why === "zone" && /school/.test(r))
     return { measure: "Transverse bar markings and rumble strips on both approaches, school-zone signs", standard: "IRC:99 (calming), IRC:67 (signs)", costInr: [150_000, 300_000], enforce: "Interceptor at school opening and closing times" };

@@ -101,7 +101,7 @@ export const RURAL_SUGAR_BELT: Corridor = {
   ],
   demoStartKm: 6.5,
   dirNames: { up: "Muzaffarnagar", down: "Shamli" },
-  shortName: "Rural road",
+  shortName: "Shamli-Muzaffarnagar",
 };
 
 /**

@@ -105,19 +105,22 @@ describe("World (integration)", () => {
     expect(w.compliance()).toEqual({ inScope: 2, within: 1 });
   });
 
-  it("rural night: a slow tractor warns the car behind; two voices confirm it stopped; the oncoming lane slows", () => {
+  it("rural night: an unlit tractor with no phone is found from the braking ripple and warns the car behind; two voices confirm it stopped; the oncoming lane slows", () => {
     const clock = fakeClock();
     const w = new World("t", "rural-sugar-belt", clock.now);
     const sim = new FleetSim(w, 0);
     w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 9.45, dir: "up", speedKmh: 50, lang: "hi" });
     const steps = ruralNight();
     for (const s of steps.filter((x) => x.atS <= 4)) s.run(w, sim);
-    sim.step(0); // publish the tractor's position
-    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 9.45, dir: "up", speedKmh: 50 });
+    // The tractor has no phone. The cars with the app come up behind it and brake to its speed.
+    for (let i = 0; i < 30; i++) { clock.advance(1000); sim.step(1); }
+    expect(w.positions.has("sim-tractor-HERO")).toBe(false);
+    w.updateVehicle({ vehicleId: "phone-car-me", kind: "car", km: 9.0, dir: "up", speedKmh: 50 });
     w.recompute();
+    expect(w.inferred[0]?.moving).toBe(true);
     const tail = w.cabState("phone-car-me")!;
     expect(tail.message.state).toBe("tail");
-    expect(tail.message.title).toBe("धीमा वाहन");
+    expect(tail.message.title).toBe("आगे अंधेरे में धीमा वाहन");
     for (const s of steps.filter((x) => x.atS >= 30)) s.run(w, sim);
     w.recompute();
     const up = (km: number) => w.signalAt(km, "up")!.state;
