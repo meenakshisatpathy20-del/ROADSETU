@@ -480,7 +480,8 @@ export class World {
     this.proposeConvoys(now);
     this.proposeBroadcasts(now);
     this.followBroadcasts(now);
-    this.lastTouched = Date.now();
+    // lastTouched is not refreshed here: the simulated fleet recomputes all the time, and a sandbox
+    // must still expire once no person is using it (see the idle sweep in server.ts).
     this.notify();
   }
 

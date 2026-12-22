@@ -1,0 +1,307 @@
+// Records the live RoadSetu website as a 13-beat demo, in one continuous browser session.
+// Real page, real clicks (real mouse), real server and AI replies. The script only adds a
+// visible cursor, click ripples, a spotlight ring, a chapter pill and a progress bar on top.
+//
+//   node tools/demo-video/record-demo.mjs [outDir] [beats.json]
+//
+// Capture: Chromium's own screencast of the live tab (DevTools protocol), 1280x720 CSS pixels
+// at device scale 1.5, i.e. true 1920x1080 frames. (Playwright's recordVideo records CSS pixels,
+// so it would give either a 1280x720 picture in a grey frame or unreadably small text at 1920.)
+// Output: outDir/frames/*.jpg + frames.txt (timed list) and outDir/scenes.json (when each scene
+// started and ended in the recording). build-video.mjs then fits each scene to its voice beat.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SITE = 'https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com';
+const OUT = path.resolve(process.argv[2] || 'demo-out');
+const BEATS = JSON.parse(fs.readFileSync(process.argv[3] || path.join(OUT, 'beats.json'), 'utf8'));
+// 1280x720 CSS pixels rendered at 1.5x = a sharp 1920x1080 frame with text large enough to read.
+const VIEW = { width: 1280, height: 720 }, SCALE = 1.5;
+fs.mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const SCENES = [
+  ['16 Dec 2025 · Yamuna Expressway fog pile-up', 'Real incident, rebuilt · live replay'],
+  ['70% over-speeding · the safe speed changes every km', 'RoadSetu physics engine · Three.js 3D'],
+  ['Setu Cab: a live speed for every vehicle', 'Per-vehicle stopping distance'],
+  ['Unlit tractor found from the braking ripple', 'Braking-ripple inference · Hindi voice · OpenStreetMap road'],
+  ['Camera fog meter, and it refuses at night', 'Computer vision in the browser · Koschmieder\'s law'],
+  ['Setu Control: live road, no roadside cameras', 'Node.js on Azure · WebSocket · 20-min evidence expiry'],
+  ['No smartphone? Text SAFE', 'SMS gateway · reply under 160 characters'],
+  ['Fog forecast 3 hours ahead', 'Machine learning on live airport weather (METAR)'],
+  ['4 AI agents can only lower a speed', 'Azure OpenAI GPT-4.1-mini · code guard checks every number'],
+  ['A person approves every public alert', 'OASIS CAP 1.2 · India\'s SACHET format'],
+  ['Hotspots: IRC fix, cost, speed-gun minutes', 'Speed log from phones · IRC standards'],
+  ['Measured: 32/34 vs 19/34 · 0 unsafe', 'Each case run 3 times on Azure OpenAI'],
+  ['RoadSetu · Team SYNTAXERROR25', 'IIT Madras CoERS Road Safety Challenge 2027 · Theme 1'],
+];
+
+// Drawn above the live page: cursor that follows the real mouse, ripple on each click,
+// chapter pill bottom-left, thin progress bar on top. pointer-events:none on all of it.
+const OVERLAY = () => {
+  const mount = () => {
+    if (document.getElementById('demo-pill') || !document.body) return;
+    const css = document.createElement('style');
+    css.textContent = `
+#demo-bar{position:fixed;left:0;top:0;height:3px;width:0;background:#f59e0b;z-index:999999;transition:width .6s ease;pointer-events:none}
+#demo-pill{position:fixed;left:16px;bottom:16px;z-index:999999;max-width:620px;pointer-events:none;padding:10px 16px 11px;border-radius:14px;
+  background:rgba(10,16,34,.82);backdrop-filter:blur(8px);color:#fff;font:700 17px/1.25 system-ui,'Noto Sans',sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);
+  border:1px solid rgba(255,255,255,.12);transition:opacity .3s;opacity:0}
+#demo-pill b{color:#f59e0b;margin-right:8px}#demo-pill small{display:block;font:600 12.5px/1.3 system-ui;color:#cbd5e1;margin-top:3px;letter-spacing:.02em}
+#demo-pill small:before{content:'TECH ';color:#f59e0b;font-weight:800}
+#demo-cur{position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;z-index:1000000;pointer-events:none;
+  background:rgba(255,255,255,.95);border:3px solid #f59e0b;box-shadow:0 0 14px rgba(245,158,11,.8),0 2px 6px rgba(0,0,0,.4)}
+.demo-rip{position:fixed;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:3px solid #f59e0b;z-index:999999;pointer-events:none;animation:demo-rip .65s ease-out forwards}
+@keyframes demo-rip{to{transform:scale(4);opacity:0}}
+.demo-spot{outline:3px solid #f59e0b!important;outline-offset:4px;box-shadow:0 0 32px rgba(245,158,11,.35)!important;border-radius:12px;transition:outline-color .3s}
+.reveal{opacity:1!important;transform:none!important}
+.cab{padding-bottom:72px;box-sizing:border-box}`;
+    document.head.appendChild(css);
+    for (const id of ['demo-bar', 'demo-pill', 'demo-cur']) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); }
+    const s = JSON.parse(sessionStorage.getItem('demo') || 'null');
+    const c = document.getElementById('demo-cur');
+    const p = JSON.parse(sessionStorage.getItem('demo-cur') || '[640,400]'); c.style.left = p[0] + 'px'; c.style.top = p[1] + 'px';
+    if (s) window.__demoPill(s);
+  };
+  window.__demoPill = (s) => {
+    sessionStorage.setItem('demo', JSON.stringify(s));
+    const p = document.getElementById('demo-pill'); if (!p) return;
+    p.innerHTML = `<b>${String(s.n).padStart(2, '0')} / 13</b>${s.title}<small>${s.tech}</small>`; p.style.opacity = 1;
+    document.getElementById('demo-bar').style.width = (s.n / 13) * 100 + '%';
+  };
+  addEventListener('mousemove', (e) => { const c = document.getElementById('demo-cur'); if (c) { c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px'; } sessionStorage.setItem('demo-cur', JSON.stringify([e.clientX, e.clientY])); }, true);
+  addEventListener('mousedown', (e) => { const r = document.createElement('div'); r.className = 'demo-rip'; r.style.left = e.clientX + 'px'; r.style.top = e.clientY + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 700); }, true);
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', mount); else mount();
+  new MutationObserver(mount).observe(document.documentElement, { childList: true, subtree: false });
+};
+
+let page, t0, mouse = { x: 640, y: 400 };
+const scenes = [];
+const now = () => (Date.now() - t0) / 1000;
+
+async function scene(n) {
+  if (scenes.length) scenes[scenes.length - 1].end = now();
+  scenes.push({ n, start: now(), marks: {} });
+  const [title, tech] = SCENES[n - 1];
+  await page.evaluate((s) => window.__demoPill?.(s), { n, title, tech });
+  console.log(`scene ${n} at ${now().toFixed(1)} s`);
+}
+const mark = (k) => (scenes[scenes.length - 1].marks[k] = now());
+
+async function center(loc) {
+  await loc.waitFor({ state: 'visible', timeout: 20000 });
+  await loc.evaluate((e) => e.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  // Wait until smooth scrolling has finished: the element must stop moving before we aim at it.
+  let prev = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(120);
+    const b = await loc.boundingBox();
+    if (b && prev && Math.abs(b.y - prev.y) < 0.5 && Math.abs(b.x - prev.x) < 0.5) break;
+    prev = b;
+  }
+  await sleep(150);
+}
+// A real mouse click: glide there in 25 steps, short pause, press, release.
+async function click(loc, { after = 500, scroll = true } = {}) {
+  if (scroll) await center(loc); else await loc.waitFor({ state: 'visible', timeout: 20000 });
+  const b = await loc.boundingBox();
+  const x = b.x + Math.min(b.width / 2, 80), y = b.y + b.height / 2;
+  await page.mouse.move(x, y, { steps: 25 });
+  const b2 = await loc.boundingBox();
+  if (b2 && (Math.abs(b2.y - b.y) > 2 || Math.abs(b2.x - b.x) > 2)) await page.mouse.move(b2.x + Math.min(b2.width / 2, 80), b2.y + b2.height / 2, { steps: 8 });
+  await sleep(180);
+  await page.mouse.down(); await sleep(70); await page.mouse.up();
+  await sleep(after);
+}
+async function type(loc, text) { await click(loc, { after: 150 }); await page.keyboard.type(text, { delay: 60 }); }
+async function spotlight(loc, hold = 0) {
+  await page.evaluate(() => document.querySelectorAll('.demo-spot').forEach((e) => e.classList.remove('demo-spot')));
+  if (!loc) return;
+  await center(loc);
+  await loc.evaluate((e) => e.classList.add('demo-spot'));
+  if (hold) await sleep(hold);
+}
+async function waitText(re, ms = 60000) {
+  const t = Date.now();
+  while (Date.now() - t < ms) { if (re.test(await page.locator('body').innerText().catch(() => ''))) return true; await sleep(250); }
+  return false;
+}
+const navLink = (label) => page.locator('nav.site-nav a', { hasText: label }).first();
+const beatLen = (n) => BEATS[n - 1].end - BEATS[n - 1].start;
+
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+
+// Warm-up (not recorded): wake the server, the model and the page cache.
+{
+  const warm = await browser.newContext({ viewport: VIEW });
+  const p = await warm.newPage();
+  await p.goto(SITE + '/api/health/ai').catch(() => {});
+  await p.goto(SITE + '/', { waitUntil: 'networkidle' }).catch(() => {});
+  await p.goto(SITE + '/scorecard', { waitUntil: 'networkidle' }).catch(() => {});
+  await warm.close();
+}
+
+const ctx = await browser.newContext({ viewport: VIEW, deviceScaleFactor: SCALE });
+await ctx.addInitScript(OVERLAY);
+page = await ctx.newPage();
+page.on('crash', () => console.log('PAGE CRASHED at', now().toFixed(1)));
+const FR = path.join(OUT, 'frames'); fs.rmSync(FR, { recursive: true, force: true }); fs.mkdirSync(FR);
+const cdp = await ctx.newCDPSession(page); const frames = [];
+cdp.on('Page.screencastFrame', (f) => {
+  const i = frames.length; fs.writeFileSync(path.join(FR, `f${String(i).padStart(6, '0')}.jpg`), Buffer.from(f.data, 'base64'));
+  frames.push(f.metadata.timestamp); cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+});
+await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: 1920, maxHeight: 1080 });
+t0 = Date.now();
+
+// 01 · The crash that started it: the live foggy replay on Home.
+await page.goto(SITE + '/', { waitUntil: 'networkidle' });
+await page.locator('[data-path="fog"]').waitFor();
+await scene(1);
+await page.mouse.move(640, 400);
+await spotlight(page.locator('.story').first(), 1600);
+await click(page.locator('[data-path="fog"]'), { after: 800 });
+await spotlight(page.locator('.scene-wrap').first(), Math.max(2500, beatLen(1) * 1000 - 5200));
+
+// 02 · The problem in numbers, then one road in every season.
+await scene(2);
+await spotlight(page.locator('.stat-row').first(), 3200);
+await spotlight(null);
+await center(page.locator('.season-road').first());
+for (const i of [0, 2, 4, 6]) { await click(page.locator('.sr-pills button').nth(i), { after: 200, scroll: false }); await spotlight(page.locator('.season-road').first(), 1900); }
+
+// 03 · Start the rural night from Home, open the cab, pick the vehicle.
+await scene(3);
+await spotlight(null);
+const before = new URL(page.url()).searchParams.get('world');
+await click(page.locator('[data-path="rural"]'), { after: 400 });
+// wait for the new rural sandbox (scene 1 already put a Yamuna sandbox in the URL)
+for (let i = 0; i < 75 && new URL(page.url()).searchParams.get('world') === before; i++) await sleep(200);
+await page.locator('a[href*="/cab?world="]').filter({ hasText: 'Be the driver' }).first().waitFor();
+await sleep(500);
+await click(page.locator('a', { hasText: 'Be the driver' }).first(), { after: 1200 });
+await page.locator('.choice').first().waitFor();
+await spotlight(page.locator('.choice').first());
+for (const v of ['ट्रक', 'स्कूल वैन', 'कार']) await click(page.locator('.choice button', { hasText: v }).first(), { after: 550, scroll: false });
+
+// 04 · Night drive: the unlit tractor, then stopped traffic.
+await scene(4);
+await spotlight(null);
+await click(page.locator('button', { hasText: 'डेमो ड्राइव' }).first(), { after: 500 });
+await click(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), { after: 300 });
+mark('drive');
+if (await waitText(/अंधेरे में धीमा/, 60000)) mark('tractor');
+if (await waitText(/गाड़ियाँ रुकी|खतरा/, 25000)) mark('stopped');
+await sleep(3500);
+
+// 05 · Camera fog meter: a reading, then a refusal at night.
+await scene(5);
+const camBtn = page.locator('button', { hasText: 'कैमरे से धुंध नापें' }).first();
+if (!(await camBtn.isVisible())) await click(page.locator('button', { hasText: 'सहयात्री के लिए बटन' }).first(), { after: 600 });
+await click(camBtn, { after: 900 });
+await click(page.locator('button', { hasText: 'डेमो: 60 m' }).first(), { after: 1200 });
+await spotlight(page.locator('button', { hasText: /भेजें/ }).first().locator('xpath=ancestor::*[contains(@class,"card")][1]'), 2600).catch(() => {});
+await spotlight(null);
+await click(page.locator('button', { hasText: 'रद्द करें' }).first()).catch(() => {});
+if (!(await page.locator('button', { hasText: 'डेमो: रात' }).count())) {
+  if (!(await camBtn.isVisible())) await click(page.locator('button', { hasText: 'सहयात्री के लिए बटन' }).first(), { after: 600 });
+  await click(camBtn, { after: 900 });
+}
+await click(page.locator('button', { hasText: 'डेमो: रात' }).first(), { after: 900 });
+await spotlight(page.getByText(/भरोसेमंद नहीं/).first(), 2600).catch(() => sleep(2600));
+
+// 06 · Setu Control: the same road, live, with no roadside camera.
+await scene(6);
+await spotlight(null);
+const sandbox = new URL(page.url()).searchParams.get('world');
+await page.goBack({ waitUntil: 'domcontentloaded' });  // the cab is full-screen: back to Home, as a user would
+await sleep(600);
+if (new URL(page.url()).searchParams.get('world') !== sandbox) await page.goto(`${SITE}/?world=${sandbox}`, { waitUntil: 'domcontentloaded' });
+await page.locator('a', { hasText: 'Be the authority' }).first().waitFor();
+await sleep(800);
+await click(page.locator('a', { hasText: 'Be the authority' }).first(), { after: 300 });
+await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 });
+await sleep(1200);
+await spotlight(page.locator('.strip-scroll').first(), 1800);
+await spotlight(page.locator('.trust-pills').first(), 1800);
+
+// 07 · SAFE by SMS from any basic phone.
+await scene(7);
+const posts = page.locator('.posts').first();
+await spotlight(null);
+await click(posts.locator('button.chip-btn', { hasText: 'SAFE TRUCK' }));
+await click(posts.locator('button', { hasText: 'Simulate the text' }), { after: 1400 });
+await posts.getByText(/-RoadSetu/).first().waitFor({ timeout: 20000 });
+await spotlight(posts.getByText(/-RoadSetu/).first(), 2500);
+
+// 08 · Fog forecaster on live airport weather.
+await scene(8);
+await spotlight(page.locator('.card.fusion').first(), 1500);
+await spotlight(null);
+await click(page.locator('button', { hasText: 'Check fog risk' }).first(), { after: 300 });
+for (let i = 0; i < 40 && !(await page.getByText(/Forecaster ·/).count()); i++) await sleep(250);
+await spotlight(page.getByText(/Forecaster ·/).first(), 2500);
+
+// 09 · Setu Crew: four agents on Azure OpenAI, the guard in code.
+await scene(9);
+await spotlight(null);
+const crew = page.locator('[data-crew]').first();
+await click(page.locator('[data-season="cold_ice"]'), { after: 300 });
+await spotlight(page.locator('.model-badge').first());
+await center(crew);
+for (let i = 0; i < 160 && (await crew.locator('[data-agent]').count()) < 4; i++) await sleep(250);
+mark('trace');
+await spotlight(crew.locator('[data-agent]').filter({ hasText: /Guard/ }).first(), 3000);
+
+// 10 · Officer approves under the SOP; the alert as CAP 1.2.
+await scene(10);
+await spotlight(null);
+const sop = page.locator('[data-sop]').first();
+for (let i = 0; i < 40 && !(await sop.count()); i++) await sleep(1500);
+await center(sop);
+for (const cb of await sop.locator('input[type=checkbox]').all()) await click(cb, { after: 120, scroll: false });
+await type(sop.locator('.sop-officer'), 'DM office');
+await click(sop.locator('button', { hasText: 'Approve under SOP' }), { after: 1300 });
+const cap = page.getByText('CAP 1.2 XML').first();
+await spotlight(cap, 1200);
+const capHref = await cap.getAttribute('href');
+await page.goto(new URL(capHref, SITE).href); await sleep(2600);
+await page.goBack({ waitUntil: 'domcontentloaded' });
+await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 });
+
+// 11 · Speed hotspot decision card.
+await scene(11);
+const card = page.locator('.fix-card').first();
+for (let i = 0; i < 90 && !(await card.count()); i++) await sleep(2000);
+await spotlight(card, 2200);
+await spotlight(card.getByText(/Cost/).first().locator('xpath=..'), 2200).catch(() => {});
+await spotlight(card.getByText(/peak in the last hour/).first(), 2500).catch(() => sleep(2500));
+
+// 12 · The public AI Scorecard.
+await scene(12);
+await spotlight(null);
+await click(navLink('AI Scorecard'), { after: 300 });
+await page.locator('.sc-tiles').first().waitFor({ timeout: 20000 });
+await sleep(800);
+await spotlight(page.locator('.sc-tiles').first(), 3500);
+await spotlight(page.getByText(/REAL INCIDENTS/).first().locator('xpath=ancestor::*[contains(@class,"card")][1]'), 3500);
+
+// 13 · Back to Home, hold on the hero.
+await scene(13);
+await spotlight(null);
+await click(page.locator('a.brand').first(), { after: 600 });
+await page.evaluate(() => scrollTo({ top: 0, behavior: 'smooth' }));
+await sleep(800);
+await spotlight(page.locator('.hero h1').first(), 4500);
+scenes[scenes.length - 1].end = now();
+
+await sleep(300); await cdp.send('Page.stopScreencast');
+const endTs = frames[frames.length - 1] + 0.5, base = frames[0];
+// scenes.json is in seconds from t0; the frame list starts at the first frame.
+const off = base - t0 / 1000; for (const s of scenes) { s.start -= off; s.end -= off; for (const k in s.marks) s.marks[k] -= off; }
+fs.writeFileSync(path.join(OUT, 'frames.txt'), frames.map((ts, i) => `file 'frames/f${String(i).padStart(6, '0')}.jpg'\nduration ${Math.max(0.001, (frames[i + 1] ?? endTs) - ts).toFixed(3)}`).join('\n') + `\nfile 'frames/f${String(frames.length - 1).padStart(6, '0')}.jpg'\n`);
+await ctx.close();
+fs.writeFileSync(path.join(OUT, 'scenes.json'), JSON.stringify(scenes, null, 1));
+await browser.close();
+console.log('done', frames.length, 'frames');

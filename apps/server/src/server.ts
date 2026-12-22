@@ -181,15 +181,16 @@ if (process.env.PUBLIC_REPLAY !== "off") {
 const FOG_CHECK_MIN = Number(process.env.FOG_CHECK_MIN ?? 0);
 if (FOG_CHECK_MIN > 0 && process.env.PUBLIC_REPLAY === "off")
   setInterval(() => fogBriefing(pub.world).catch((e) => console.warn(`fog check: ${(e as Error).message}`)), FOG_CHECK_MIN * 60_000);
+function closeWorld(id: string, e: Entry) {
+  e.sim.stop();
+  e.runner.cancel();
+  worlds.delete(id);
+  savedVersion.delete(id);
+  try { unlinkSync(resolve(STATE_DIR, `${id}.json`)); } catch { /* never saved */ }
+}
 setInterval(() => {
   for (const [id, e] of worlds) {
-    if (id !== "public" && Date.now() - e.world.lastTouched > IDLE_MS) {
-      e.sim.stop();
-      e.runner.cancel();
-      worlds.delete(id);
-      savedVersion.delete(id);
-      try { unlinkSync(resolve(STATE_DIR, `${id}.json`)); } catch { /* never saved */ }
-    }
+    if (id !== "public" && Date.now() - e.world.lastTouched > IDLE_MS) closeWorld(id, e);
   }
 }, 60_000);
 
@@ -464,7 +465,13 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const body = await readBody(req);
 
   if (path === "/api/worlds") {
-    if (worlds.size >= MAX_WORLDS) return json(res, 503, { error: "Too many demo sandboxes right now. Please use the public world." });
+    if (worlds.size >= MAX_WORLDS) {
+      // Full: make room by closing the sandbox nobody has used for longest, if it has been idle 5 min.
+      let oldest: [string, Entry] | null = null;
+      for (const kv of worlds) if (kv[0] !== "public" && (!oldest || kv[1].world.lastTouched < oldest[1].world.lastTouched)) oldest = kv;
+      if (oldest && Date.now() - oldest[1].world.lastTouched > 5 * 60_000) closeWorld(oldest[0], oldest[1]);
+      else return json(res, 503, { error: "Too many demo sandboxes right now. Please use the public world." });
+    }
     const corridor = typeof body.corridor === "string" && CORRIDORS[body.corridor] ? body.corridor : "yamuna-mathura";
     const id = `j-${Math.random().toString(36).slice(2, 8)}`;
     const created = createWorld(id, corridor);
@@ -870,7 +877,11 @@ wss.on("connection", (ws: WebSocket, req) => {
   const off = e.world.onChange(push);
   if (role === "cab" && vehicleId) cabSockets.set(vehicleId, (cabSockets.get(vehicleId) ?? 0) + 1);
   // Heartbeat: the cab shows "signal lost" if beats stop.
-  const beat = setInterval(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: "beat", serverTime: Date.now() })), 5000);
+  const beat = setInterval(() => {
+    if (ws.readyState !== ws.OPEN) return;
+    e.world.lastTouched = Date.now(); // an open page keeps its sandbox alive
+    ws.send(JSON.stringify({ type: "beat", serverTime: Date.now() }));
+  }, 5000);
   ws.on("close", () => {
     off();
     clearInterval(beat);
