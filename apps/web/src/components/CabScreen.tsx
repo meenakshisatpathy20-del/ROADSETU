@@ -161,7 +161,7 @@ function Basis({ msg, cab, lang }: { msg: CabMessage; cab: CabState; lang: Lang 
   if (cab.nightUnlit && (msg.state === "clear" || msg.state === "nodata" || (cab.zone && msg.maxKmh === cab.zone.kmh))) {
     const b = lowBeamKmh(cab.kind);
     const rep = cab.nightUnlitWhy === "reported";
-    text = (text ? text + " · " : "") + L(lang, { hi: rep ? "(अंधेरी बताई गई) " : "(गाँव की सड़क, रोशनी नहीं मानी) ", en: rep ? "(reported unlit) " : "(rural road, no street lights assumed) ", pa: "", bn: "" }) + L(lang, { hi: `🌙 बिना रोशनी की सड़क: लो-बीम ≈ ${LOW_BEAM_M} m, उसमें रुकने को ≤ ${b}`, en: `🌙 Unlit road: low beams ≈ ${LOW_BEAM_M} m; to stop inside them ≤ ${b} km/h`, pa: `🌙 ਬਿਨਾਂ ਰੋਸ਼ਨੀ ਸੜਕ: ਲੋ-ਬੀਮ ≈ ${LOW_BEAM_M} m, ਉਸ ਵਿੱਚ ਰੁਕਣ ਲਈ ≤ ${b}`, bn: `🌙 আলোহীন রাস্তা: লো-বিম ≈ ${LOW_BEAM_M} m, তার মধ্যে থামতে ≤ ${b}` });
+    text = (text ? text + " · " : "") + L(lang, { hi: rep ? "(अंधेरी बताई गई) " : "(गाँव की सड़क, नक़्शे में स्ट्रीट लाइट नहीं) ", en: rep ? "(reported unlit) " : "(rural road; OpenStreetMap maps no street lights here) ", pa: "", bn: "" }) + L(lang, { hi: `🌙 बिना रोशनी की सड़क: लो-बीम ≈ ${LOW_BEAM_M} m, उसमें रुकने को ≤ ${b}`, en: `🌙 Unlit road: low beams ≈ ${LOW_BEAM_M} m; to stop inside them ≤ ${b} km/h`, pa: `🌙 ਬਿਨਾਂ ਰੋਸ਼ਨੀ ਸੜਕ: ਲੋ-ਬੀਮ ≈ ${LOW_BEAM_M} m, ਉਸ ਵਿੱਚ ਰੁਕਣ ਲਈ ≤ ${b}`, bn: `🌙 আলোহীন রাস্তা: লো-বিম ≈ ${LOW_BEAM_M} m, তার মধ্যে থামতে ≤ ${b}` });
   }
   if (!text) return null;
   return <div className="basis deva" data-basis>{text}</div>;
