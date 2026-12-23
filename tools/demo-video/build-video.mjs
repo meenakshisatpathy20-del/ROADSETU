@@ -80,8 +80,8 @@ for (const c of cab) {
   const prev = cabAt[cabAt.length - 1];
   const wav = path.resolve(D, c.wav), len = dur(wav) / (c.tempo || 1.3);
   let at = maps[i](scenes[i].marks[c.mark]) + 0.25;
-  if (prev && at < prev.at + prev.len + 0.2) { console.log(`cab voice "${c.mark}" skipped: the screen has moved on before it could be heard`); continue; }
-  at = Math.min(at, end - len - 0.1);
+  if (prev) at = Math.max(at, prev.at + prev.len + 0.2); // never talk over the line before (the warning holds on screen)
+  if (at + len > end - 0.1) { console.log(`cab voice "${c.mark}" skipped: no room before the next scene`); continue; }
   cabAt.push({ at, wav, len, tempo: c.tempo || 1.3 });
   console.log(`cab voice "${c.mark}" at ${at.toFixed(2)} s`);
 }

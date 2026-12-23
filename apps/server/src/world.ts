@@ -498,11 +498,11 @@ export class World {
       (o) => !pos.some((p) => p.dir === o.dir && Math.abs(p.speedKmh - o.speedKmh) <= 8 && distanceAheadM(o.dir, o.km, p.km) >= -0.05 * 1000 && distanceAheadM(o.dir, o.km, p.km) <= 150 && !this.slowEvents.some((e) => e.vehicleId === p.vehicleId)),
     );
     // Hysteresis: a vehicle seen stopped stays "stopped" for 20 s unless the queue clearly moves again
-    // (over 15 km/h). A crawl-stop-crawl queue would otherwise flip the cab between two warnings.
+    // (over 25 km/h). A crawl-stop-crawl queue would otherwise flip the cab between two warnings.
     for (const o of found) {
       if (!o.moving) { this.stoppedSeen.set(`${o.dir}:${Math.round(o.km)}`, now); continue; }
       const seen = [...this.stoppedSeen].some(([k, t]) => now - t < 20_000 && k.startsWith(o.dir + ":") && Math.abs(Number(k.split(":")[1]) - o.km) <= 1.5);
-      if (seen && o.speedKmh <= 15) Object.assign(o, { moving: false, speedKmh: 0, label: "Stopped vehicle (0 km/h) · traffic stopped behind it" });
+      if (seen && o.speedKmh <= 25) Object.assign(o, { moving: false, speedKmh: 0, label: "Stopped vehicle (0 km/h) · traffic stopped behind it" });
     }
     for (const [k, t] of this.stoppedSeen) if (now - t > 60_000) this.stoppedSeen.delete(k);
     for (const o of found)

@@ -246,9 +246,10 @@ if (!(await page.locator('button', { hasText: 'डेमो: रात' }).count
   await click(camBtn, { after: 900 });
 }
 say('At night, against headlights…');
-await click(page.locator('button', { hasText: 'डेमो: रात' }).first(), { after: 900 });
+await click(page.locator('button', { hasText: 'डेमो: रात' }).first(), { after: 200 });
+await page.getByText(/भरोसेमंद नहीं/).first().waitFor({ timeout: 5000 }).catch(() => {});
 say('…it refuses to guess');
-await spotlight(page.getByText(/भरोसेमंद नहीं/).first(), 2600).catch(() => sleep(2600));
+await spotlight(page.getByText(/भरोसेमंद नहीं/).first().locator('xpath=ancestor::*[contains(@class,"card")][1]'), 3200).catch(() => spotlight(page.getByText(/भरोसेमंद नहीं/).first(), 3200).catch(() => sleep(3200)));
 
 // 06 · Setu Control: the same road, live, with no roadside camera.
 await scene(6);
@@ -365,7 +366,9 @@ await click(page.locator('a.brand').first(), { after: 600 });
 await page.evaluate(() => scrollTo({ top: 0, behavior: 'smooth' }));
 await sleep(800);
 say('Where your sight ends, Setu sees for you');
-await spotlight(page.locator('.hero h1').first(), 4500);
+await spotlight(page.locator('.hero h1').first(), 2600);
+say('Try it live · roadsetu-iitm.indiasouthcentral.cloudapp.azure.com');
+await sleep(2600);
 scenes[scenes.length - 1].end = now();
 
 await sleep(300); await cdp.send('Page.stopScreencast');

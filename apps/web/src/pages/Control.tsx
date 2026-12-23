@@ -320,6 +320,7 @@ function Assistant({ act }: { act: (path: string, extra?: Record<string, unknown
     try {
       if (kind === "fog") {
         const r = (await act("/api/fogcheck")) as { risk: boolean; evidence: string[]; proposed: boolean; raw: string[]; forecast: { station: string; p: number; drivers?: { label: string; contribution: number }[] }[]; model: { auc: number; recall: number; fewerAlarmsPct: number } };
+        window.dispatchEvent(new Event("rs-weather")); // the fusion card shows this same weather, not an older fetch
         setOut({
           title: r.risk ? (r.proposed ? "Fog risk: a proposal is waiting above" : "Fog risk (fog watch already on, or proposed recently)") : "No fog risk in the latest airport weather",
           text: [
@@ -710,6 +711,11 @@ function FusionCard({ world, computedAt }: { world: string; computedAt: number }
     get<FusionView>(`/api/fusion?world=${encodeURIComponent(world)}`).then(setF).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [world, computedAt]);
+  useEffect(() => {
+    const again = () => get<FusionView>(`/api/fusion?world=${encodeURIComponent(world)}`).then(setF).catch(() => {});
+    window.addEventListener("rs-weather", again);
+    return () => window.removeEventListener("rs-weather", again);
+  }, [world]);
   useEffect(() => { fetch("/api/health/ai").then((r) => r.json()).then(setAi).catch(() => setAi({ online: false, latencyMs: 0 })); }, []);
   const weather = f?.modalities.find((m) => m.key === "weather");
   const vision = f?.modalities.find((m) => m.key === "vision");
