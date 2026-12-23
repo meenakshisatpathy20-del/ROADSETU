@@ -1,7 +1,7 @@
-// Records the live RoadSetu website as a 13-beat demo, in one continuous browser session.
-// Real page, real clicks (real mouse), real server and AI replies. The script only adds a
-// visible cursor, click ripples and a spotlight ring. compose.py then zooms onto each spotlight and
-// draws the chapter card; build-video.mjs adds the progress bar.
+// Records the live RoadSetu website as one story: a truck driver's night trip on a rural road,
+// then the officer in the control room. One continuous browser session; real page, real clicks
+// (real mouse), real server and AI replies. The script only adds a visible cursor, click ripples
+// and a spotlight ring. compose.py then eases the camera onto each spotlight and draws the act card.
 //
 //   node tools/demo-video/record-demo.mjs [outDir] [beats.json]
 //
@@ -22,21 +22,10 @@ const VIEW = { width: 1280, height: 720 }, SCALE = 1.5;
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const SCENES = [
-  ['16 Dec 2025 · Yamuna Expressway fog pile-up', 'Real incident, rebuilt · live replay'],
-  ['70% over-speeding · the safe speed changes every km', 'RoadSetu physics engine · Three.js 3D'],
-  ['Setu Cab: a live speed for every vehicle', 'Per-vehicle stopping distance'],
-  ['Unlit tractor found from the braking ripple', 'Braking-ripple inference · Hindi voice · OpenStreetMap road'],
-  ['Camera fog meter, and it refuses at night', 'Computer vision in the browser · Koschmieder\'s law'],
-  ['Setu Control: live road, no roadside cameras', 'Node.js on Azure · WebSocket · 20-min evidence expiry'],
-  ['No smartphone? Text SAFE', 'SMS gateway · reply under 160 characters'],
-  ['Fog forecast 3 hours ahead', 'Machine learning on live airport weather (METAR)'],
-  ['4 AI agents can only lower a speed', 'Azure OpenAI GPT-4.1-mini · code guard checks every number'],
-  ['A person approves every public alert', 'OASIS CAP 1.2 · India\'s SACHET format'],
-  ['Hotspots: IRC fix, cost, speed-gun minutes', 'Speed log from phones · IRC standards'],
-  ['Measured: 32/34 vs 19/34 · 0 unsafe', 'Each case run 3 times on Azure OpenAI'],
-  ['RoadSetu · Team SYNTAXERROR25', 'IIT Madras CoERS Road Safety Challenge 2027 · Theme 1'],
-];
+// The story (story.json): 13 narration lines in 5 acts. Scene n is recorded at least as long as
+// line n is spoken (beats.json from narrate.py), so the editor never has to freeze a frame.
+const STORY = JSON.parse(fs.readFileSync(new URL('./story.json', import.meta.url), 'utf8'));
+const SCENES = STORY.scenes.map((sc) => [STORY.acts[sc.act - 1][0], STORY.acts[sc.act - 1][1]]);
 
 // Drawn above the live page: cursor that follows the real mouse, ripple on each click,
 // chapter pill bottom-left, thin progress bar on top. pointer-events:none on all of it.
@@ -84,7 +73,7 @@ const now = () => (Date.now() - t0) / 1000;
 
 async function scene(n) {
   if (scenes.length) scenes[scenes.length - 1].end = now();
-  scenes.push({ n, start: now(), marks: {} });
+  scenes.push({ n, act: STORY.scenes[n - 1].act, start: now(), marks: {} });
   const [title, tech] = SCENES[n - 1];
   await page.evaluate((s) => window.__demoPill?.(s), { n, title, tech });
   console.log(`scene ${n} at ${now().toFixed(1)} s`);
@@ -144,6 +133,8 @@ async function waitText(re, ms = 60000) {
 }
 const navLink = (label) => page.locator('nav.site-nav a', { hasText: label }).first();
 const beatLen = (n) => BEATS[n - 1].end - BEATS[n - 1].start;
+// Keep recording until this scene is at least as long as its narration line (plus a margin).
+async function fill(extra = 0.6) { const s = scenes[scenes.length - 1]; const need = beatLen(s.n) + extra - (now() - s.start); if (need > 0) await sleep(need * 1000); }
 
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 
@@ -170,55 +161,31 @@ cdp.on('Page.screencastFrame', (f) => {
 await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: 1920, maxHeight: 1080 });
 t0 = Date.now();
 
-// 01 · The crash that started it: the live foggy replay on Home.
+// ACT 1 · Scene 1: Home, the rural night, the driver opens Setu Cab and picks the truck.
 await page.goto(SITE + '/', { waitUntil: 'networkidle' });
-await page.locator('[data-path="fog"]').waitFor();
+await page.locator('[data-path="rural"]').waitFor();
 await scene(1);
 await page.mouse.move(640, 400);
-await spotlight(page.locator('.story').first(), 1600);
-say('Anyone opens the website · replays the real fog crash');
-await click(page.locator('[data-path="fog"]'), { after: 800 });
-await spotlight(page.locator('.scene-wrap').first(), Math.max(2500, beatLen(1) * 1000 - 5200));
-
-// 02 · The problem in numbers, then one road in every season.
-await scene(2);
-say('Why speed kills: the numbers');
-await spotlight(page.locator('.stat-row').first(), 3200);
-await spotlight(null);
-await center(page.locator('.season-road').first());
-say('One road, every season · the safe speed changes');
-for (const i of [0, 2, 4, 6]) { await click(page.locator('.sr-pills button').nth(i), { after: 200, scroll: false }); await spotlight(page.locator('.season-road').first(), 1900); }
-
-// 03 · Start the rural night from Home, open the cab, pick the vehicle.
-await scene(3);
+await spotlight(page.locator('.hero h1').first(), 1800);
 await spotlight(null);
 const before = new URL(page.url()).searchParams.get('world');
-say('Start a rural road at night');
 await click(page.locator('[data-path="rural"]'), { after: 400 });
-// wait for the new rural sandbox (scene 1 already put a Yamuna sandbox in the URL)
 for (let i = 0; i < 75 && new URL(page.url()).searchParams.get('world') === before; i++) await sleep(200);
 await page.locator('a[href*="/cab?world="]').filter({ hasText: 'Be the driver' }).first().waitFor();
 await sleep(500);
-say('The driver opens Setu Cab');
 await click(page.locator('a', { hasText: 'Be the driver' }).first(), { after: 1200 });
+mark('cab');
 await page.locator('.choice').first().waitFor();
-await spotlight(page.locator('.choice').first());
-say('Driver picks the vehicle · truck, school van, car');
-for (const v of ['ट्रक', 'स्कूल वैन', 'कार']) {
-  if (v === 'स्कूल वैन') say('School van: never above 40 · says "bachche saath hain"');
-  if (v === 'कार') say('Each vehicle gets its own safe speed');
-  await click(page.locator('.choice button', { hasText: v }).first(), { after: v === 'स्कूल वैन' ? 1400 : 550, scroll: false });
-}
-
-// 04 · Night drive: the unlit tractor, then stopped traffic.
-await scene(4);
+await spotlight(page.locator('.choice').first(), 600);
+await click(page.locator('.choice button', { hasText: 'ट्रक' }).first(), { after: 900, scroll: false });
 await spotlight(null);
-await click(page.locator('button', { hasText: 'डेमो ड्राइव' }).first(), { after: 500 });
-say('Driver taps Start trip · phone goes in the holder');
-await spotlight(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), 1300).catch(() => {});
+await click(page.locator('button', { hasText: 'डेमो ड्राइव' }).first(), { after: 600 });
+await fill(0);
+
+// Scene 2: the trip starts; the speed rests on the unlit road (OpenStreetMap maps no street lights).
+await scene(2);
 await click(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), { after: 300 });
-// Restart the same rural replay that Setu Control's "Rural night replay" button runs, at the moment
-// the trip starts, so the tractor gets no head start on the demo car.
+// Restart the rural replay at the moment the trip starts, so the tractor gets no head start.
 const replay = () => page.evaluate(async () => {
   const world = new URL(location.href).searchParams.get('world');
   const staffCode = localStorage.getItem('staff:' + world);
@@ -226,153 +193,135 @@ const replay = () => page.evaluate(async () => {
 });
 await replay();
 mark('drive');
+await sleep(1500);
+await spotlight(page.locator('[data-basis]').first(), 3500).catch(() => sleep(3500));
+await spotlight(null);
 let seenTractor = await waitText(/अंधेरे में धीमा/, 34000);
 if (!seenTractor) { await replay(); seenTractor = await waitText(/अंधेरे में धीमा/, 40000); }
-if (seenTractor) { say('Warned of an unlit tractor 700 m ahead · spoken in Hindi'); mark('tractor'); key(); await sleep(2500); key(); }
-if (await waitText(/गाड़ियाँ रुकी/, 25000)) { say('Traffic stopped ahead · every driver behind is told'); mark('stopped'); key(); await sleep(2500); key(); }
-if (await waitText(/खतरा आगे/, 20000)) { say('Two drivers confirm by voice · red, slow to 20'); mark('danger'); key(); await sleep(2800); key(); }
-else await sleep(2000);
+key();
 
-// 05 · Camera fog meter: a reading, then a refusal at night.
+// ACT 2 · Scene 3: the unlit tractor, found from the braking ripple; the cab speaks (laid in later).
+await scene(3);
+mark('tractor');
+const m = (await page.locator('body').innerText()).match(/अंधेरे में धीमा वाहन\s*(\d+)\s*m/);
+scenes[scenes.length - 1].tractorM = m ? +m[1] : null;
+key();
+const stoppedSeen = waitText(/गाड़ियाँ रुकी/, 40000);
+await sleep(beatLen(3) * 1000 * 0.7);
+await stoppedSeen;
+
+// Scene 4: traffic stops ahead; confirmed, red, slow to 20.
+await scene(4);
+mark('stopped'); key();
+if (await waitText(/खतरा आगे/, 20000)) { mark('danger'); key(); await sleep(3200); key(); }
+await fill(0.3);
+
+// Scene 5: camera fog meter, then the refusal in night glare.
 await scene(5);
 const camBtn = page.locator('button', { hasText: 'कैमरे से धुंध नापें' }).first();
 if (!(await camBtn.isVisible())) await click(page.locator('button', { hasText: 'सहयात्री के लिए बटन' }).first(), { after: 600 });
-say('Co-passenger points the camera at the road');
 await click(camBtn, { after: 250 });
 await click(page.locator('button', { hasText: 'डेमो: 60 m' }).first(), { after: 700 });
-say('Camera measures fog: about 60 m');
-await sleep(1200);
-await spotlight(page.getByText(/Koschmieder/).first(), 2800).catch(() => sleep(2800));
+await sleep(900);
+await spotlight(page.getByText(/Koschmieder/).first(), 2600).catch(() => sleep(2600));
 await spotlight(null);
 await click(page.locator('button', { hasText: 'रद्द करें' }).first()).catch(() => {});
 if (!(await page.locator('button', { hasText: 'डेमो: रात' }).count())) {
   if (!(await camBtn.isVisible())) await click(page.locator('button', { hasText: 'सहयात्री के लिए बटन' }).first(), { after: 600 });
   await click(camBtn, { after: 900 });
 }
-say('At night, against headlights…');
 await click(page.locator('button', { hasText: 'डेमो: रात' }).first(), { after: 200 });
 await page.getByText(/भरोसेमंद नहीं/).first().waitFor({ timeout: 5000 }).catch(() => {});
-say('…it refuses to guess');
-await spotlight(page.getByText(/भरोसेमंद नहीं/).first(), 3600).catch(() => sleep(3600));
+await spotlight(page.getByText(/भरोसेमंद नहीं/).first(), 3200).catch(() => sleep(3200));
 
-// 06 · Setu Control: the same road, live, with no roadside camera.
+// ACT 3 · Scene 6: Setu Control, the same road, live, with no roadside camera.
 await scene(6);
 await spotlight(null);
 const sandbox = new URL(page.url()).searchParams.get('world');
-await page.goBack({ waitUntil: 'domcontentloaded' });  // the cab is full-screen: back to Home, as a user would
+await page.goBack({ waitUntil: 'domcontentloaded' });
 await sleep(600);
 if (new URL(page.url()).searchParams.get('world') !== sandbox) await page.goto(`${SITE}/?world=${sandbox}`, { waitUntil: 'domcontentloaded' });
 await page.locator('a', { hasText: 'Be the authority' }).first().waitFor();
-await sleep(800);
-say('The district officer opens Setu Control');
+await sleep(500);
 nav(); await click(page.locator('a', { hasText: 'Be the authority' }).first(), { after: 300 });
 await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 }); ready();
-await sleep(1200);
-say('Every 1 km block, live · red where traffic stopped');
-await spotlight(page.locator('.strip-scroll').first(), 1800);
-say('Each signal shows how much to trust it');
-await spotlight(page.locator('.trust-pills').first(), 1800);
+await sleep(900);
+await spotlight(page.locator('.strip-scroll').first(), 2600);
+await spotlight(page.locator('.trust-pills').first(), 2400);
+await fill(0);
 
-// 07 · SAFE by SMS from any basic phone.
+// Scene 7: SAFE by SMS from a basic phone.
 await scene(7);
 const posts = page.locator('.posts').first();
 await spotlight(null);
-say('A truck driver with a basic phone texts SAFE');
 await click(posts.locator('button.chip-btn', { hasText: 'SAFE TRUCK' }));
-await click(posts.locator('button', { hasText: 'Simulate the text' }), { after: 1400 });
+await click(posts.locator('button', { hasText: 'Simulate the text' }), { after: 1200 });
 await posts.getByText(/-RoadSetu/).first().waitFor({ timeout: 20000 });
-say('The live road comes back by SMS');
-await spotlight(posts.getByText(/-RoadSetu/).first(), 2500);
+await spotlight(posts.getByText(/-RoadSetu/).first(), 3000);
 
-// 08 · Fog forecaster on live airport weather.
+// Scene 8: fog chance in the next 3 hours, from live airport weather.
 await scene(8);
 await spotlight(null);
-say('Officer checks the fog risk for the next 3 hours');
-// Live airport weather (NOAA) can fail for a moment: press again, as an officer would.
 for (let tries = 0; tries < 4 && !(await page.getByText(/Forecaster ·/).count()); tries++) {
   await click(page.locator('button', { hasText: 'Check fog risk' }).first(), { after: 300 });
   for (let i = 0; i < 48 && !(await page.getByText(/Forecaster ·/).count()); i++) await sleep(250);
 }
-say('Live airport weather → fog chance in the next 3 hours');
-await spotlight(page.getByText(/Forecaster ·/).first(), 2500);
-// The AI fusion card now carries the forecaster's reading (it showed "no data" until the check ran).
-const fusion = page.locator('.card.fusion').first();
-for (let i = 0; i < 24 && (await fusion.getByText(/not fetched yet/).count()); i++) await sleep(250);
-say('The forecast joins the camera, phones and roadside posts');
-await spotlight(fusion, 2200);
+await spotlight(page.getByText(/Forecaster ·/).first(), 3400);
 
-// 09 · Setu Crew: four agents on Azure OpenAI, the guard in code.
+// Scene 9: Setu Crew, four agents on Azure OpenAI; the guard in code.
 await scene(9);
 await spotlight(null);
 const crew = page.locator('[data-crew]').first();
 await click(page.locator('[data-season="cold_ice"]'), { after: 300 });
-say('A cold wave: four AI agents get to work');
-await spotlight(page.locator('.model-badge').first());
 await spotlight(crew);
 for (let i = 0; i < 160 && (await crew.locator('[data-agent]').count()) < 4; i++) await sleep(250);
-// The trace streams in step by step: wait until it stops growing, so the zoom stays on the Guard line.
 for (let i = 0, last = -1, still = 0; i < 100 && still < 6; i++) { const n = await crew.locator('[data-agent]').count(); still = n === last ? still + 1 : 0; last = n; await sleep(250); }
-mark('trace');
-say('The code guard checks every number the AI wrote');
-await spotlight(crew.locator('[data-agent]').filter({ hasText: /Guard/ }).first(), 3000);
+mark('trace'); key();
+await spotlight(crew.locator('[data-agent]').filter({ hasText: /Guard/ }).first(), 3600);
 
-// 10 · Officer approves under the SOP; the alert as CAP 1.2.
+// ACT 4 · Scene 10: the officer approves the public alert under the SOP.
 await scene(10);
 await spotlight(null);
 const sop = page.locator('[data-sop]').first();
 for (let i = 0; i < 20 && !(await sop.count()); i++) await sleep(1500);
-// The alert is proposed only while a stopped vehicle is confirmed; if the replay has already
-// cleared, the officer replays the rural night and waits for the proposal (the editor cuts the wait).
 if (!(await sop.count())) {
   await click(page.locator('button', { hasText: 'Rural night replay' }).first(), { after: 500 });
   for (let i = 0; i < 100 && !(await sop.count()); i++) await sleep(1500);
 }
 await spotlight(sop);
-say('Officer ticks the SOP checks');
-for (const cb of await sop.locator('input[type=checkbox]').all()) await click(cb, { after: 350, scroll: false });
+for (const cb of await sop.locator('input[type=checkbox]').all()) await click(cb, { after: 300, scroll: false });
 await type(sop.locator('.sop-officer'), 'DM office', { scroll: false });
-say('…and approves the public alert');
-await click(sop.locator('button', { hasText: 'Approve under SOP' }), { after: 1300 });
-const cap = page.getByText('CAP 1.2 XML').first();
-await spotlight(cap, 1200);
-// The CAP link is the XML feed (a download); show the public alert page the same approval publishes.
+await click(sop.locator('button', { hasText: 'Approve under SOP' }), { after: 1200 });
+await spotlight(page.getByText('CAP 1.2 XML').first(), 1400);
 const alertHref = await page.locator('a[href^="/alert?"]').first().getAttribute('href');
-say('The public alert page anyone can forward');
-await page.goto(new URL(alertHref, SITE).href, { waitUntil: 'domcontentloaded' }); await sleep(2800);
+nav(); await page.goto(new URL(alertHref, SITE).href, { waitUntil: 'domcontentloaded' }); key(); await sleep(3000); ready();
 nav(); await page.goBack({ waitUntil: 'domcontentloaded' });
 await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 }); ready();
 
-// 11 · Speed hotspot decision card.
+// Scene 11: a speed hotspot becomes a low-cost fix and speed-gun hours.
 await scene(11);
 const card = page.locator('.fix-card').first();
 for (let i = 0; i < 90 && !(await card.count()); i++) await sleep(2000);
-say('A speeding hotspot becomes a low-cost fix');
-await spotlight(card, 2200);
-await spotlight(card.getByText(/Cost/).first().locator('xpath=..'), 2200).catch(() => {});
-say('…and the exact minutes to send the speed gun');
-await spotlight(card.getByText(/peak in the last hour/).first(), 2500).catch(() => sleep(2500));
+await spotlight(card, 2600);
+await spotlight(card.getByText(/peak in the last hour/).first(), 3000).catch(() => sleep(3000));
 
-// 12 · The public AI Scorecard.
+// ACT 5 · Scene 12: the public AI Scorecard.
 await scene(12);
 await spotlight(null);
 nav(); await click(navLink('AI Scorecard'), { after: 300 });
 await page.getByText(/cases right/).first().waitFor({ timeout: 20000 }); ready();
-say('Anyone can check how often the AI is right');
-await sleep(800);
-say('32 of 34 right with the agents · 0 unsafe speeds');
-await spotlight(page.locator('.sc-tiles').first(), 3500);
-await spotlight(page.getByText(/REAL INCIDENTS/).first().locator('xpath=ancestor::*[contains(@class,"card")][1]'), 3500);
+await sleep(600);
+await spotlight(page.locator('.sc-tiles').first(), 4200);
+await fill(0.3);
 
-// 13 · Back to Home, hold on the hero.
+// Scene 13: back to Home, hold on the hero.
 await scene(13);
 await spotlight(null);
 await click(page.locator('a.brand').first(), { after: 600 });
 await page.evaluate(() => scrollTo({ top: 0, behavior: 'smooth' }));
 await sleep(800);
-say('Where your sight ends, Setu sees for you');
-await spotlight(page.locator('.hero h1').first(), 2600);
-say('Try it live · roadsetu-iitm.indiasouthcentral.cloudapp.azure.com');
-await sleep(2600);
+await spotlight(page.locator('.hero h1').first(), 1000);
+await fill(0.8);
 scenes[scenes.length - 1].end = now();
 
 await sleep(300); await cdp.send('Page.stopScreencast');

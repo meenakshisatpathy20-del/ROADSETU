@@ -23,7 +23,7 @@ The model is capped so it cannot starve the signal server: one request at a time
 
 Without the model every feature still works: the rules write the text and answer the agent's questions.
 
-**Cost.** A B4ms VM with disk and IP is roughly US$130 a month pay-as-you-go in Central India (≈ ₹111 per km per month over both pilot roads), a B2s without the model about a quarter of that; check the Azure pricing calculator for today's price. Azure for Students gives US$100 of credit with no card.
+**Cost.** A B4ms VM with disk and IP is roughly US$130 a month pay-as-you-go in Central India (≈ ₹111 per km per month over both pilot roads, plus ≈ ₹10 for the Azure OpenAI agent calls), a B2s without the model about a quarter of that; check the Azure pricing calculator for today's price. Azure for Students gives US$100 of credit with no card.
 
 **Tear down:** `az group delete -n roadsetu-rg --yes --no-wait` deletes the VM, disk and IP.
 

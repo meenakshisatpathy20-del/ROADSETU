@@ -1,4 +1,4 @@
-"""Zoom onto each highlighted element and draw the chapter card, frame by frame.
+"""Ease the camera onto each highlighted element and draw the act card, frame by frame.
 
     python3 tools/demo-video/compose.py <outDir>
 
@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 D = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'demo-out')
 W, H = 1920, 1080
-ZMAX = 2.0          # never zoom more than 2x: text stays sharp and the page keeps its context
+ZMAX = 1.22         # a gentle push-in: the card or phone frame around the highlight stays in view
 EASE_IN, EASE_OUT = 0.7, 0.6
 
 def font(names, size):
@@ -35,7 +35,8 @@ for i in range(len(files)):
     times.append(t); t += durs[i] if i < len(durs) else 0
 scenes = json.load(open(os.path.join(D, 'scenes.json')))
 plan = json.load(open(os.path.join(D, 'spots.json')))
-S = plan['scale']; acts = sorted(plan['acts']); titles = plan['titles']
+S = plan['scale']; acts = sorted(plan['acts'])
+STORY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'story.json')))
 caps = sorted(plan.get('captions', []), key=lambda c: c['t'])
 # Page-loading moments ("Loading…", "Connecting…"): show the first loaded frame instead.
 covers = list(plan.get('covers', []))
@@ -46,25 +47,16 @@ MAXHOLD = 4.5  # a zoom never sits still longer than this
 def target(sp):
     x, y, w, h = sp['x'] * S, sp['y'] * S, sp['w'] * S, sp['h'] * S
     w, h = max(w, 1), max(h, 1)
-    z = min(ZMAX, 0.82 * W / w, 0.78 * H / h)
+    z = min(ZMAX, 0.9 * W / w, 0.88 * H / h)
     cx, cy = x + w / 2, y + h / 2
-    if z < 1.15 and w < 0.6 * W:
-        # tall and narrow (the cab's phone column, a long card): fill the width, start at its top
-        z = min(ZMAX, 0.9 * W / w)
-        cy = max(y, 0) + H / (2 * z) - 20
-    if z < 1.15 and h < 0.12 * H:
-        # a full-width line of text (a warning heading): read it from its left end, with the lines below
-        z = 1.6
-        cx = max(x, 0) + W / (2 * z) - 10
-        cy = y + H / (2 * z) * 0.55
-    if z < 1.15: return None
+    if z < 1.05: return None  # wide views (the whole strip, a dashboard) stay full frame
     return z, cx, cy
 
 HOME = (1.0, W / 2, H / 2)
 # The cab before the trip is a phone-width column (vehicle picker, route check): a judge would see
 # small text in a white frame, so the resting camera sits closer there.
-CABVIEW = (1.4, W / 2, 400.0)
-_open = next((c['t'] for c in caps if c['text'].startswith('The driver opens Setu Cab')), None)
+CABVIEW = (ZMAX, W / 2, 400.0)
+_open = next((sc['marks']['cab'] for sc in scenes if sc.get('marks', {}).get('cab') is not None), None)
 _drive = next((sc['marks']['drive'] for sc in scenes if sc.get('marks', {}).get('drive') is not None), None)
 CAB_WIN = (_open + 1.3, _drive) if _open is not None and _drive is not None else None
 def base(t):
@@ -112,36 +104,32 @@ def scene_at(t):
         if t >= s['start'] - 0.05: cur = i
     return cur
 
-def card(im, n, alpha):
-    if alpha <= 0: return im
-    title, tech = titles[n]
-    d0 = ImageDraw.Draw(im)
-    num = f'{n + 1:02d} / 13'
-    wn = d0.textlength(num, font=F_N); wt = d0.textlength(title, font=F_T)
-    ws = d0.textlength('TECH  ' + tech, font=F_S)
-    bw = int(max(wn + 22 + wt, ws) + 56); bh = 122
-    x0, y0 = 28, H - bh - 28
-    ov = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
-    a = int(255 * alpha)
-    d.rounded_rectangle((x0, y0, x0 + bw, y0 + bh), 22, fill=(10, 16, 34, int(225 * alpha)), outline=(255, 255, 255, int(40 * alpha)), width=2)
-    d.rounded_rectangle((x0, y0, x0 + 8, y0 + bh), 4, fill=AMBER + (a,))
-    d.text((x0 + 30, y0 + 18), num, font=F_N, fill=AMBER + (a,))
-    d.text((x0 + 30 + wn + 22, y0 + 12), title, font=F_T, fill=(255, 255, 255, a))
-    d.text((x0 + 30, y0 + 72), 'TECH', font=F_S, fill=AMBER + (a,))
-    d.text((x0 + 30 + d.textlength('TECH  ', font=F_S), y0 + 72), tech, font=F_S, fill=(203, 213, 225, a))
-    return Image.alpha_composite(im.convert('RGBA'), ov).convert('RGB')
+F_ACT = font(['Inter-ExtraBold.otf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf'], 24)
+F_HEAD = font(['Inter-ExtraBold.otf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf'], 42)
+F_TAKE = font(['Inter-SemiBold.otf', 'DejaVuSans.ttf', 'LiberationSans-Regular.ttf'], 28)
+FULL = 6.0  # the takeaway line shows for the first seconds of each act, then the card folds to its headline
 
-def caption(im, t, sc):
-    # the latest step caption of this scene, large and centred at the top
-    c = [x for x in caps if x['t'] <= t + 0.1 and x['t'] >= sc['start'] - 0.2]
-    if not c: return im
-    c = c[-1]; alpha = min(1.0, (t - c['t'] + 0.1) / 0.3)
+def act_start(act):
+    return min(s['start'] for s in scenes if s.get('act') == act)
+
+def card(im, t, act):
+    """One story card, bottom-left: ACT n OF 5, the headline and (at first) the one-line takeaway."""
+    head, take = STORY['acts'][act - 1]
+    t0 = act_start(act); alpha = max(0.0, min(1.0, (t - t0) / 0.35))
+    full = max(0.0, min(1.0, (t0 + FULL - t) / 0.4))
     if alpha <= 0: return im
-    d0 = ImageDraw.Draw(im); tw = d0.textlength(c['text'], font=F_C)
-    bw, bh = int(tw + 76), 88; x0, y0 = (W - bw) // 2, 34
+    d0 = ImageDraw.Draw(im)
+    label = f'ACT {act} OF 5'
+    wh = d0.textlength(head, font=F_HEAD); wk = d0.textlength(take, font=F_TAKE) if full > 0 else 0
+    bw = int(max(wh, wk, d0.textlength(label, font=F_ACT)) + 64)
+    bh = int(108 + 48 * full)
+    x0, y0 = 28, H - bh - 28
     ov = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(ov); a = int(255 * alpha)
-    d.rounded_rectangle((x0, y0, x0 + bw, y0 + bh), 44, fill=(245, 158, 11, int(242 * alpha)))
-    d.text((x0 + 38, y0 + 17), c['text'], font=F_C, fill=(15, 23, 42, a))
+    d.rounded_rectangle((x0, y0, x0 + bw, y0 + bh), 24, fill=(15, 23, 42, int(230 * alpha)), outline=(255, 255, 255, int(36 * alpha)), width=2)
+    d.rounded_rectangle((x0, y0, x0 + 8, y0 + bh), 4, fill=AMBER + (a,))
+    d.text((x0 + 32, y0 + 16), label, font=F_ACT, fill=AMBER + (a,))
+    d.text((x0 + 32, y0 + 46), head, font=F_HEAD, fill=(255, 255, 255, a))
+    if full > 0: d.text((x0 + 32, y0 + 104), take, font=F_TAKE, fill=(203, 213, 225, int(a * full)))
     return Image.alpha_composite(im.convert('RGBA'), ov).convert('RGB')
 
 def blank(im):
@@ -159,10 +147,8 @@ def work(args):
         cw, ch = W / z, H / z
         x = min(max(cx - cw / 2, 0), W - cw); y = min(max(cy - ch / 2, 0), H - ch)
         im = im.resize((W, H), Image.LANCZOS, box=(x, y, x + cw, y + ch))
-    n = scene_at(t); s = scenes[n]
-    alpha = min(1, (t - s['start']) / 0.35 + 0.0) if t >= s['start'] else 1
-    im = card(im, n, max(0.0, alpha))
-    im = caption(im, t, s)
+    n = scene_at(t)
+    im = card(im, t, scenes[n].get('act', 1))
     im.save(os.path.join(D, 'framesz', os.path.basename(files[i])), quality=92)
 
 if __name__ == '__main__':

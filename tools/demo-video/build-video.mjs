@@ -1,8 +1,10 @@
-// Fits each recorded scene to its voice beat and muxes the voiceover (and optional music).
+// Fits each recorded scene to its narration line and muxes the narration, the cab's own Hindi
+// voice and a quiet music bed.
 //
 //   node tools/demo-video/build-video.mjs <outDir>
 //
-// Reads outDir/frames.txt (screencast), scenes.json, beats.json, voiceover.m4a and, if present, music.wav.
+// Reads outDir/frames.txt (screencast), scenes.json, beats.json and voiceover.m4a (narrate.py),
+// cab-<mark>.mp3 (the cab's line, narrate.py --cab) and, if present, music.wav.
 // Each scene k becomes exactly (beat k+1 start − beat k start) seconds long, so every cut lands
 // on the first word of its beat. A scene longer than its beat is played up to 1.6× and, if still
 // too long, keeps its final part (where the result appears); a shorter one holds its last frame.
@@ -63,13 +65,13 @@ scenes.forEach((s, i) => {
   } else {
     let a = s.start;
     if (f > 1.6) { a = s.end - 1.6 * B; L = 1.6 * B; f = 1.6; }
-    if (f < 0.85) f = 0.85;
+    if (f < 0.7) f = 0.7; // a still result screen can play a little slower than life rather than freeze
     filter = `trim=start=${a.toFixed(3)}:duration=${L.toFixed(3)},setpts=PTS-STARTPTS,setpts=PTS/${f.toFixed(4)}`;
     const a_ = a, f_ = f;
     maps[i] = (t) => T0 + Math.max(0, t - a_) / f_;
   }
   ff('-i', raw, '-vf', `${filter},scale=1920:1080:flags=lanczos,fps=30,tpad=stop_mode=clone:stop_duration=10,trim=duration=${B.toFixed(3)},setpts=PTS-STARTPTS,format=yuv420p`,
-    '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', out);
+    '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', out);
   parts.push(out);
   console.log(`scene ${i + 1}: ${(s.end - s.start).toFixed(1)} s recorded, ${L.toFixed(1)} s kept → ${B.toFixed(2)} s (×${f.toFixed(2)})`);
 });
@@ -79,23 +81,20 @@ ff('-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'list.txt'), '-c', 'copy',
 
 const music = path.join(D, 'music.wav');
 const final = path.join(D, 'RoadSetu-demo.mp4');
-// The cab's own Hindi voice (cabvoice.json: [{ "mark": "tractor", "wav": "tractor.wav" }]): the
-// recording browser has no speech voices, so the same sentence is generated and laid in where the
-// warning appears on screen; the narration dips under it.
-const cab = fs.existsSync(path.join(D, 'cabvoice.json')) ? J('cabvoice.json') : [];
+// The cab's own Hindi voice: the recording browser has no speech voices, so the same sentence is
+// generated (narrate.py --cab) and laid in where the warning shows, in the pause the narration
+// leaves for it (beats.json speechEnd): the two voices never overlap.
 const cabAt = [];
-for (const c of cab) {
-  const i = scenes.findIndex((s) => s.marks?.[c.mark] != null);
-  if (i < 0) continue;
-  const end = i + 1 < beats.length ? beats[i + 1].start : total;
-  const prev = cabAt[cabAt.length - 1];
-  const wav = path.resolve(D, c.wav), len = dur(wav) / (c.tempo || 1.3);
-  let at = maps[i](scenes[i].marks[c.mark]) + 0.25;
-  if (prev) at = Math.max(at, prev.at + prev.len + 0.2); // never talk over the line before (the warning holds on screen)
-  if (at + len > end - 0.1) { console.log(`cab voice "${c.mark}" skipped: no room before the next scene`); continue; }
-  cabAt.push({ at, wav, len, tempo: c.tempo || 1.3 });
-  console.log(`cab voice "${c.mark}" at ${at.toFixed(2)} s`);
-}
+beats.forEach((bt, i) => {
+  if (!bt.cab) return;
+  const wav = path.join(D, `cab-${bt.cab}.mp3`), mk = scenes[i]?.marks?.[bt.cab];
+  if (!fs.existsSync(wav) || mk == null) { console.log(`cab voice "${bt.cab}" missing`); return; }
+  const len = dur(wav), end = i + 1 < beats.length ? beats[i + 1].start : total;
+  const at = Math.max(maps[i](mk) + 0.25, bt.speechEnd + 0.15);
+  if (at + len > end) { console.log(`cab voice "${bt.cab}" skipped: no room before the next scene`); return; }
+  cabAt.push({ at, wav, len, tempo: 1 });
+  console.log(`cab voice "${bt.cab}" at ${at.toFixed(2)} s (narration ends ${bt.speechEnd.toFixed(2)} s)`);
+});
 const inputs = ['-i', silent, '-i', voice];
 const hasMusic = fs.existsSync(music);
 if (hasMusic) inputs.push('-i', music);
@@ -109,8 +108,9 @@ const cabLabels = cabAt.map((c, k) => {
 });
 fc += `[nv]${cabLabels.join('')}amix=inputs=${1 + cabLabels.length}:duration=first:normalize=0[vc];`;
 if (hasMusic) {
-  fc += `[2:a]atrim=duration=${total.toFixed(2)},volume=0.18,afade=t=out:st=${(total - 3).toFixed(2)}:d=3[m];[vc]asplit[v][k];` +
-    `[m][k]sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350[md];[v][md]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]`;
-} else fc += `[vc]alimiter=limit=0.95[a]`;
+  // a quiet bed, about 32 dB under full scale, faded in and out
+  fc += `[2:a]atrim=duration=${total.toFixed(2)},volume=-32dB,afade=t=in:d=1.5,afade=t=out:st=${(total - 3).toFixed(2)}:d=3[m];` +
+    `[vc][m]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]`;
+} else fc += `[vc]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]`;
 ff(...inputs, '-filter_complex', fc, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', total.toFixed(3), '-movflags', '+faststart', final);
 console.log('final', final, dur(final).toFixed(1), 's');

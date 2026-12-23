@@ -477,7 +477,8 @@ function TrustPills({ sig, state }: { sig: BlockSignal; state: WorldState }) {
 }
 
 /** Pilot cost: one Azure B4ms VM (Central India, pay-as-you-go, with disk and IP), both pilot roads. */
-const PILOT = { usdMonth: 130, inrPerUsd: 85, km: 100 };
+// aiUsdMonth: a Setu Crew run every 15 min on both roads, 2,845 + 424 tokens a run (scripts/crew-tokens.ts) at $0.44/$1.76 per million
+const PILOT = { usdMonth: 130, aiUsdMonth: 11.5, inrPerUsd: 85, km: 100 };
 
 /** What it takes to run this after the pilot, and who does what: visible to the agency, not buried in a README. */
 function PilotPanel({ state }: { state: WorldState }) {
@@ -487,6 +488,7 @@ function PilotPanel({ state }: { state: WorldState }) {
   const blocks = state.snapshot.signals.length;
   const live = state.snapshot.signals.filter((s) => s.state !== "nodata").length;
   const inrKm = Math.round((PILOT.usdMonth * PILOT.inrPerUsd) / PILOT.km);
+  const inrAiKm = Math.round((PILOT.aiUsdMonth * PILOT.inrPerUsd) / PILOT.km);
   const row = (ok: boolean | undefined, label: string, detail: string) => (
     <li><span className={`dot ${ok ? "ok" : "off"}`} aria-hidden="true" /> <b>{label}</b> · {detail}</li>
   );
@@ -497,7 +499,7 @@ function PilotPanel({ state }: { state: WorldState }) {
         <div>
           <ul className="pilot-list">
             <li><b>Coverage</b> · km {c.kmStart}–{c.kmEnd}, {blocks} blocks (both directions), {live} with live evidence now</li>
-            <li><b>Running cost</b> · one Azure VM, model included: ≈ ${PILOT.usdMonth}/month ≈ <b>₹{inrKm} per km per month</b> over both pilot roads ({PILOT.km} km). No per-request AI fees.</li>
+            <li><b>Running cost</b> · one Azure VM, model included: ≈ ${PILOT.usdMonth}/month ≈ <b>₹{inrKm} per km per month</b> over both pilot roads ({PILOT.km} km), plus ≈ <b>₹{inrAiKm}</b> per km per month for the AI agents on Azure OpenAI (measured tokens per run, a run every 15 minutes): ≈ <b>₹{inrKm + inrAiKm} per km per month</b> in all.</li>
             {row(true, "CAP 1.2 feed", "live at /api/cap for SACHET / NDMA")}
             {row(st?.alertWebhook, "Alert webhook", st?.alertWebhook ? "connected" : "not set (ALERT_WEBHOOK_URL); alerts are exercises")}
             {row(false, "SMS (DLT)", "needs the agency's DLT sender ID and template approval")}

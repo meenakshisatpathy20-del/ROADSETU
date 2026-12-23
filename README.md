@@ -4,7 +4,7 @@
 
 *Railway-style 1 km block signals and a live safe speed for highways and rural roads, in every season: fog, rain, ice, snow, dust, night and broken roads. Hindi, English, Punjabi and Bengali. Physics sets every speed; AI agents sense, forecast and propose; a person approves anything public.*
 
-**Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** [watch on Google Drive](https://drive.google.com/file/d/1F7cKtz4rdx4PjE4y7R_RbAbQfCCRinfI/view?usp=sharing) · **Pitch deck:** [open on Google Drive](https://drive.google.com/file/d/1kHdOkBu-O4Drg9mp4wBMBlMiplMswqrz/view?usp=sharing) · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
+**Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** [watch on Google Drive](https://drive.google.com/file/d/1F7cKtz4rdx4PjE4y7R_RbAbQfCCRinfI/view?usp=sharing) · **Pitch deck:** [open on Google Drive](https://drive.google.com/file/d/1kHdOkBu-O4Drg9mp4wBMBlMiplMswqrz/view?usp=sharing) · **Evidence and pilot plan:** [docs/EVIDENCE.md](docs/EVIDENCE.md) · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
 
 > Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**, by Team SYNTAXERROR25. Advisory only: road signs and police instructions always come first. Every fleet number on screen is simulated and labelled 🎭.
 
@@ -255,7 +255,7 @@ Open <http://localhost:8080>. You need Node 20 or later. Each visitor gets a pri
 npm test
 ```
 
-You should see **173 tests pass**: 97 on the rules, zones, school vans, triage and camera estimator, and 76 on the server, the agent, the fusion, roadside posts, schools and abuse cases.
+You should see **202 tests pass**: 112 on the rules, zones, school vans, seasons, triage and camera estimator, and 90 on the server, the agents, the fusion, roadside posts, schools and abuse cases.
 
 ### Step 3: Add the language model (optional)
 
@@ -354,14 +354,15 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
 
 | Item | Cost |
 |---|---|
-| One Azure VM with the model on it (B4ms, 16 GB, Central India, with disk and IP) for both pilot roads, 100 km | roughly **$130 a month ≈ ₹111 per km per month**, with no per-request AI fees. Check the Azure calculator for today's price. |
+| One Azure VM with the model on it (B4ms, 16 GB, Central India, with disk and IP) for both pilot roads, 100 km | roughly **$130 a month ≈ ₹111 per km per month**. Check the Azure calculator for today's price. |
+| The four AI agents on Azure OpenAI (GPT-4.1-mini), a Crew run every 15 minutes on both roads | **≈ ₹10 per km per month**: 2,845 input + 424 output tokens per run, measured with [`crew-tokens.ts`](apps/server/scripts/crew-tokens.ts). **Total ≈ ₹120 per km per month.** |
 | Existing highway ATMS operations and maintenance alone | **₹23,720 per km per month** (NHAI benchmark); its cameras become RoadSetu's high-trust senders |
 | Fixes RoadSetu points to | ≈ ₹0.5–4 lakh per site (signs, studs, rumble strips, chevrons), against ₹50–100 lakh per VMS gantry. Rough ranges, not tenders. |
 | Phones, drivers, toll staff | ₹0 extra: no device, no account, no login |
 
 ## 6. Results, and where it fails
 
-- **173 automated tests**, all passing, including abuse cases: a school van is never told more than 40, even on a 100 km/h road; a school gets one dawn fog notice a day, not one per forecast; a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
+- **202 automated tests**, all passing, including abuse cases: a school van is never told more than 40, even on a 100 km/h road; a school gets one dawn fog notice a day, not one per forecast; a model brief with an invented number, a vague count, a copied code key or a wrongly "missing" input is thrown away; one roadside post texting ten times still counts once; a stray digit from a post is ignored unless RoadSetu asked; a public alert without the SOP checklist is refused; one phone spamming crash reports cannot turn a block red; phones parked at a dhaba do not create a slowdown; a phone that has not driven the road cannot be the second witness; the opposite carriageway is not slowed; the camera refuses night and glare frames.
 - **Fog forecaster**, on two winters it never saw (4,895 reports, 149 dense-fog onsets): AUC 0.96. It catches 85% of onsets with 11.3 alerts per 100 hours, against 97% with 29.6 for the old dew-point-and-wind rule: **62% fewer false alarms** for 12 points less recall.
 - **Backup language model**, a real run with Qwen 2.5 3B on CPU ([`eval-llm.ts`](apps/server/scripts/eval-llm.ts)): 10/10 driver phrases labelled correctly, including "gaana chalao" → nothing rather than a false "stopped". Officer answers were correct in English and Hinglish, in 3–10 s. The 1.5B model failed (wrong kilometres, invented Hindi), which is why the answer is now grounded and fact-checked, and Hindi questions get the rules' answer.
 - **Impact model** (simulated, 20 runs each; a vehicle stops suddenly in 40 m fog, 900 vehicles an hour):
@@ -373,6 +374,9 @@ About ten minutes later the site is at `https://<label>.<region>.cloudapp.azure.
   | 50% | 11 (−77%) |
 
   It holds when conditions change: −45% if only half of app drivers follow the advice, −72% at night on an unlit road, −54% in heavy rain. It is weakest (−19%) when every driver reacts slowly, which is why one patrol or helpline report, which turns a block red at once, matters as much as the phones.
+
+- **Evidence from real roads elsewhere** (full table, the cost-benefit and the pilot plan: [docs/EVIDENCE.md](docs/EVIDENCE.md)). Fog speed advice on the A16 in the Netherlands cut speeds in fog by 8–10 km/h. On I-77 in Virginia, crash rates in low visibility fell to less than half once fog speed limits went live. Fatal crashes move with about the 4th power of mean speed, so even the A16's 8 km/h, from 60 to 52, means about 44% lower fatal-crash risk in fog. That is an estimate from published effects, not a RoadSetu measurement. Those systems needed gantries on every km; RoadSetu gives the same advice through phones and SMS.
+- **Cost against benefit:** a 40 km road costs about ₹58,000 a year to run, AI included. India loses about ₹91 lakh for each road death (IIT Delhi study), so preventing one death pays for about 150 years of running.
 
 **Where it fails, honestly:**
 
