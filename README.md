@@ -4,7 +4,7 @@
 
 *Railway-style 1 km block signals and a live safe speed for highways and rural roads, in every season: fog, rain, ice, snow, dust, night and broken roads. Hindi, English, Punjabi and Bengali. Physics sets every speed; AI agents sense, forecast and propose; a person approves anything public.*
 
-**Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** [watch on Google Drive](https://drive.google.com/file/d/1F7cKtz4rdx4PjE4y7R_RbAbQfCCRinfI/view?usp=sharing) · **Pitch deck:** [open on Google Drive](https://drive.google.com/file/d/1kHdOkBu-O4Drg9mp4wBMBlMiplMswqrz/view?usp=sharing) · **Evidence and pilot plan:** [docs/EVIDENCE.md](docs/EVIDENCE.md) · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
+**Live demo:** [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com) · **Video (2 min):** [watch on Google Drive](https://drive.google.com/file/d/1Ndm3FkXX-ODBZiSan5U9vSYYUZz9jPog/view?usp=sharing) · **Pitch deck:** [open on Google Drive](https://drive.google.com/file/d/1kHdOkBu-O4Drg9mp4wBMBlMiplMswqrz/view?usp=sharing) · **Evidence and pilot plan:** [docs/EVIDENCE.md](docs/EVIDENCE.md) · **Deep dive:** [docs/DETAILS.md](docs/DETAILS.md)
 
 > Research prototype for the IIT Madras Road Safety Hackathon 2027, **Theme 1: Safer Speeds on Rural Roads and Highways**, by Team SYNTAXERROR25. Advisory only: road signs and police instructions always come first. Every fleet number on screen is simulated and labelled 🎭.
 
@@ -403,13 +403,13 @@ Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.
 
 ## 7. Demo and pitch
 
-**The 2-minute demo video is one live walk through the deployed site**, in 13 beats: the foggy crash replay → the 3D road in every season → the cab's vehicle choice → the unlit tractor found from the braking ripple → the camera fog meter and its night refusal → Setu Control with no roadside camera → SAFE by SMS → the 3-hour fog forecast → Setu Crew on Azure OpenAI → an officer approving a public alert under the SOP → a speed-hotspot card → the AI Scorecard → Home.
+**The 2-minute demo video is one story in 5 acts, told on the deployed site:** (1) 9 pm on an unlit rural road, a truck driver picks his vehicle; (2) the cab finds an unlit tractor from the braking ripple and speaks the warning in Hindi, then the camera fog meter and its night refusal; (3) Setu Control with no roadside camera, SAFE by SMS and the 3-hour fog forecast; (4) Setu Crew on Azure OpenAI, an officer approving a public alert under the SOP, and a speed-hotspot fix; (5) the AI Scorecard and the cost of about ₹120 per km a month, AI included.
 
-It is recorded from the live website with real clicks, by [`tools/demo-video/record-demo.mjs`](tools/demo-video/record-demo.mjs) (Playwright). The script adds only a cursor, a highlight ring, step captions and a zoom onto the part being explained. [`build-video.mjs`](tools/demo-video/build-video.mjs) fits each scene to its voice-over line. Anyone can re-run it against the live site.
+It is recorded from the live website with real clicks, by [`tools/demo-video/record-demo.mjs`](tools/demo-video/record-demo.mjs) (Playwright). An AI narrator reads the script in [`story.json`](tools/demo-video/story.json) and the cab speaks its own Hindi warning in a pause; one act card sits at the bottom left. [`build-video.mjs`](tools/demo-video/build-video.mjs) fits each scene to its narration. Anyone can re-run it against the live site.
 
 Links:
 - Live demo: [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com)
-- Demo video (≤ 2 min): [watch on Google Drive](https://drive.google.com/file/d/1F7cKtz4rdx4PjE4y7R_RbAbQfCCRinfI/view?usp=sharing)
+- Demo video (≤ 2 min): [watch on Google Drive](https://drive.google.com/file/d/1Ndm3FkXX-ODBZiSan5U9vSYYUZz9jPog/view?usp=sharing)
 - Pitch deck (≤ 10 slides): [open on Google Drive](https://drive.google.com/file/d/1kHdOkBu-O4Drg9mp4wBMBlMiplMswqrz/view?usp=sharing)
 - Drafts: [idea submission](docs/submission/IDEA.md) · [deck outline](docs/submission/DECK.md) · [video script](docs/submission/VIDEO.md) · [guidelines checklist](docs/submission/CHECKLIST.md)
 
