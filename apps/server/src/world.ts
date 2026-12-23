@@ -357,6 +357,8 @@ export class World {
   private slowEvents: SlowEvent[] = [];
   /** Unseen slow or stopped vehicles worked out from the braking ripple, newest recompute. */
   inferred: InferredObstacle[] = [];
+  /** When a braking-ripple obstacle was last seen stopped, by direction and km (hysteresis). */
+  private stoppedSeen = new Map<string, number>();
   /** Over-limit time per block over the last hour, for the authority's hotspot view. */
   speedLog = new SpeedLog();
   lastTouched = Date.now();
@@ -495,6 +497,14 @@ export class World {
     const found = inferUnseenObstacles(pos, this.slowEvents, now).filter(
       (o) => !pos.some((p) => p.dir === o.dir && Math.abs(p.speedKmh - o.speedKmh) <= 8 && distanceAheadM(o.dir, o.km, p.km) >= -0.05 * 1000 && distanceAheadM(o.dir, o.km, p.km) <= 150 && !this.slowEvents.some((e) => e.vehicleId === p.vehicleId)),
     );
+    // Hysteresis: a vehicle seen stopped stays "stopped" for 20 s unless the queue clearly moves again
+    // (over 15 km/h). A crawl-stop-crawl queue would otherwise flip the cab between two warnings.
+    for (const o of found) {
+      if (!o.moving) { this.stoppedSeen.set(`${o.dir}:${Math.round(o.km)}`, now); continue; }
+      const seen = [...this.stoppedSeen].some(([k, t]) => now - t < 20_000 && k.startsWith(o.dir + ":") && Math.abs(Number(k.split(":")[1]) - o.km) <= 1.5);
+      if (seen && o.speedKmh <= 15) Object.assign(o, { moving: false, speedKmh: 0, label: "Stopped vehicle (0 km/h) · traffic stopped behind it" });
+    }
+    for (const [k, t] of this.stoppedSeen) if (now - t > 60_000) this.stoppedSeen.delete(k);
     for (const o of found)
       if (!this.inferred.some((x) => x.dir === o.dir && Math.abs(x.km - o.km) < 1 && x.moving === o.moving))
         this.log("report", `Braking ripple: ${o.n} vehicles held up · ${o.label} · km ${o.km.toFixed(1)} ${o.dir === "up" ? "→" : "←"}`);
@@ -994,6 +1004,7 @@ export class World {
     this.slowEvents = [];
     this.recentSpeeds.clear();
     this.inferred = [];
+    this.stoppedSeen.clear();
     this.conditions = [];
     this.demoSeason = null;
     this.roadNotes = [];
