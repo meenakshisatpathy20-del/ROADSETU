@@ -52,6 +52,11 @@ def target(sp):
         # tall and narrow (the cab's phone column, a long card): fill the width, start at its top
         z = min(ZMAX, 0.9 * W / w)
         cy = max(y, 0) + H / (2 * z) - 20
+    if z < 1.15 and h < 0.12 * H:
+        # a full-width line of text (a warning heading): read it from its left end, with the lines below
+        z = 1.6
+        cx = max(x, 0) + W / (2 * z) - 10
+        cy = y + H / (2 * z) * 0.55
     if z < 1.15: return None
     return z, cx, cy
 
@@ -181,8 +186,19 @@ if __name__ == '__main__':
         j = i
         while j in loading and j + 1 < len(files): j += 1
         return j
+    # Edits by hand (holds.json): [a, b, "prev"] shows the frame just before a over [a, b) - a result
+    # held while the app switches screens; [a, b, "next"] shows the first frame at b.
+    holds = json.load(open(os.path.join(D, 'holds.json'))) if os.path.exists(os.path.join(D, 'holds.json')) else []
+    def held(i):
+        for a_, b_, how in holds:
+            if a_ <= times[i] < b_:
+                j = ready_after(a_) - 1 if how == 'prev' else ready_after(b_)
+                return max(0, j)
+        return None
     jobs, last = [], None
     for i, f in enumerate(files):
+        h_ = held(i)
+        if h_ is not None: jobs.append((i, h_)); continue
         if i in loading: jobs.append((i, loaded_after(i))); continue
         im = Image.open(os.path.join(D, f))
         if blank(im) and last is not None: jobs.append((i, last))
