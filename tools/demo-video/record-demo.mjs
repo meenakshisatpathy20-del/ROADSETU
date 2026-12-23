@@ -229,7 +229,7 @@ mark('drive');
 let seenTractor = await waitText(/अंधेरे में धीमा/, 34000);
 if (!seenTractor) { await replay(); seenTractor = await waitText(/अंधेरे में धीमा/, 40000); }
 if (seenTractor) { say('Warned of an unlit tractor 700 m ahead · spoken in Hindi'); mark('tractor'); key(); await sleep(2500); key(); }
-if (await waitText(/गाड़ियाँ रुकी|खतरा/, 25000)) { say('Traffic stopped ahead · every driver behind is told'); mark('stopped'); key(); await sleep(2500); key(); }
+if (await waitText(/गाड़ियाँ रुकी/, 25000)) { say('Traffic stopped ahead · every driver behind is told'); mark('stopped'); key(); await sleep(2500); key(); }
 if (await waitText(/खतरा आगे/, 20000)) { say('Two drivers confirm by voice · red, slow to 20'); mark('danger'); key(); await sleep(2800); key(); }
 else await sleep(2000);
 
