@@ -28,7 +28,7 @@ The video is **one live walk through the deployed website**, with no slides. It 
 ## Notes
 - **Voice:** recorded by the team. Noise removed, long pauses shortened, played at 1.24× speed. The repeated "and get" in line 7 was cut. Soft music dips under the voice.
 - **Honesty:** the site's own 🎭 *simulated fleet* labels stay on screen. The tractor and the cars are a simulation on the real road line.
-- **Hindi cab voice:** the recording browser has no speech voices, so the cab's caption bar shows each spoken line instead.
+- **Hindi cab voice:** the recording browser has no speech voices, so the cab's exact sentences ("Aage andhere mein dheema vaahan, shaayad tractor, saat sau metre aage", "Aage gaadiyaan ruki hain…") are generated with an open Hindi voice (Piper) and laid in where each warning appears; the narration dips under them. On a real phone the cab speaks them itself.
 
 ## Re-record
 ```bash

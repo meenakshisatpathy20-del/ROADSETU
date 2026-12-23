@@ -205,7 +205,11 @@ await click(page.locator('a', { hasText: 'Be the driver' }).first(), { after: 12
 await page.locator('.choice').first().waitFor();
 await spotlight(page.locator('.choice').first());
 say('Driver picks the vehicle · truck, school van, car');
-for (const v of ['ट्रक', 'स्कूल वैन', 'कार']) await click(page.locator('.choice button', { hasText: v }).first(), { after: 550, scroll: false });
+for (const v of ['ट्रक', 'स्कूल वैन', 'कार']) {
+  if (v === 'स्कूल वैन') say('School van: never above 40 · says "bachche saath hain"');
+  if (v === 'कार') say('Each vehicle gets its own safe speed');
+  await click(page.locator('.choice button', { hasText: v }).first(), { after: v === 'स्कूल वैन' ? 1400 : 550, scroll: false });
+}
 
 // 04 · Night drive: the unlit tractor, then stopped traffic.
 await scene(4);
@@ -277,7 +281,6 @@ await spotlight(posts.getByText(/-RoadSetu/).first(), 2500);
 
 // 08 · Fog forecaster on live airport weather.
 await scene(8);
-await spotlight(page.locator('.card.fusion').first(), 1500);
 await spotlight(null);
 say('Officer checks the fog risk for the next 3 hours');
 // Live airport weather (NOAA) can fail for a moment: press again, as an officer would.
@@ -285,7 +288,13 @@ for (let tries = 0; tries < 4 && !(await page.getByText(/Forecaster ·/).count()
   await click(page.locator('button', { hasText: 'Check fog risk' }).first(), { after: 300 });
   for (let i = 0; i < 48 && !(await page.getByText(/Forecaster ·/).count()); i++) await sleep(250);
 }
+say('Live airport weather → fog chance in the next 3 hours');
 await spotlight(page.getByText(/Forecaster ·/).first(), 2500);
+// The AI fusion card now carries the forecaster's reading (it showed "no data" until the check ran).
+const fusion = page.locator('.card.fusion').first();
+for (let i = 0; i < 24 && (await fusion.getByText(/not fetched yet/).count()); i++) await sleep(250);
+say('The forecast joins the camera, phones and roadside posts');
+await spotlight(fusion, 2200);
 
 // 09 · Setu Crew: four agents on Azure OpenAI, the guard in code.
 await scene(9);
