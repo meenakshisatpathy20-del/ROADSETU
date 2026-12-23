@@ -217,7 +217,7 @@ await page.evaluate(async () => {
   await fetch('/api/scenario', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ world, staffCode }) });
 });
 say('Driver taps Start trip · phone goes in the holder');
-await spotlight(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first().locator('xpath=ancestor::*[contains(@class,"cab")][1]'), 1200).catch(() => {});
+await spotlight(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), 1300).catch(() => {});
 await click(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), { after: 300 });
 mark('drive');
 if (await waitText(/अंधेरे में धीमा/, 60000)) { say('Warned of an unlit tractor 700 m ahead · spoken in Hindi'); mark('tractor'); key(); await sleep(2500); key(); }
@@ -289,11 +289,13 @@ await spotlight(page.getByText(/Forecaster ·/).first(), 2500);
 await scene(9);
 await spotlight(null);
 const crew = page.locator('[data-crew]').first();
-say('A cold wave: four AI agents get to work');
 await click(page.locator('[data-season="cold_ice"]'), { after: 300 });
+say('A cold wave: four AI agents get to work');
 await spotlight(page.locator('.model-badge').first());
 await center(crew);
 for (let i = 0; i < 160 && (await crew.locator('[data-agent]').count()) < 4; i++) await sleep(250);
+// The trace streams in step by step: wait until it stops growing, so the zoom stays on the Guard line.
+for (let i = 0, last = -1, still = 0; i < 100 && still < 6; i++) { const n = await crew.locator('[data-agent]').count(); still = n === last ? still + 1 : 0; last = n; await sleep(250); }
 mark('trace');
 say('The code guard checks every number the AI wrote');
 await spotlight(crew.locator('[data-agent]').filter({ hasText: /Guard/ }).first(), 3000);
@@ -337,9 +339,9 @@ await spotlight(card.getByText(/peak in the last hour/).first(), 2500).catch(() 
 // 12 · The public AI Scorecard.
 await scene(12);
 await spotlight(null);
-say('Anyone can check how often the AI is right');
 await click(navLink('AI Scorecard'), { after: 300 });
 await page.locator('.sc-tiles').first().waitFor({ timeout: 20000 });
+say('Anyone can check how often the AI is right');
 await sleep(800);
 say('32 of 34 right with the agents · 0 unsafe speeds');
 await spotlight(page.locator('.sc-tiles').first(), 3500);
