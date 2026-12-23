@@ -40,6 +40,9 @@ This post walks through what the driver and the road authority see, how it is bu
 
 **What about a road with no smartphones?** Protection here is one-sided on purpose. The tractor-trolley needs no app. One registered roadside post at a dhaba or panchayat sends an SMS (`DHUND 50`, or `1` for a stopped vehicle), or one truck driver with the app sees the slow vehicle. That turns the block red, and every fast car, bus and truck coming from behind is warned: the vehicles that cause fatal rear-end crashes. Basic phones get the warning by SMS, and any driver can text **SAFE** (or `SAFE TRUCK`) to the same number and get the live road back in one SMS, e.g. *"Shamli-Muzaffarnagar LIVE: km 7-11 dhundh ~60m (max 30), km 9 dheema tractor (max 30). Surakshit chalein."* Roadside boards show it to everyone.
 
+![Setu Control, roadside posts: the text SAFE TRUCK sent from a basic phone, and the reply "Shamli-Muzaffarnagar LIVE: km 7 dheere (max 30), km 7-11 dhundh ~60m (max 30). Surakshit chalein. -RoadSetu"](docs/img/sms-safe.png)
+*Any basic phone texts **SAFE** (or SAFE TRUCK) and gets the live road back in one SMS, under 160 characters.*
+
 **Who it protects:** drivers of cars, trucks and buses; two-wheeler riders (by vibration, when a helmet blocks the voice); tractor crews on rural roads; and people who carry no app at all: **schoolchildren and market crowds** (zone limits), **the crew of a stalled vehicle** (red blocks behind it, and "get out behind the barrier" advice), and **every phone near a crash**, through a public alert that a person approves.
 
 ## 2. What it shows: one number for this kilometre, said out loud
@@ -104,6 +107,11 @@ On 19 January 2017 a school bus in Etah, Uttar Pradesh, was hit head-on by a spe
 
 ![Cab in a wide window: the 40 sign and your speed 40 side by side, then "slow, visibility about 67 m" and why](docs/img/cab-wide.png)
 
+**The tractor nobody can see.** At night on the rural road a tractor-trolley has no tail-lights and no phone, and no camera watches the road. The cars ahead of it brake to its speed; when two or more phones in the same place drop to the same low speed, the server infers a slow vehicle there and warns every driver behind it, 700 m early, in Hindi. If it stops, the warning becomes *"aage gaadiyaan ruki hain"* and then red blocks.
+
+![Cab at night: "आगे अंधेरे में धीमा वाहन, 700 m · tractor or cart, ~18 km/h · inferred from the braking of the cars ahead", with the next four blocks at 30 and 40](docs/img/cab-tractor.png)
+*Live on the rural road: the warning comes from the braking ripple of the cars ahead, not from the tractor. Simulated fleet.*
+
 Every speed on the cab says what it rests on, in one line:
 
 | What sets the speed | What the cab says under the number |
@@ -153,6 +161,13 @@ Every speed on the cab says what it rests on, in one line:
 | ⏱ **Runs on its own** | Live weather every 20 min, and about 2 min after a new road report, without an officer pressing a button. It only proposes. |
 | 🛣️ **Five road types** | Yamuna Expressway, Shamli rural highway, Manali → Atal Tunnel (hill), Khandala (ghat), Jaisalmer (desert) |
 | 📊 **Measured, not claimed** ([AI Scorecard](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com/scorecard)) | Every case run 3 times and counted right only if all 3 are: **32/34 with the agents vs 19/34 rules alone**; held-out cases **10/11**; **3/3 real incidents rebuilt** from archived airport weather (METAR) of that hour: Yamuna Expressway fog pile-up, 16 Dec 2025 ([The Statesman](https://www.thestatesman.com/india/yamuna-expressway-mathura-accident-bus-car-fire-fog-1503526362.html)); Atal Tunnel snow and black ice, 4–5 Dec 2026 ([ThePrint](https://theprint.in/india/more-than-200-vehicles-stranded-near-atal-tunnel-guided-out-after-heavy-snow-several-roads-shut/3118293/)); Mumbai–Pune Missing Link landslide, 6 Jul 2026 ([Business Today](https://www.businesstoday.in/india/story/mumbai-pune-expressways-missing-link-shut-after-landslide-traffic-diverted-via-lonavala-541151-2026-07-06)). Real dates and news reports; the road state in each case is rebuilt from the weather and the reports, not measured; **0 false alarms, 0 unsafe outputs reached drivers**; median 5.8 s per run. 31 of 34 cases are written by us; every earlier, worse run stays on the page. |
+
+| Every season on one road | The four agents at work (cold wave + black ice) |
+|---|---|
+| ![Home, 3D road on black ice: the roadside sign and the speed card both show 30 km/h for a car on a road posted 100](docs/img/season-road.png) *Click a season and the 3D road and its sign change: clear 100, rain 70, fog 60, snow 40, black ice 30. The number comes from the stopping-distance engine, not from the picture.* | ![Setu Crew trace: Engine, Conditions reading weather, reports and notes, Verifier removing what it cannot back, Guard re-anchoring to the evidence km, Dispatcher proposing a patrol and a public alert, Messenger drafting Hindi and English](docs/img/crew-trace.png) |
+
+![AI Scorecard: 32/34 cases right with the agents vs 19/34 rules alone, 3/3 real incidents rebuilt, 0 unsafe outputs reached drivers](docs/img/scorecard.png)
+*The public [AI Scorecard](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com/scorecard): every case run 3 times on Azure OpenAI.*
 
 ### The AI: three models fused, the rules locked
 
@@ -384,13 +399,9 @@ Full results, the load test and every condition: [docs/DETAILS.md](docs/DETAILS.
 
 ## 7. Demo and pitch
 
-**What to show in a 2-minute demo:**
-- the rural night drive, with the market sign counting down and both limits;
-- the alert pulse on a silent screen;
-- the control room's trust pills, a hotspot fix card and the pilot panel;
-- the foggy morning, with a driver answering *"kitna dikh raha hai?"* and the speed stepping down to the crash;
-- the camera refusing headlight glare;
-- the public alert with its deadline.
+**The 2-minute demo video is one live walk through the deployed site**, in 13 beats: the foggy crash replay → the 3D road in every season → the cab's vehicle choice → the unlit tractor found from the braking ripple → the camera fog meter and its night refusal → Setu Control with no roadside camera → SAFE by SMS → the 3-hour fog forecast → Setu Crew on Azure OpenAI → an officer approving a public alert under the SOP → a speed-hotspot card → the AI Scorecard → Home.
+
+It is recorded from the live website with real clicks, by [`tools/demo-video/record-demo.mjs`](tools/demo-video/record-demo.mjs) (Playwright). The script adds only a cursor, a highlight ring, step captions and a zoom onto the part being explained. [`build-video.mjs`](tools/demo-video/build-video.mjs) fits each scene to its voice-over line. Anyone can re-run it against the live site.
 
 Links:
 - Live demo: [https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com](https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com)
