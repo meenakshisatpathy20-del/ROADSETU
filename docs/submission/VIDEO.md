@@ -2,7 +2,7 @@
 
 **Length:** 1:59 · 1920×1080 · one continuous walkthrough of the live site, https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com
 
-One story in five acts: a truck driver's night trip on the real Shamli–Muzaffarnagar road, then the district officer in the control room. Every screen is the live site, clicked for real; the fleet on it is the labelled simulation. One act card sits at the bottom left; the last card gives the live link. Nothing else covers the page.
+One story in five acts: a truck driver's night trip on the real Shamli–Muzaffarnagar road, then the district officer in the control room. Every screen is the live site, clicked for real; the fleet on it is the labelled simulation. One act card (headline only) sits at the bottom left; the last card gives the live link. In the control room the camera moves close onto the one card being described. Nothing else covers the page.
 
 **Voices.** An AI narrator (Microsoft's neural voice `en-IN-NeerjaNeural`, through `edge-tts`) reads the script below. The cab's own Hindi warning (`hi-IN-MadhurNeural`) plays in a pause the narration leaves for it, so the two voices never overlap. The recording browser has no speech voices, so the cab's sentence is generated with the distance the screen showed and laid in where the warning appears. Music sits about 32 dB under full scale; the mix is normalised to −16 LUFS.
 

@@ -49,31 +49,38 @@
     },
     {
       "act": 3,
-      "text": "In Setu Control, the officer sees every kilometre live, and how much to trust each signal, with no roadside camera."
+      "text": "In Setu Control, the officer sees every kilometre live, and how much to trust each signal, with no roadside camera.",
+      "zoom": 1.9
     },
     {
       "act": 3,
-      "text": "No smartphone? Text SAFE, and the live road comes back by SMS."
+      "text": "No smartphone? Text SAFE, and the live road comes back by SMS.",
+      "zoom": 1.9
     },
     {
       "act": 3,
-      "text": "Live airport weather gives the chance of dense fog in the next three hours."
+      "text": "Live airport weather gives the chance of dense fog in the next three hours.",
+      "zoom": 1.9
     },
     {
       "act": 3,
-      "text": "Four AI agents on Microsoft Azure read the road. A code guard checks every number, so an agent can only lower a speed, never raise it."
+      "text": "Four AI agents on Microsoft Azure read the road. A code guard checks every number, so an agent can only lower a speed, never raise it.",
+      "zoom": 1.9
     },
     {
       "act": 4,
-      "text": "No public alert goes out until an officer ticks the S. O. P. checklist and approves it."
+      "text": "No public alert goes out until an officer ticks the S. O. P. checklist and approves it.",
+      "zoom": 1.9
     },
     {
       "act": 4,
-      "text": "Speeding hotspots get a low-cost road fix from IRC standards, and the exact hours to send a speed gun."
+      "text": "Speeding hotspots get a low-cost road fix from IRC standards, and the exact hours to send a speed gun.",
+      "zoom": 1.9
     },
     {
       "act": 5,
-      "text": "On thirty-four test cases, the agents got thirty-two right, against nineteen for rules alone, with zero unsafe speeds."
+      "text": "On thirty-four test cases, the agents got thirty-two right, against nineteen for rules alone, with zero unsafe speeds.",
+      "zoom": 1.9
     },
     {
       "act": 5,

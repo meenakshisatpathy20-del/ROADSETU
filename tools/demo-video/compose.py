@@ -41,13 +41,16 @@ caps = sorted(plan.get('captions', []), key=lambda c: c['t'])
 # Page-loading moments ("Loading…", "Connecting…"): show the first loaded frame instead.
 covers = list(plan.get('covers', []))
 if os.path.exists(os.path.join(D, 'covers.json')): covers += json.load(open(os.path.join(D, 'covers.json')))
-MAXHOLD = 4.5  # a zoom never sits still longer than this
+MAXHOLD = 8.0  # a zoom stays on its card until the next action (or 8 s)
 
 # Key frames of the camera: (time, zoom, centre x, centre y) in frame pixels.
 def target(sp):
     x, y, w, h = sp['x'] * S, sp['y'] * S, sp['w'] * S, sp['h'] * S
     w, h = max(w, 1), max(h, 1)
-    z = min(ZMAX, 0.9 * W / w, 0.88 * H / h)
+    # the cab keeps its frame (gentle push-in); a dashboard card is brought close so it alone fills the screen
+    sc = next((s for s in scenes if s['start'] - 0.05 <= sp['t'] <= s['end'] + 0.05), None)
+    zmax = STORY['scenes'][sc['n'] - 1].get('zoom', ZMAX) if sc else ZMAX
+    z = min(zmax, 0.9 * W / w, 0.88 * H / h)
     cx, cy = x + w / 2, y + h / 2
     if z < 1.05: return None  # wide views (the whole strip, a dashboard) stay full frame
     return z, cx, cy
@@ -107,7 +110,7 @@ def scene_at(t):
 F_ACT = font(['Inter-ExtraBold.otf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf'], 24)
 F_HEAD = font(['Inter-ExtraBold.otf', 'DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf'], 42)
 F_TAKE = font(['Inter-SemiBold.otf', 'DejaVuSans.ttf', 'LiberationSans-Regular.ttf'], 28)
-FULL = 6.0  # the takeaway line shows for the first seconds of each act, then the card folds to its headline
+FULL = 0.0  # headline only: the narration carries the explanation
 
 def act_start(act):
     return min(s['start'] for s in scenes if s.get('act') == act)
