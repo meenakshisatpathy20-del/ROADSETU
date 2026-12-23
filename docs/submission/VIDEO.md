@@ -2,7 +2,7 @@
 
 **Length:** 1:59 · 1920×1080 · one continuous walkthrough of the live site, https://roadsetu-iitm.indiasouthcentral.cloudapp.azure.com
 
-One story in five acts: a truck driver's night trip on the real Shamli–Muzaffarnagar road, then the district officer in the control room. Every screen is the live site, clicked for real; the fleet on it is the labelled simulation. One act card sits at the bottom left. Nothing else covers the page.
+One story in five acts: a truck driver's night trip on the real Shamli–Muzaffarnagar road, then the district officer in the control room. Every screen is the live site, clicked for real; the fleet on it is the labelled simulation. One act card sits at the bottom left; the last card gives the live link. Nothing else covers the page.
 
 **Voices.** An AI narrator (Microsoft's neural voice `en-IN-NeerjaNeural`, through `edge-tts`) reads the script below. The cab's own Hindi warning (`hi-IN-MadhurNeural`) plays in a pause the narration leaves for it, so the two voices never overlap. The recording browser has no speech voices, so the cab's sentence is generated with the distance the screen showed and laid in where the warning appears. Music sits about 32 dB under full scale; the mix is normalised to −16 LUFS.
 
@@ -28,13 +28,13 @@ One story in five acts: a truck driver's night trip on the real Shamli–Muzaffa
 - In Setu Control, the officer sees every kilometre live, and how much to trust each signal, with no roadside camera.
 - No smartphone? Text SAFE, and the live road comes back by SMS.
 - Live airport weather gives the chance of dense fog in the next three hours.
-- Four AI agents on Azure read the road, and a code guard checks every number. An agent can only lower a speed, never raise it.
+- Four AI agents on Microsoft Azure read the road. A code guard checks every number, so an agent can only lower a speed, never raise it.
 
 ## Act 4 of 5 · A person decides, roads get fixed
 
 *Card:* Every public alert approved under SOP; every hotspot gets a low-cost IRC fix.
 
-- No public alert goes out until an officer ticks the SOP checklist and approves it, in India's SACHET format.
+- No public alert goes out until an officer ticks the S. O. P. checklist and approves it.
 - Speeding hotspots get a low-cost road fix from IRC standards, and the exact hours to send a speed gun.
 
 ## Act 5 of 5 · Measured, and ready for a pilot

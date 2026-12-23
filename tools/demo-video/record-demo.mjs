@@ -191,8 +191,11 @@ const replay = () => page.evaluate(async () => {
   const staffCode = localStorage.getItem('staff:' + world);
   await fetch('/api/scenario', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ world, staffCode }) });
 });
-await replay();
+// The truck drives slower than a car: start the replay a few seconds into the trip, so the truck
+// reaches the tractor well before the scripted breakdown (40 s into the replay) and the warning stays up.
 mark('drive');
+await sleep(8000);
+await replay();
 await sleep(1500);
 await spotlight(page.locator('[data-basis]').first(), 3500).catch(() => sleep(3500));
 await spotlight(null);

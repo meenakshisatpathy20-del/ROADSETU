@@ -117,9 +117,14 @@ def card(im, t, act):
     head, take = STORY['acts'][act - 1]
     t0 = act_start(act); alpha = max(0.0, min(1.0, (t - t0) / 0.35))
     full = max(0.0, min(1.0, (t0 + FULL - t) / 0.4))
+    last = scenes[-1]
+    if t >= last['start']:
+        # the closing card: the line, and where to try it
+        head, take, full = STORY['end'][0], STORY['end'][1], 1.0
+        alpha = max(0.0, min(1.0, (t - last['start']) / 0.35))
     if alpha <= 0: return im
     d0 = ImageDraw.Draw(im)
-    label = f'ACT {act} OF 5'
+    label = 'ROADSETU · TEAM SYNTAXERROR25' if t >= scenes[-1]['start'] else f'ACT {act} OF 5'
     wh = d0.textlength(head, font=F_HEAD); wk = d0.textlength(take, font=F_TAKE) if full > 0 else 0
     bw = int(max(wh, wk, d0.textlength(label, font=F_ACT)) + 64)
     bh = int(108 + 48 * full)

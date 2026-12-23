@@ -61,11 +61,11 @@
     },
     {
       "act": 3,
-      "text": "Four AI agents on Azure read the road, and a code guard checks every number. An agent can only lower a speed, never raise it."
+      "text": "Four AI agents on Microsoft Azure read the road. A code guard checks every number, so an agent can only lower a speed, never raise it."
     },
     {
       "act": 4,
-      "text": "No public alert goes out until an officer ticks the SOP checklist and approves it, in India's SACHET format."
+      "text": "No public alert goes out until an officer ticks the S. O. P. checklist and approves it."
     },
     {
       "act": 4,
@@ -80,5 +80,9 @@
       "text": "About a hundred and twenty rupees per kilometre a month, AI included. RoadSetu: where your sight ends, Setu sees for you."
     }
   ],
-  "cabRate": "+12%"
+  "cabRate": "+12%",
+  "end": [
+    "Where your sight ends, Setu sees for you.",
+    "Try it live: roadsetu-iitm.indiasouthcentral.cloudapp.azure.com"
+  ]
 }
