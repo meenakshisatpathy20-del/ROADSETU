@@ -77,9 +77,12 @@ for (const c of cab) {
   const i = scenes.findIndex((s) => s.marks?.[c.mark] != null);
   if (i < 0) continue;
   const end = i + 1 < beats.length ? beats[i + 1].start : total;
-  const at = Math.min(maps[i](scenes[i].marks[c.mark]) + 0.25, end - 3.4);
-  const wav = path.resolve(D, c.wav);
-  cabAt.push({ at, wav, len: dur(wav) / (c.tempo || 1.3), tempo: c.tempo || 1.3 });
+  const prev = cabAt[cabAt.length - 1];
+  const wav = path.resolve(D, c.wav), len = dur(wav) / (c.tempo || 1.3);
+  let at = maps[i](scenes[i].marks[c.mark]) + 0.25;
+  if (prev && at < prev.at + prev.len + 0.2) { console.log(`cab voice "${c.mark}" skipped: the screen has moved on before it could be heard`); continue; }
+  at = Math.min(at, end - len - 0.1);
+  cabAt.push({ at, wav, len, tempo: c.tempo || 1.3 });
   console.log(`cab voice "${c.mark}" at ${at.toFixed(2)} s`);
 }
 const inputs = ['-i', silent, '-i', voice];

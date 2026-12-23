@@ -7,6 +7,7 @@ outDir/framesz/*.jpg plus framesz.txt. build-video.mjs uses framesz.txt when it 
 The zoom is a crop of the real screencast frame: nothing on the page is redrawn.
 """
 import json, os, re, sys
+import numpy as np
 from multiprocessing import Pool
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 
@@ -152,14 +153,27 @@ if __name__ == '__main__':
         for j, tj in enumerate(times):
             if tj >= t: return j
         return len(times) - 1
+    # Near each page change, a frame that is still loading ("Connecting…", "Loading…": almost no
+    # ink below the header) shows the first loaded frame after it instead. The recorder's
+    # timestamps only say roughly where to look.
+    def ink(f):
+        a = np.asarray(Image.open(os.path.join(D, f)).convert('L').resize((480, 270)))[60:, :]
+        return float((a < 200).mean()) * 100
+    loading = set()
+    for a_, b_ in covers:
+        idx = [j for j, tj in enumerate(times) if a_ - 1.5 <= tj <= b_ + 8]
+        loading |= {j for j in idx if ink(files[j]) < 2.3}
+    def loaded_after(i):
+        j = i
+        while j in loading and j + 1 < len(files): j += 1
+        return j
     jobs, last = [], None
     for i, f in enumerate(files):
-        cov = next((c for c in covers if c[0] <= times[i] < c[1]), None)
-        if cov: jobs.append((i, ready_after(cov[1]))); continue
+        if i in loading: jobs.append((i, loaded_after(i))); continue
         im = Image.open(os.path.join(D, f))
         if blank(im) and last is not None: jobs.append((i, last))
         else: jobs.append((i, None)); last = i
-    print('blank frames replaced:', sum(1 for j in jobs if j[1] is not None), 'zoom keys:', len(keys))
+    print('loading frames covered:', len(loading)); print('blank frames replaced:', sum(1 for j in jobs if j[1] is not None), 'zoom keys:', len(keys))
     with Pool(os.cpu_count()) as p: p.map(work, jobs, chunksize=40)
     open(os.path.join(D, 'framesz.txt'), 'w').write(open(os.path.join(D, 'frames.txt')).read().replace("file 'frames/", "file 'framesz/"))
     print('done', len(files))
