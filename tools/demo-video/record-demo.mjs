@@ -115,7 +115,6 @@ async function center(loc) {
 }
 // A real mouse click: glide there in 25 steps, short pause, press, release.
 async function click(loc, { after = 500, scroll = true } = {}) {
-  acts.push(now());
   if (scroll) await center(loc); else await loc.waitFor({ state: 'visible', timeout: 20000 });
   const b = await loc.boundingBox();
   const x = b.x + Math.min(b.width / 2, 80), y = b.y + b.height / 2;
@@ -127,7 +126,7 @@ async function click(loc, { after = 500, scroll = true } = {}) {
   key();
   await sleep(after);
 }
-async function type(loc, text) { await click(loc, { after: 150 }); await page.keyboard.type(text, { delay: 60 }); }
+async function type(loc, text, { scroll = true } = {}) { await click(loc, { after: 150, scroll }); await page.keyboard.type(text, { delay: 60 }); }
 async function spotlight(loc, hold = 0) {
   await page.evaluate(() => document.querySelectorAll('.demo-spot').forEach((e) => e.classList.remove('demo-spot')));
   if (!loc) return;
@@ -215,30 +214,35 @@ for (const v of ['ट्रक', 'स्कूल वैन', 'कार']) {
 await scene(4);
 await spotlight(null);
 await click(page.locator('button', { hasText: 'डेमो ड्राइव' }).first(), { after: 500 });
-// The slow Home page (3D without a GPU) can delay the drive; restart the same rural replay that
-// Setu Control's "Rural night replay" button runs, so the tractor and the demo car start together.
-await page.evaluate(async () => {
+say('Driver taps Start trip · phone goes in the holder');
+await spotlight(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), 1300).catch(() => {});
+await click(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), { after: 300 });
+// Restart the same rural replay that Setu Control's "Rural night replay" button runs, at the moment
+// the trip starts, so the tractor gets no head start on the demo car.
+const replay = () => page.evaluate(async () => {
   const world = new URL(location.href).searchParams.get('world');
   const staffCode = localStorage.getItem('staff:' + world);
   await fetch('/api/scenario', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ world, staffCode }) });
 });
-say('Driver taps Start trip · phone goes in the holder');
-await spotlight(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), 1300).catch(() => {});
-await click(page.locator('button', { hasText: 'सफ़र शुरू करें' }).first(), { after: 300 });
+await replay();
 mark('drive');
-if (await waitText(/अंधेरे में धीमा/, 60000)) { say('Warned of an unlit tractor 700 m ahead · spoken in Hindi'); mark('tractor'); key(); await sleep(2500); key(); }
-if (await waitText(/गाड़ियाँ रुकी|खतरा/, 25000)) { say('Traffic stopped ahead · every driver behind is told'); mark('stopped'); key(); }
-await sleep(3500);
+let seenTractor = await waitText(/अंधेरे में धीमा/, 34000);
+if (!seenTractor) { await replay(); seenTractor = await waitText(/अंधेरे में धीमा/, 40000); }
+if (seenTractor) { say('Warned of an unlit tractor 700 m ahead · spoken in Hindi'); mark('tractor'); key(); await sleep(2500); key(); }
+if (await waitText(/गाड़ियाँ रुकी|खतरा/, 25000)) { say('Traffic stopped ahead · every driver behind is told'); mark('stopped'); key(); await sleep(2500); key(); }
+if (await waitText(/खतरा आगे/, 20000)) { say('Two drivers confirm by voice · red, slow to 20'); mark('danger'); key(); await sleep(2800); key(); }
+else await sleep(2000);
 
 // 05 · Camera fog meter: a reading, then a refusal at night.
 await scene(5);
 const camBtn = page.locator('button', { hasText: 'कैमरे से धुंध नापें' }).first();
 if (!(await camBtn.isVisible())) await click(page.locator('button', { hasText: 'सहयात्री के लिए बटन' }).first(), { after: 600 });
 say('Co-passenger points the camera at the road');
-await click(camBtn, { after: 900 });
-await click(page.locator('button', { hasText: 'डेमो: 60 m' }).first(), { after: 1200 });
+await click(camBtn, { after: 250 });
+await click(page.locator('button', { hasText: 'डेमो: 60 m' }).first(), { after: 700 });
 say('Camera measures fog: about 60 m');
-await spotlight(page.locator('button', { hasText: /भेजें/ }).first().locator('xpath=ancestor::*[contains(@class,"card")][1]'), 2600).catch(() => {});
+await sleep(1200);
+await spotlight(page.getByText(/Koschmieder/).first(), 2800).catch(() => sleep(2800));
 await spotlight(null);
 await click(page.locator('button', { hasText: 'रद्द करें' }).first()).catch(() => {});
 if (!(await page.locator('button', { hasText: 'डेमो: रात' }).count())) {
@@ -249,7 +253,7 @@ say('At night, against headlights…');
 await click(page.locator('button', { hasText: 'डेमो: रात' }).first(), { after: 200 });
 await page.getByText(/भरोसेमंद नहीं/).first().waitFor({ timeout: 5000 }).catch(() => {});
 say('…it refuses to guess');
-await spotlight(page.getByText(/भरोसेमंद नहीं/).first().locator('xpath=ancestor::*[contains(@class,"card")][1]'), 3200).catch(() => spotlight(page.getByText(/भरोसेमंद नहीं/).first(), 3200).catch(() => sleep(3200)));
+await spotlight(page.getByText(/भरोसेमंद नहीं/).first(), 3600).catch(() => sleep(3600));
 
 // 06 · Setu Control: the same road, live, with no roadside camera.
 await scene(6);
@@ -304,7 +308,7 @@ const crew = page.locator('[data-crew]').first();
 await click(page.locator('[data-season="cold_ice"]'), { after: 300 });
 say('A cold wave: four AI agents get to work');
 await spotlight(page.locator('.model-badge').first());
-await center(crew);
+await spotlight(crew);
 for (let i = 0; i < 160 && (await crew.locator('[data-agent]').count()) < 4; i++) await sleep(250);
 // The trace streams in step by step: wait until it stops growing, so the zoom stays on the Guard line.
 for (let i = 0, last = -1, still = 0; i < 100 && still < 6; i++) { const n = await crew.locator('[data-agent]').count(); still = n === last ? still + 1 : 0; last = n; await sleep(250); }
@@ -323,10 +327,10 @@ if (!(await sop.count())) {
   await click(page.locator('button', { hasText: 'Rural night replay' }).first(), { after: 500 });
   for (let i = 0; i < 100 && !(await sop.count()); i++) await sleep(1500);
 }
-await center(sop);
+await spotlight(sop);
 say('Officer ticks the SOP checks');
-for (const cb of await sop.locator('input[type=checkbox]').all()) await click(cb, { after: 120, scroll: false });
-await type(sop.locator('.sop-officer'), 'DM office');
+for (const cb of await sop.locator('input[type=checkbox]').all()) await click(cb, { after: 350, scroll: false });
+await type(sop.locator('.sop-officer'), 'DM office', { scroll: false });
 say('…and approves the public alert');
 await click(sop.locator('button', { hasText: 'Approve under SOP' }), { after: 1300 });
 const cap = page.getByText('CAP 1.2 XML').first();

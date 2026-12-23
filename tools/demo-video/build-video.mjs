@@ -35,14 +35,25 @@ scenes.forEach((s, i) => {
   if (f > 1.6 && s.keys?.length) {
     // Too long to play whole: keep a window around each key moment and jump-cut between them.
     let win = [];
-    for (const k of s.keys) win.push([Math.max(s.start, k - 0.9), Math.min(s.end, k + 2.4)]);
+    for (const k of s.keys) win.push([Math.max(s.start, k - 1.0), Math.min(s.end, k + 3.0)]);
     win.push([Math.max(s.start, s.end - 1.5), s.end]);
     win.sort((x, y) => x[0] - y[0]);
     const merged = [];
     for (const w of win) { const m = merged[merged.length - 1]; if (m && w[0] <= m[1] + 0.3) m[1] = Math.max(m[1], w[1]); else merged.push([...w]); }
     let kept = merged.reduce((t, w) => t + w[1] - w[0], 0);
     // still too long: shorten every window evenly (keep each window's middle-to-end, where results show)
-    while (kept / B > 1.6) { for (const w of merged) w[0] = Math.min(w[1] - 0.8, w[0] + 0.2); kept = merged.reduce((t, w) => t + w[1] - w[0], 0); if (merged.every((w) => w[1] - w[0] <= 0.81)) break; }
+    // A judge must be able to read each shot: no window under MINW of recording (≥ 2.5 s on screen
+    // even at 1.6×). If it still does not fit, drop the shortest middle window rather than flash them all.
+    const MINW = 4.0, sum = () => merged.reduce((t, w) => t + w[1] - w[0], 0);
+    while (sum() / B > 1.6) {
+      let moved = false;
+      for (const w of merged) if (w[1] - w[0] > MINW) { w[0] = Math.min(w[1] - MINW, w[0] + 0.2); moved = true; }
+      if (moved) continue;
+      if (merged.length <= 2) break;
+      const mid = merged.slice(1, -1).sort((x, y) => (x[1] - x[0]) - (y[1] - y[0]))[0];
+      merged.splice(merged.indexOf(mid), 1);
+    }
+    kept = sum();
     f = Math.max(0.85, Math.min(1.6, kept / B));
     const sel = merged.map((w) => `between(t,${w[0].toFixed(3)},${w[1].toFixed(3)})`).join('+');
     filter = `select='${sel}',setpts=N/30/TB,setpts=PTS/${f.toFixed(4)}`;

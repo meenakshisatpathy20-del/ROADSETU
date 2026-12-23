@@ -40,7 +40,7 @@ caps = sorted(plan.get('captions', []), key=lambda c: c['t'])
 # Page-loading moments ("Loading…", "Connecting…"): show the first loaded frame instead.
 covers = list(plan.get('covers', []))
 if os.path.exists(os.path.join(D, 'covers.json')): covers += json.load(open(os.path.join(D, 'covers.json')))
-MAXHOLD = 3.5  # a zoom never sits still longer than this
+MAXHOLD = 4.5  # a zoom never sits still longer than this
 
 # Key frames of the camera: (time, zoom, centre x, centre y) in frame pixels.
 def target(sp):
@@ -56,6 +56,14 @@ def target(sp):
     return z, cx, cy
 
 HOME = (1.0, W / 2, H / 2)
+# The cab before the trip is a phone-width column (vehicle picker, route check): a judge would see
+# small text in a white frame, so the resting camera sits closer there.
+CABVIEW = (1.4, W / 2, 400.0)
+_open = next((c['t'] for c in caps if c['text'].startswith('The driver opens Setu Cab')), None)
+_drive = next((sc['marks']['drive'] for sc in scenes if sc.get('marks', {}).get('drive') is not None), None)
+CAB_WIN = (_open + 1.3, _drive) if _open is not None and _drive is not None else None
+def base(t):
+    return CABVIEW if CAB_WIN and CAB_WIN[0] <= t < CAB_WIN[1] else HOME
 keys = [(0.0,) + HOME]
 spots = sorted(plan['spots'], key=lambda s: s['t'])
 scene_end = lambda t: min([s['end'] for s in scenes if s['start'] <= t] [-1:] or [1e9])
@@ -66,11 +74,17 @@ for i, sp in enumerate(spots):
     end = min(nxt - 0.15, t0 + EASE_IN + MAXHOLD)
     if keys[-1][0] > t0: keys = [k for k in keys if k[0] <= t0]
     if tg is None or end - t0 < 0.8:
-        keys.append((t0,) + keys[-1][1:]); keys.append((t0 + EASE_OUT,) + HOME); continue
+        keys.append((t0,) + keys[-1][1:]); keys.append((t0 + EASE_OUT,) + base(t0 + EASE_OUT)); continue
     keys.append((t0,) + keys[-1][1:])
     keys.append((t0 + EASE_IN,) + tg)
     keys.append((end,) + tg)
-    keys.append((end + EASE_OUT,) + HOME)
+    keys.append((end + EASE_OUT,) + base(end + EASE_OUT))
+# Ease into and out of the cab view, unless a zoom is already moving the camera there.
+if CAB_WIN:
+    for tb, before, after in ((CAB_WIN[0], HOME, CABVIEW), (CAB_WIN[1], CABVIEW, HOME)):
+        if not any(tb - 0.8 <= k[0] <= tb + 1.4 for k in keys[1:]):
+            keys += [(tb,) + before, (tb + 0.6,) + after]
+    keys.sort(key=lambda k: k[0])
 
 def cam(t):
     if t <= keys[0][0]: return keys[0][1:]
