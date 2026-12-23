@@ -96,6 +96,8 @@ const key = () => (scenes[scenes.length - 1].keys ||= []).push(now());
 const spots = [], acts = [];
 // Step captions: who is doing what, drawn large at the top by compose.py.
 const captions = []; const say = (text) => captions.push({ t: now(), text });
+// From a navigating click until the new page has its content: compose.py shows the loaded page instead.
+const covers = []; let navAt = 0; const nav = () => (navAt = now()); const ready = () => covers.push([navAt, now() + 0.1]);
 
 async function center(loc) {
   await loc.waitFor({ state: 'visible', timeout: 20000 });
@@ -254,8 +256,8 @@ if (new URL(page.url()).searchParams.get('world') !== sandbox) await page.goto(`
 await page.locator('a', { hasText: 'Be the authority' }).first().waitFor();
 await sleep(800);
 say('The district officer opens Setu Control');
-await click(page.locator('a', { hasText: 'Be the authority' }).first(), { after: 300 });
-await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 });
+nav(); await click(page.locator('a', { hasText: 'Be the authority' }).first(), { after: 300 });
+await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 }); ready();
 await sleep(1200);
 say('Every 1 km block, live · red where traffic stopped');
 await spotlight(page.locator('.strip-scroll').first(), 1800);
@@ -323,8 +325,8 @@ await spotlight(cap, 1200);
 const alertHref = await page.locator('a[href^="/alert?"]').first().getAttribute('href');
 say('The public alert page anyone can forward');
 await page.goto(new URL(alertHref, SITE).href, { waitUntil: 'domcontentloaded' }); await sleep(2800);
-await page.goBack({ waitUntil: 'domcontentloaded' });
-await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 });
+nav(); await page.goBack({ waitUntil: 'domcontentloaded' });
+await page.locator('.strip-scroll').first().waitFor({ timeout: 20000 }); ready();
 
 // 11 · Speed hotspot decision card.
 await scene(11);
@@ -339,8 +341,8 @@ await spotlight(card.getByText(/peak in the last hour/).first(), 2500).catch(() 
 // 12 · The public AI Scorecard.
 await scene(12);
 await spotlight(null);
-await click(navLink('AI Scorecard'), { after: 300 });
-await page.locator('.sc-tiles').first().waitFor({ timeout: 20000 });
+nav(); await click(navLink('AI Scorecard'), { after: 300 });
+await page.getByText(/cases right/).first().waitFor({ timeout: 20000 }); ready();
 say('Anyone can check how often the AI is right');
 await sleep(800);
 say('32 of 34 right with the agents · 0 unsafe speeds');
@@ -365,6 +367,6 @@ for (const z of spots) z.t -= off;
 fs.writeFileSync(path.join(OUT, 'frames.txt'), frames.map((ts, i) => `file 'frames/f${String(i).padStart(6, '0')}.jpg'\nduration ${Math.max(0.001, (frames[i + 1] ?? endTs) - ts).toFixed(3)}`).join('\n') + `\nfile 'frames/f${String(frames.length - 1).padStart(6, '0')}.jpg'\n`);
 await ctx.close();
 fs.writeFileSync(path.join(OUT, 'scenes.json'), JSON.stringify(scenes, null, 1));
-fs.writeFileSync(path.join(OUT, 'spots.json'), JSON.stringify({ scale: SCALE, spots, acts: acts.map((a) => a - off), captions: captions.map((c) => ({ ...c, t: c.t - off })), titles: SCENES }, null, 1));
+fs.writeFileSync(path.join(OUT, 'spots.json'), JSON.stringify({ scale: SCALE, spots, acts: acts.map((a) => a - off), captions: captions.map((c) => ({ ...c, t: c.t - off })), covers: covers.map(([a, b]) => [a - off, b - off]), titles: SCENES }, null, 1));
 await browser.close();
 console.log('done', frames.length, 'frames');

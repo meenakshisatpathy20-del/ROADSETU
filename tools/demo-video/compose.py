@@ -36,6 +36,10 @@ scenes = json.load(open(os.path.join(D, 'scenes.json')))
 plan = json.load(open(os.path.join(D, 'spots.json')))
 S = plan['scale']; acts = sorted(plan['acts']); titles = plan['titles']
 caps = sorted(plan.get('captions', []), key=lambda c: c['t'])
+# Page-loading moments ("Loading…", "Connecting…"): show the first loaded frame instead.
+covers = list(plan.get('covers', []))
+if os.path.exists(os.path.join(D, 'covers.json')): covers += json.load(open(os.path.join(D, 'covers.json')))
+MAXHOLD = 3.5  # a zoom never sits still longer than this
 
 # Key frames of the camera: (time, zoom, centre x, centre y) in frame pixels.
 def target(sp):
@@ -58,7 +62,7 @@ for i, sp in enumerate(spots):
     tg = target(sp)
     t0 = sp['t']
     nxt = min([a for a in acts if a > t0 + 0.05] + [spots[i + 1]['t'] if i + 1 < len(spots) else 1e9, scene_end(t0)])
-    end = nxt - 0.15
+    end = min(nxt - 0.15, t0 + EASE_IN + MAXHOLD)
     if keys[-1][0] > t0: keys = [k for k in keys if k[0] <= t0]
     if tg is None or end - t0 < 0.8:
         keys.append((t0,) + keys[-1][1:]); keys.append((t0 + EASE_OUT,) + HOME); continue
@@ -144,8 +148,14 @@ def work(args):
 if __name__ == '__main__':
     os.makedirs(os.path.join(D, 'framesz'), exist_ok=True)
     # A frame caught mid-navigation (an empty white page) is replaced by the last real frame.
+    def ready_after(t):
+        for j, tj in enumerate(times):
+            if tj >= t: return j
+        return len(times) - 1
     jobs, last = [], None
     for i, f in enumerate(files):
+        cov = next((c for c in covers if c[0] <= times[i] < c[1]), None)
+        if cov: jobs.append((i, ready_after(cov[1]))); continue
         im = Image.open(os.path.join(D, f))
         if blank(im) and last is not None: jobs.append((i, last))
         else: jobs.append((i, None)); last = i
